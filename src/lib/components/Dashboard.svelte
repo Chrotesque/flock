@@ -502,13 +502,16 @@
 		rates: Partial<Record<PlatformRateKey, number | null>>;
 	}
 
+	/** How far one post's counter moved since the dashboard was opened; null when either end is unknown. */
+	function postGain(post: Post, counter: Counter): number | null {
+		const before = baseline[baseKey(post)]?.[counter];
+		const after = post[counter];
+		return before != null && after != null ? after - before : null;
+	}
+
 	function deltaOf(posts: Post[], counter: Counter): number {
 		let sum = 0;
-		for (const post of posts) {
-			const before = baseline[baseKey(post)]?.[counter];
-			const after = post[counter];
-			if (before != null && after != null) sum += after - before;
-		}
+		for (const post of posts) sum += postGain(post, counter) ?? 0;
 		return sum;
 	}
 
@@ -828,6 +831,57 @@
 			}
 		};
 	}
+
+	/* ---- the views' gain on hover: which platforms the new views came from ---- */
+
+	let gain = $state<{ key: string; x: number; y: number } | null>(null);
+	let gainW = $state(0);
+	let gainH = $state(0);
+
+	function onGainMove(event: PointerEvent, key: string) {
+		if (phone.current || event.pointerType === 'touch') return;
+		gain = { key, x: event.clientX, y: event.clientY };
+	}
+
+	const endGain = () => (gain = null);
+
+	/** The views gained since opening, each platform's part of it. */
+	const gainInfo = $derived.by(() => {
+		if (!gain) return null;
+		const row = gain.key === TOTAL ? null : rows.find((r) => r.release.key === gain!.key);
+		if (gain.key !== TOTAL && !row) return null;
+		const change = row ? row.delta.views : totals.dViews;
+		if (!change) return null;
+		const posts = row ? row.posts : rows.filter((r) => !onlyWhileEditing(r.release)).flatMap((r) => r.posts);
+		const lines = view.platforms
+			.filter((p) => posts.some((post) => post.platform === p))
+			.map((p) => {
+				let sum = 0;
+				let known = false;
+				for (const post of posts) {
+					if (post.platform !== p) continue;
+					const g = postGain(post, 'views');
+					if (g !== null) {
+						sum += g;
+						known = true;
+					}
+				}
+				return { platform: p, change: known ? sum : null };
+			});
+		return { title: row ? row.release.title : 'Every video in the list', change, lines };
+	});
+
+	/** Beside the pointer, turned to its left or above it near the screen's edges. */
+	const gainAt = $derived.by(() => {
+		if (!gain) return { left: 0, top: 0 };
+		const w = gainW || 180;
+		const h = gainH || 90;
+		const left = gain.x + 14 + w > innerWidth - 8 ? gain.x - 14 - w : gain.x + 14;
+		const top = gain.y + 18 + h > innerHeight - 8 ? gain.y - 10 - h : gain.y + 18;
+		return { left: Math.max(8, left), top: Math.max(8, top) };
+	});
+
+	const signedGain = (n: number) => (n > 0 ? `+${whole.format(n)}` : n < 0 ? `−${whole.format(-n)}` : '0');
 
 	// When a press last closed the popup: its click is not passed on to the row.
 	let dismissedAt = 0;
@@ -1664,7 +1718,17 @@
 </script>
 
 {#snippet counter(value: number | null, change: number, cls: string, col: Counter)}
-	<span class="num cell {cls}" class:up={change > 0} class:down={change < 0} title={exact(value)} data-col={col}>
+	{@const pops = col === 'views' && change !== 0 && !phone.current}
+	<!-- svelte-ignore a11y_no_static_element_interactions (the hover popup only repeats what the numbers say) -->
+	<span
+		class="num cell {cls}"
+		class:up={change > 0}
+		class:down={change < 0}
+		title={pops ? undefined : exact(value)}
+		data-col={col}
+		onpointermove={pops ? (e) => onGainMove(e, TOTAL) : undefined}
+		onpointerleave={pops ? endGain : undefined}
+	>
 		{count(value)}{#if change}<span class="delta">{change > 0 ? '+' : ''}{count(change)}</span>{/if}
 	</span>
 {/snippet}
@@ -1672,12 +1736,24 @@
 <!-- A counter over the platforms in view, and each platform's own under it (on a phone, a tap on it). -->
 {#snippet stacked(row: Row, key: Counter, cls: string, main = false, title = '')}
 	{@const change = row.delta[key]}
-	<span class="num cell stack {cls}" class:main class:up={change > 0} class:down={change < 0} title={title || undefined} data-col={key}>
-		<span title={exact(row[key])}>{count(row[key])}{#if change}<span class="delta">{change > 0 ? '+' : ''}{count(change)}</span>{/if}</span>
+	<!-- The views' gain opens a popup by the pointer instead of the tooltips. -->
+	{@const pops = key === 'views' && change !== 0 && !phone.current}
+	<!-- svelte-ignore a11y_no_static_element_interactions (the hover popup only repeats what the numbers say) -->
+	<span
+		class="num cell stack {cls}"
+		class:main
+		class:up={change > 0}
+		class:down={change < 0}
+		title={pops ? undefined : title || undefined}
+		data-col={key}
+		onpointermove={pops ? (e) => onGainMove(e, row.release.key) : undefined}
+		onpointerleave={pops ? endGain : undefined}
+	>
+		<span title={pops ? undefined : exact(row[key])}>{count(row[key])}{#if change}<span class="delta">{change > 0 ? '+' : ''}{count(change)}</span>{/if}</span>
 		{#if multi && row.posts.length > 1}
 			<span class="parts">
 				{#each row.posts as post (post.platform)}
-					<span title={post[key] == null ? PLATFORMS[post.platform].label : `${PLATFORMS[post.platform].label}: ${whole.format(post[key])}`}
+					<span title={pops ? undefined : post[key] == null ? PLATFORMS[post.platform].label : `${PLATFORMS[post.platform].label}: ${whole.format(post[key])}`}
 						><i style:background={PLATFORM_COLOURS[post.platform]}></i>{count(post[key])}</span
 					>
 				{/each}
@@ -2707,9 +2783,25 @@
 			{/each}
 		</div>
 	{/if}
+	<!-- Hovering a views gain: where the new views came from, beside the pointer. -->
+	{#if gain && gainInfo}
+		<div class="gainpop" style:left="{gainAt.left}px" style:top="{gainAt.top}px" bind:offsetWidth={gainW} bind:offsetHeight={gainH} aria-hidden="true">
+			<p class="gptitle">{gainInfo.title}</p>
+			<p class="gphead" class:down={gainInfo.change < 0}>
+				<strong>{signedGain(gainInfo.change)}</strong> views since opened
+			</p>
+			{#each gainInfo.lines as line (line.platform)}
+				<p class="gpline" class:up={(line.change ?? 0) > 0} class:down={(line.change ?? 0) < 0} class:zero={!line.change}>
+					<i style:background={PLATFORM_COLOURS[line.platform]}></i>
+					<span class="gpname">{PLATFORMS[line.platform].label}</span>
+					<span class="gpval">{line.change === null ? 'new' : signedGain(line.change)}</span>
+				</p>
+			{/each}
+		</div>
+	{/if}
 </div>
 
-<svelte:window onpointerdown={onWindowPointer} onkeydown={onWindowKey} />
+<svelte:window onpointerdown={onWindowPointer} onkeydown={onWindowKey} onwheel={endGain} />
 
 {#if replacing}
 	<ReplaceDialog post={replacing.post} title={replacing.title} releases={releases.filter((x) => x.group === replacing?.group)} onclose={() => (replacing = null)} />
@@ -4766,6 +4858,83 @@
 
 	.cpline.none {
 		color: var(--text-faint);
+	}
+
+	.gainpop {
+		position: fixed;
+		z-index: 41;
+		display: grid;
+		gap: 4px;
+		min-width: 160px;
+		max-width: 260px;
+		padding: 8px 11px 9px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface);
+		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+		font-size: 12px;
+		color: var(--text-dim);
+		font-variant-numeric: tabular-nums;
+		pointer-events: none;
+	}
+
+	.gainpop p {
+		margin: 0;
+	}
+
+	.gptitle {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 11px;
+		color: var(--text-faint);
+	}
+
+	.gphead {
+		padding-bottom: 4px;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.gphead strong {
+		font-size: 14px;
+		color: var(--ok);
+	}
+
+	.gphead.down strong {
+		color: var(--danger);
+	}
+
+	.gpline {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.gpline i {
+		width: 8px;
+		height: 8px;
+	}
+
+	.gpname {
+		flex: 1;
+	}
+
+	.gpval {
+		font-weight: 600;
+		color: var(--text);
+	}
+
+	.gpline.up .gpval {
+		color: var(--ok);
+	}
+
+	.gpline.down .gpval {
+		color: var(--danger);
+	}
+
+	.gpline.zero .gpval {
+		color: var(--text-faint);
+		font-weight: 500;
 	}
 
 	@media (max-width: 640px) {
