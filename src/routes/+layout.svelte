@@ -24,7 +24,7 @@
 	import { readFlockPaste } from '$lib/flockpaste';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { DEVTEST_ICON, devtestActive, devtestPasteKeys, shownDevtestPages, startDevtest } from '$lib/devtest';
+	import { DEVTEST_ICON, devtestActive, devtestOverlays, devtestPasteKeys, shownDevtestPages, startDevtest } from '$lib/devtest';
 	import { CELEBRATE_MARK, CELEBRATE_PLACE, TODO_MARKS } from '$lib/todoicon';
 	import { wobble } from '$lib/wobble';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
@@ -544,6 +544,12 @@
 		</div>
 	</div>
 	<PasteNotice />
+	<!-- A local module's popups (devtest.ts `Overlay`), once a profile is picked. -->
+	{#if device.ready}
+		{#each devtestOverlays as Overlay, i (i)}
+			<Overlay />
+		{/each}
+	{/if}
 {/if}
 
 <svelte:document onpaste={onPaste} />

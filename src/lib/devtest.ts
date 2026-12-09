@@ -9,8 +9,8 @@ import type { PlatformId } from './types';
  * the sidebar while it is changing anything, given a sidebar link for each
  * page it brings (shown at `/devtest?page=<id>`), a button on the
  * dashboard for each scope it brings, settings of its own on Settings →
- * Dashboard, and the keys of a flock block it reads
- * beyond what flock reads itself. With the folder empty
+ * Dashboard, the keys of a flock block it reads
+ * beyond what flock reads itself, and something shown over every page. With the folder empty
  * or absent there is no DevTest tab, no sidebar line or link and nothing
  * else — this file then does nothing at all.
  */
@@ -113,6 +113,11 @@ export interface DevTestModule {
 	dashboardScopes?: DashboardScope[];
 	/** Keys of a flock block it reads (see PasteReader). */
 	pasteReader?: PasteReader;
+	/**
+	 * Shown over every page once a profile is picked, like the paste notice:
+	 * a popup of its own, which decides itself when it has anything to show.
+	 */
+	Overlay?: Component;
 }
 
 // Whole modules rather than `import: 'default'`, so a helper file with no
@@ -181,6 +186,9 @@ export const devtestTabs: { label: string; modules: DevTestModule[] }[] = devtes
 
 /** The modules with settings on Settings → Dashboard, in module order. */
 export const devtestDashboardSettings: DevTestModule[] = devtestModules.filter((mod) => mod.DashboardSettings);
+
+/** The modules with something shown over every page, in module order. */
+export const devtestOverlays: Component[] = devtestModules.flatMap((mod) => (mod.Overlay ? [mod.Overlay] : []));
 
 /** Every module's dashboard scopes, in module order. */
 export const devtestDashboardScopes: DashboardScope[] = devtestModules.flatMap((mod) => mod.dashboardScopes ?? []);

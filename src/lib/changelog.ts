@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-09T16:00:00+01:00', version: '0.23.14', line: 'Added: DevTest > Auto-rename' },
 	{ at: '2026-12-02T18:47:00+01:00', version: '0.23.13', line: 'Added: Dashboard > New Views' },
 	{ at: '2026-11-26T16:10:00+01:00', version: '0.23.12', line: 'Fixed: TikTok > Sign-in' },
 	{ at: '2026-11-24T16:00:00+01:00', version: '0.23.11', line: 'Fixed: Calendar > Deletes' },
