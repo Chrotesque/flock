@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-09T19:00:00+01:00', version: '0.23.17', line: 'Changed: Auto-rename > Marks' },
 	{ at: '2026-12-09T18:00:00+01:00', version: '0.23.16', line: 'Fixed: Auto-rename > Mark' },
 	{ at: '2026-12-09T17:00:00+01:00', version: '0.23.15', line: 'Changed: Auto-rename > Limit' },
 	{ at: '2026-12-09T16:00:00+01:00', version: '0.23.14', line: 'Added: DevTest > Auto-rename' },
