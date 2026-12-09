@@ -24,7 +24,7 @@
 	import { readFlockPaste } from '$lib/flockpaste';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { DEVTEST_ICON, devtestActive, devtestOverlays, devtestPasteKeys, shownDevtestPages, startDevtest } from '$lib/devtest';
+	import { DEVTEST_ICON, devtestOverlays, devtestPasteKeys, shownDevtestPages, startDevtest } from '$lib/devtest';
 	import { CELEBRATE_MARK, CELEBRATE_PLACE, TODO_MARKS } from '$lib/todoicon';
 	import { wobble } from '$lib/wobble';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
@@ -59,8 +59,6 @@
 		};
 	});
 
-	// A local-devtest module changing something says so on every page.
-	let devtest = $derived(devtestActive());
 
 	/*
 	 * "Update available!" (appupdate.ts): a newer flock is deployed than this
@@ -452,15 +450,6 @@
 					>
 						<span class="bang">!</span>
 						<span class="alerttext">Pick a profile</span>
-					</a>
-				{/if}
-
-				{#if devtest.length > 0}
-					<a class="devtest" href="{base}/settings?section=devtest" title="Settings → DevTest">
-						<span class="devtesthead">DevTest</span>
-						{#each devtest as line (line)}
-							<span class="devtestline">{line}</span>
-						{/each}
 					</a>
 				{/if}
 
@@ -1259,36 +1248,6 @@
 		font-weight: 600;
 	}
 
-	.devtest {
-		display: grid;
-		gap: 2px;
-		padding: 8px 11px;
-		border-radius: var(--radius);
-		text-decoration: none;
-		background: rgba(168, 85, 247, 0.1);
-		border: 1px dashed rgba(168, 85, 247, 0.5);
-		color: var(--text-dim);
-		transition: background 0.15s, border-color 0.15s;
-	}
-
-	.devtest:hover {
-		background: rgba(168, 85, 247, 0.18);
-		border-color: var(--purple);
-	}
-
-	.devtesthead {
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--purple);
-	}
-
-	.devtestline {
-		font-size: 11.5px;
-		line-height: 1.35;
-	}
-
 	.navlink {
 		display: flex;
 		align-items: center;
@@ -1475,9 +1434,6 @@
 		/* Neither fits a one-row bar; the wide layout shows them. */
 		.todo,
 		.projects {
-			display: none;
-		}
-		.devtestline {
 			display: none;
 		}
 		main {

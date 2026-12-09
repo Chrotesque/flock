@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-09T21:30:00+01:00', version: '0.23.21', line: 'Removed: Sidebar > DevTest' },
 	{ at: '2026-12-09T21:00:00+01:00', version: '0.23.20', line: 'Changed: Rename > Popup' },
 	{ at: '2026-12-09T20:30:00+01:00', version: '0.23.19', line: 'Fixed: Rename > Toggle' },
 	{ at: '2026-12-09T20:00:00+01:00', version: '0.23.18', line: 'Changed: Rename > Examples' },
