@@ -963,3 +963,31 @@ describe('skip rate', () => {
 		expect(pooledSkipRate([{ views: 10, skipRate: null }])).toBeNull();
 	});
 });
+
+describe('submissions', () => {
+	const tt = (id: string) => `https://www.tiktok.com/@x/video/${id}`;
+	it('joins uploads of one submission, adding up a platform with two posts', () => {
+		const targets: TargetLink[] = [
+			{ job: 'j1', platform: 'youtube', remote_url: 'https://youtube.com/shorts/aaaaaaaaaaa', jobTitle: 'One', submission: 'j1' },
+			{ job: 'j1', platform: 'tiktok', remote_url: tt('111'), jobTitle: 'One', submission: 'j1' },
+			{ job: 'j2', platform: 'tiktok', remote_url: tt('222'), jobTitle: 'Two', submission: 'j1' }
+		];
+		const out = buildReleases(
+			[video('aaaaaaaaaaa', T0)],
+			[],
+			targets,
+			[],
+			[ttVideo('111', T0 + 5 * 60_000, { permalink: tt('111'), views: 3 }), ttVideo('222', T0 + 45 * 60_000, { permalink: tt('222'), views: 7 })]
+		);
+		expect(out).toHaveLength(1);
+		expect(out[0].submission).toBe('j1');
+		expect(out[0].posts.tiktok?.views).toBe(10);
+		expect(out[0].parts?.tiktok).toHaveLength(2);
+		expect(out[0].posts.youtube?.views).toBe(100);
+	});
+	it('leaves releases with no submission alone', () => {
+		const out = buildReleases([video('aaaaaaaaaaa', T0), video('bbbbbbbbbbb', T0 + 10 * D)], [], []);
+		expect(out).toHaveLength(2);
+		expect(out.every((r) => !r.submission)).toBe(true);
+	});
+});

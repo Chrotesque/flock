@@ -13,6 +13,7 @@ import { GraphError, graph } from './instagram.mjs';
 import { explainFacebook, facebookAccount, reelUrl } from './facebook.mjs';
 import { facebookReady } from './accounts.mjs';
 import { saveRows } from './igstats.mjs';
+import { noteGone, readVerdict } from './gone.mjs';
 import { followerStep, mergeBackfill, readState, settingKey } from './followers.mjs';
 
 /**
@@ -259,6 +260,8 @@ export async function facebookStatsPass({ pb, config, log }) {
 				return views ? keepViews(byPost.get(row.post_id), row) : row;
 			});
 			const added = await saveRows(pb, byPost, rows, now);
+			// Reels deleted on Facebook drop out of the listing (gone.mjs).
+			await noteGone(pb, 'facebook', readVerdict(existing, rows, (r) => r.account === String(page.pageId)), log, `facebook ${name}`);
 			await readPageFollowers(pb, page, log);
 			if (added) log(`facebook stats ${name}: ${added} new reel${added === 1 ? '' : 's'}`);
 			const note = views ? `views: ${views}` : '';

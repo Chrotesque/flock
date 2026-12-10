@@ -9,6 +9,7 @@
  */
 import { creditedFollowers, engagedOf, stateOf, youtubeSkipRate, type FollowerState } from './followers';
 import { releasesWithHidden, type HiddenPosts } from './hiddenvideos';
+import { NONE_GONE, type GonePosts } from './goneposts';
 import { onTikTokAccount, tiktokStateOf } from './tiktokaccount';
 import type { Release, TargetLink } from './releases';
 import type { DashboardReel, DashboardVideo } from './repo';
@@ -31,7 +32,9 @@ export function brandSet(
 	/** With one brand and at most one account, everything on the platform is the brand's. */
 	lone: (platform: PlatformId) => boolean,
 	marks: HiddenPosts,
-	multiple: boolean
+	multiple: boolean,
+	/** Posts gone from their platforms (goneposts.ts), left out like hidden ones. */
+	gone: GonePosts = NONE_GONE
 ): { releases: Release[]; followers: FollowerState[] } {
 	const states = data.followers;
 	const videos = data.videos.map((v) => ({
@@ -87,7 +90,7 @@ export function brandSet(
 	);
 	const posts = multiple ? data.targets.filter((t) => t.brand === brandId) : data.targets;
 	return {
-		releases: releasesWithHidden(myVideos, myReels, posts, myFb, marks, myTt),
+		releases: releasesWithHidden(myVideos, myReels, posts, myFb, marks, myTt, gone),
 		followers
 	};
 }

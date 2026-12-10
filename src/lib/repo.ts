@@ -1,3 +1,4 @@
+import type { SubmissionPost } from './submissions';
 import { pb, PB_URL } from './pb';
 import { PLATFORMS, PLATFORM_IDS, isPlatformId } from './platforms';
 import { MoveRefused, landReason, lockReason } from './reschedule';
@@ -1314,13 +1315,13 @@ export async function listTargets(jobId?: string): Promise<UploadTarget[]> {
 	const rows = await pb.collection('upload_targets').getFullList({
 		sort: 'scheduled_at',
 		expand: 'job',
-		fields: '*,expand.job.brand,expand.job.brand_name,expand.job.product',
+		fields: '*,expand.job.brand,expand.job.brand_name,expand.job.product,expand.job.submission',
 		...(jobId ? { filter: `job="${jobId}"` } : {})
 	});
 	return rows.map((row) => {
-		const job = (row.expand?.job ?? {}) as { brand?: string; brand_name?: string; product?: string };
+		const job = (row.expand?.job ?? {}) as { brand?: string; brand_name?: string; product?: string; submission?: string };
 		const { expand: _expand, ...rest } = row;
-		return { ...rest, brand: job.brand ?? '', brand_name: job.brand_name ?? '', product: job.product ?? '' };
+		return { ...rest, brand: job.brand ?? '', brand_name: job.brand_name ?? '', product: job.product ?? '', submission: job.submission ?? '' };
 	}) as unknown as UploadTarget[];
 }
 
@@ -1394,7 +1395,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 		updated?: string;
 		options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean };
 		handle?: { prep?: { state?: string; since?: string; tries?: number; lastError?: string; nextTryAt?: string } } | null;
-		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string } };
+		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string } };
 	};
 	const rows = await pb.collection('upload_targets').getFullList<Row>({
 		expand: 'job',
@@ -1406,7 +1407,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 		fields:
 			'id,job,platform,status,scheduled_at,published_at,error,remote_url,title,account,updated,' +
 			'options.visibility,options.privacy,options.jestrCampaign,handle.prep,' +
-			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product'
+			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission'
 	});
 	return rows.map((row) => {
 		const job = row.expand?.job;
@@ -1423,6 +1424,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 			visibility: String(row.options?.visibility ?? row.options?.privacy ?? ''),
 			jestr: row.options?.jestrCampaign === true,
 			jobTitle: job?.title ?? '',
+			submission: job?.submission ?? '',
 			jobCreated: job?.created ?? '',
 			importing: Boolean(job?.source_local),
 			jobError: job?.error ?? '',
@@ -1942,6 +1944,56 @@ export async function updateJobImages(
 }
 
 /** An upload's product name, changed by an edit; '' takes it off. */
+/**
+ * Puts an upload into another upload's submission: the submission's id is
+ * that upload's own (or the one it already belongs to). On the Dashboard the
+ * uploads of a submission are one row, each platform's numbers added up.
+ */
+export async function joinSubmission(jobId: string, intoJobId: string, label = ''): Promise<string> {
+	assertDeviceNamed();
+	if (jobId === intoJobId) throw new Error('Pick another upload.');
+	const into = await pb.collection('upload_jobs').getOne<{ id: string; submission?: string; title?: string }>(intoJobId, { fields: 'id,submission,title' });
+	const submission = into.submission || into.id;
+	if (!into.submission) await pb.collection('upload_jobs').update(intoJobId, { submission });
+	await pb.collection('upload_jobs').update(jobId, { submission });
+	logAction('calendar', 'Added to a submission', `${label || jobId} joined "${into.title ?? intoJobId}"`, { job: jobId });
+	return submission;
+}
+
+/** The posts of the last `days` days with their uploads' fields, for the submissions an upload can join (submissions.ts). */
+export async function loadSubmissionPosts(days: number): Promise<SubmissionPost[]> {
+	type Row = {
+		job: string;
+		platform: PlatformId;
+		scheduled_at: string;
+		status: string;
+		expand?: { job?: { brand?: string; title?: string; product?: string; submission?: string } };
+	};
+	const since = new Date(Date.now() - days * 86_400_000);
+	const rows = await pb.collection('upload_targets').getFullList<Row>({
+		filter: pb.filter('scheduled_at >= {:since}', { since }),
+		expand: 'job',
+		fields: 'job,platform,scheduled_at,status,expand.job.brand,expand.job.title,expand.job.product,expand.job.submission'
+	});
+	return rows.map((row) => ({
+		job: row.job,
+		platform: row.platform,
+		scheduled_at: row.scheduled_at,
+		status: row.status,
+		brand: row.expand?.job?.brand ?? '',
+		title: row.expand?.job?.title ?? '',
+		product: row.expand?.job?.product ?? '',
+		submission: row.expand?.job?.submission ?? ''
+	}));
+}
+
+/** Takes an upload out of its submission. */
+export async function leaveSubmission(jobId: string, label = ''): Promise<void> {
+	assertDeviceNamed();
+	await pb.collection('upload_jobs').update(jobId, { submission: '' });
+	logAction('calendar', 'Took out of a submission', label, { job: jobId });
+}
+
 export async function updateJobProduct(jobId: string, product: string): Promise<void> {
 	assertDeviceNamed();
 	await pb.collection('upload_jobs').update(jobId, { product });

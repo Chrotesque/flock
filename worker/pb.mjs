@@ -406,6 +406,19 @@ export function makeClient(baseUrl) {
 			return res.items ?? [];
 		},
 
+		/** Every `video_stats` row released from `since` on: id, time and channel only (gone.mjs). */
+		async videoStatsSince(since) {
+			const filter = encodeURIComponent(`published_at >= "${String(since).replace('T', ' ')}"`);
+			const out = [];
+			for (let page = 1; ; page++) {
+				const res = await request(
+					`/api/collections/video_stats/records?perPage=500&page=${page}&filter=${filter}&fields=video_id,published_at,data.snippet.channelId`
+				);
+				out.push(...(res.items ?? []));
+				if (page >= (res.totalPages ?? 1)) return out;
+			}
+		},
+
 		/** The video ids flock has a row for on one channel, every page (ytanalytics.mjs). */
 		async listChannelVideoIds(channelId) {
 			const ids = [];

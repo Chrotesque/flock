@@ -22,6 +22,7 @@ import { youtubeChannels, youtubeToken } from './youtube.mjs';
 import { fetchOrExplain } from './net.mjs';
 import { creditWords, followerStep } from './followers.mjs';
 import { analyticsPass } from './ytanalytics.mjs';
+import { droppedOut, noteGone } from './gone.mjs';
 import {
 	charge,
 	mergeHistory,
@@ -35,6 +36,47 @@ import {
 } from './quota.mjs';
 
 const API = 'https://www.googleapis.com/youtube/v3';
+
+/** How often a channel's videos that dropped out of the newest listing are looked up, at most (1 unit). */
+const GONE_CHECK_MS = 10 * 60_000;
+/** A video looked up and found is not looked up again for this long. */
+const FOUND_KEEP_MS = 6 * 60 * 60_000;
+const goneChecked = new Map();
+const foundAt = new Map();
+
+/**
+ * Videos deleted from the channel (gone.mjs). A stored video of this channel
+ * as new as the oldest one listed but not listed is looked up by id: YouTube
+ * answers nothing for a deleted one. The uploads playlist is ordered by
+ * upload, not release, so a video scheduled long ago can sit outside it —
+ * the lookup is what tells; one found is left alone for six hours, and a
+ * channel is looked up at most every ten minutes, so it costs next to nothing.
+ */
+async function checkGone({ pb, config, log, account, items }) {
+	const last = goneChecked.get(account.channelId) ?? 0;
+	if (Date.now() - last < GONE_CHECK_MS) return;
+	const listed = items.map((item) => ({ id: item.id, at: item.snippet?.publishedAt ?? '' }));
+	const times = listed.map((l) => Date.parse(l.at)).filter(Number.isFinite);
+	if (times.length === 0) return;
+	goneChecked.set(account.channelId, Date.now());
+	const rows = (await pb.videoStatsSince(new Date(Math.min(...times)).toISOString()))
+		.filter((row) => row.data?.snippet?.channelId === account.channelId)
+		.map((row) => ({ id: row.video_id, at: row.published_at }))
+		.filter((row) => Date.now() - (foundAt.get(row.id) ?? 0) > FOUND_KEEP_MS);
+	const out = droppedOut(rows, listed).slice(0, 50);
+	const seen = items.map((item) => item.id);
+	const missing = [];
+	if (out.length > 0) {
+		const found = new Set((await fetchVideos(config, account, out.map((r) => r.id))).map((item) => item.id));
+		for (const row of out) {
+			if (found.has(row.id)) {
+				foundAt.set(row.id, Date.now());
+				seen.push(row.id);
+			} else missing.push({ id: row.id, url: `https://www.youtube.com/watch?v=${row.id}`, account: account.channelId });
+		}
+	}
+	await noteGone(pb, 'youtube', { missing, seen }, log, `stats ${account.title}`);
+}
 
 // The uploads playlist is re-read only this often. The ids barely change, and
 // listing them is the one part of the pass that costs a second unit.
@@ -494,6 +536,9 @@ async function pollChannel({ pb, config, log, account }) {
 			});
 		}
 		await readSubscribers(pb, config, log, account, items.map(toRow), byVideo);
+		await checkGone({ pb, config, log, account, items }).catch((err) =>
+			log(`stats ${account.title}: deleted videos not checked (${String(err?.message ?? err).split('\n')[0]})`)
+		);
 		// YouTube's own subscribers per video, every six hours, its own quota (ytanalytics.mjs).
 		await analyticsPass({ pb, config, log, account });
 

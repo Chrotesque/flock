@@ -13,6 +13,7 @@ import { explain, graph, listMedia } from './instagram.mjs';
 import { instagramReady } from './accounts.mjs';
 import { creditWords, followerStep } from './followers.mjs';
 import { instagramMonthly } from './monthly.mjs';
+import { noteGone, readVerdict } from './gone.mjs';
 
 const HISTORY_CAP = 1000;
 
@@ -203,6 +204,8 @@ export async function instagramStatsPass({ pb, config, log }) {
 			const now = new Date().toISOString();
 			const rows = items.map((item) => toPostRow(item, ig));
 			const added = await saveRows(pb, byPost, rows, now);
+			// Posts deleted on Instagram drop out of the listing (gone.mjs).
+			await noteGone(pb, 'instagram', readVerdict(existing, rows, (r) => r.account === String(ig.igUserId)), log, `instagram @${ig.username}`);
 			await readFollowers(pb, ig, rows, byPost, log);
 			await instagramMonthly({ pb, ig, log });
 			if (added) log(`instagram stats @${ig.username}: ${added} new post${added === 1 ? '' : 's'}`);

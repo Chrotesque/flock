@@ -1,5 +1,6 @@
 import { accountFor } from './accounts';
 import { releasesWithHidden, type HiddenPosts } from './hiddenvideos';
+import { NONE_GONE, type GonePosts } from './goneposts';
 import { inSpan, median, type ReelPlatform, type ReelRow, type Release, type TargetLink, type YouTubeRow } from './releases';
 import { onTikTokAccount } from './tiktokaccount';
 import type { Account, Brand } from './types';
@@ -85,7 +86,8 @@ export function brandReleases(
 	brands: Brand[],
 	accounts: Account[],
 	rows: PostRows,
-	hidden: HiddenPosts
+	hidden: HiddenPosts,
+	gone: GonePosts = NONE_GONE
 ): Release[] {
 	const count = brands.length;
 	const lone = (p: SubmissionPlatform | 'facebook') => count <= 1 && accounts.filter((a) => a.platform === p).length <= 1;
@@ -98,7 +100,7 @@ export function brandReleases(
 		return own.filter((r) => (p === 'tiktok' ? onTikTokAccount(r, account) : r.account === account.account_id));
 	};
 	const targets = count > 1 ? rows.targets.filter((t) => t.brand === brand.id) : rows.targets;
-	return releasesWithHidden(videos, reelsOf('instagram'), targets, reelsOf('facebook'), hidden, reelsOf('tiktok'));
+	return releasesWithHidden(videos, reelsOf('instagram'), targets, reelsOf('facebook'), hidden, reelsOf('tiktok'), gone);
 }
 
 /** A public Short on YouTube, not hidden: what counts as a submission. */

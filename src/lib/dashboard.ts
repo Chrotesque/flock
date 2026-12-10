@@ -35,6 +35,8 @@ export interface DashTarget {
 	/** YouTube's visibility, TikTok's audience; '' when not set. */
 	visibility: string;
 	jobTitle: string;
+	/** The submission the job belongs to (submissions.ts); '' for none. */
+	submission?: string;
 	jobCreated: string;
 	/** The job's local pick is not on the NAS yet. */
 	importing: boolean;

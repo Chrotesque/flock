@@ -25,6 +25,7 @@
 	import { productLabel } from '$lib/product';
 	import { flaggedPosts, isCampaign, type CampaignPosts } from '$lib/jestrcampaign';
 	import { releasesWithHidden } from '$lib/hiddenvideos';
+	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { LEVEL_WORDS, limitLevel, lineLevel, shortError, worstLevel, type StatusLevel } from '$lib/dashstatus';
@@ -344,6 +345,8 @@
 		const stopMarks = jestrCampaigns.subscribe();
 		void hiddenVideos.load().catch(() => {});
 		const stopHidden = hiddenVideos.subscribe();
+		void gonePosts.load().catch(() => {});
+		const stopGone = gonePosts.subscribe();
 		void statBoxes.load();
 		const stopBoxes = statBoxes.subscribe();
 		void titleRequests.load();
@@ -365,6 +368,7 @@
 			stopStats();
 			stopMarks();
 			stopHidden();
+			stopGone();
 			stopBoxes();
 			stopRenames();
 			stopReels();
@@ -457,7 +461,7 @@
 	// ones (hiddenvideos.ts) only with each other.
 	const releases = $derived(
 		sets.flatMap((set) =>
-			releasesWithHidden(set.videos, set.reels, set.posts, set.fbReels, hiddenVideos.marks, set.ttVideos).map((r) =>
+			releasesWithHidden(set.videos, set.reels, set.posts, set.fbReels, hiddenVideos.marks, set.ttVideos, gonePosts.posts).map((r) =>
 				sets.length > 1 ? { ...r, group: set.label, tint: set.colour } : r
 			)
 		)
@@ -1080,6 +1084,8 @@
 
 	async function toggleHidden(row: Row) {
 		const { posts, release } = row;
+		// A post gone from its platform cannot be shown again from here.
+		if (release.gone) return;
 		const hide = !release.hidden;
 		lastHidden = null;
 		// Offered only once it is saved: a refused hide puts the row back by itself.
@@ -1934,7 +1940,9 @@
 				{#if visibility !== 'public'}
 					<span class="dot">·</span><span class="priv {visibility}">{visibility}</span>
 				{/if}
-				{#if r.hidden}
+				{#if r.gone}
+					<span class="dot">·</span><span class="hid" title="Gone from its platform (deleted there, or on TikTok no longer public): shown only while the filter's Hidden is on, and never counted">deleted</span>
+				{:else if r.hidden}
 					<span class="dot">·</span><span class="hid" title="Hidden in Edit mode: shown only while the filter's Hidden is on, and never part of the usual">hidden</span>
 				{/if}
 				<span class="dot">·</span>

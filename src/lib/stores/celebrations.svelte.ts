@@ -1,3 +1,4 @@
+import { gonePosts } from './goneposts.svelte';
 import { brandReleases, CELEBRATING, celebrationsOf, type Celebration, type PostRows } from '../celebrate';
 import { loadDashboardReels, loadDashboardVideos, loadDashTargets } from '../repo';
 import { follows } from '../todobrands';
@@ -38,7 +39,7 @@ class Celebrations {
 		const all = brands.ordered;
 		return all
 			.filter((brand) => follows(chosen, brand.id))
-			.flatMap((brand) => celebrationsOf(brandReleases(brand, all, accounts.list, rows, hiddenVideos.marks), brand.id, this.#now))
+			.flatMap((brand) => celebrationsOf(brandReleases(brand, all, accounts.list, rows, hiddenVideos.marks, gonePosts.posts), brand.id, this.#now))
 			.filter((c) => !gone.has(c.key))
 			.sort((a, b) => b.percent - a.percent);
 	});

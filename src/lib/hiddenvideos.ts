@@ -8,6 +8,7 @@ import {
 	type TargetLink,
 	type YouTubeRow
 } from './releases';
+import { NONE_GONE, type GonePosts } from './goneposts';
 
 /**
  * Videos hidden from the Dashboard — a test post, say — with the eye beside
@@ -80,12 +81,16 @@ export function releasesWithHidden(
 	targets: TargetLink[],
 	fbReels: ReelRow[],
 	hidden: HiddenPosts,
-	ttVideos: ReelRow[] = []
+	ttVideos: ReelRow[] = [],
+	gone: GonePosts = NONE_GONE
 ): Release[] {
-	const yt = (row: YouTubeRow) => hidden.youtube[row.video_id] === true;
-	const ig = (row: ReelRow) => hidden.instagram[row.post_id] === true;
-	const fb = (row: ReelRow) => hidden.facebook[row.post_id] === true;
-	const tt = (row: ReelRow) => hidden.tiktok?.[row.post_id] === true;
+	// A post gone from its platform (goneposts.ts) is set aside like a hidden
+	// one: out of every number, and never paired with a post still up — so a
+	// submission whose TikTok video was deleted adds up the ones still there.
+	const yt = (row: YouTubeRow) => hidden.youtube[row.video_id] === true || Boolean(gone.youtube[row.video_id]);
+	const ig = (row: ReelRow) => hidden.instagram[row.post_id] === true || Boolean(gone.instagram[row.post_id]);
+	const fb = (row: ReelRow) => hidden.facebook[row.post_id] === true || Boolean(gone.facebook[row.post_id]);
+	const tt = (row: ReelRow) => hidden.tiktok?.[row.post_id] === true || Boolean(gone.tiktok[row.post_id]);
 	const shown = buildReleases(
 		videos.filter((v) => !yt(v)),
 		reels.filter((r) => !ig(r)),
@@ -98,6 +103,10 @@ export function releasesWithHidden(
 	const hiddenFb = fbReels.filter(fb);
 	const hiddenTt = ttVideos.filter(tt);
 	if (hiddenVideos.length + hiddenReels.length + hiddenFb.length + hiddenTt.length === 0) return shown;
-	const away = buildReleases(hiddenVideos, hiddenReels, targets, hiddenFb, hiddenTt).map((r) => ({ ...r, hidden: true }));
+	const away = buildReleases(hiddenVideos, hiddenReels, targets, hiddenFb, hiddenTt).map((r) => {
+		const posts = STAT_PLATFORMS.flatMap((p) => (r.parts?.[p] ?? (r.posts[p] ? [r.posts[p]!] : [])).map((post) => ({ p, id: post.id })));
+		const allGone = posts.length > 0 && posts.every(({ p, id }) => Boolean(gone[p][id]));
+		return { ...r, hidden: true, ...(allGone ? { gone: true } : {}) };
+	});
 	return [...shown, ...away];
 }

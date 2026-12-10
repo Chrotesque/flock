@@ -7,7 +7,9 @@
 	/**
 	 * Every post of one upload, opened by hovering its box in the Calendar:
 	 * each platform's time, state and text, a title only where the platform
-	 * has one. A post on another day than the box names its day.
+	 * has one. A post on another day than the box names its day. In a
+	 * submission, every upload of it, in time order; a post gone from its
+	 * platform is a single line.
 	 */
 	interface Post {
 		id: string;
@@ -20,19 +22,24 @@
 		/** A line about the post itself: a move under way (`busy`) or turned down (`warn`). */
 		note?: string;
 		noteKind?: '' | 'busy' | 'warn';
+		/** Gone from its platform (goneposts.ts): one line, no text. */
+		gone?: boolean;
 	}
 
 	let {
 		posts,
 		date,
 		brand = '',
-		product = ''
+		product = '',
+		submission = 0
 	}: {
 		posts: Post[];
 		date: string;
 		brand?: string;
 		/** The upload's product name, uncut — its box may end it in "…". */
 		product?: string;
+		/** How many uploads its submission holds; 0 when in none. */
+		submission?: number;
 	} = $props();
 
 	function day(iso: string): string {
@@ -50,28 +57,33 @@
 {#if product}
 	<p class="product">{product}</p>
 {/if}
+{#if submission > 1}
+	<p class="product">One submission with {submission - 1} other upload{submission === 2 ? '' : 's'}</p>
+{/if}
 
 {#each posts as post (post.id)}
 	{@const hasTitle = PLATFORMS[post.platform].hasTitle}
-	<section class="post">
+	<section class="post" class:gone={post.gone}>
 		<div class="head">
 			<PlatformIcon platform={post.platform} size={13} />
 			<span class="name">{PLATFORMS[post.platform].label}</span>
 			{#if post.status}
-				<span class="status" class:bad={post.status === 'failed' || post.status === 'past due'}>
+				<span class="status" class:bad={post.status === 'failed' || post.status === 'past due' || post.gone}>
 					{post.status}
 				</span>
 			{/if}
 			<span class="time">{post.date === date ? '' : `${day(post.date)} · `}{post.time}</span>
 		</div>
-		{#if post.note}
-			<p class="note {post.noteKind ?? ''}">{post.note}</p>
-		{/if}
-		{#if hasTitle}
-			<p class="title">{post.title || '(no title)'}</p>
-		{/if}
-		{#if post.description}
-			<p class="text" class:caption={!hasTitle}>{post.description}</p>
+		{#if !post.gone}
+			{#if post.note}
+				<p class="note {post.noteKind ?? ''}">{post.note}</p>
+			{/if}
+			{#if hasTitle}
+				<p class="title">{post.title || '(no title)'}</p>
+			{/if}
+			{#if post.description}
+				<p class="text" class:caption={!hasTitle}>{post.description}</p>
+			{/if}
 		{/if}
 	</section>
 {/each}
@@ -136,6 +148,10 @@
 
 	.status.bad {
 		color: var(--danger);
+	}
+
+	.post.gone .head {
+		margin-bottom: 0;
 	}
 
 	.time {

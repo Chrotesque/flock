@@ -172,6 +172,13 @@ class DraftStore {
 	product = $state('');
 
 	/**
+	 * The submission this upload joins (submissions.ts): the upload to join
+	 * and its name. Offered only for an upload to a single platform; per
+	 * upload, never saved on a project.
+	 */
+	submission = $state<{ job: string; label: string } | null>(null);
+
+	/**
 	 * One entry per possible slot, all present from the start so the pickers
 	 * can bind straight into them. Only the slots `slots` lists are used.
 	 */
@@ -703,6 +710,7 @@ class DraftStore {
 			this.immediate = {};
 			this.profile = {};
 			this.overrideTaken = false;
+			this.submission = null;
 		}
 		if (brandId) this.#brand = brandId;
 	}
@@ -716,6 +724,7 @@ class DraftStore {
 		this.queuedJobs = [];
 		this.overrideTaken = false;
 		this.product = '';
+		this.submission = null;
 		this.texts = {};
 		this.composing = null;
 		// The split is the arrangement, not this video: the remembered one

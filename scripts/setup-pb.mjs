@@ -182,6 +182,9 @@ const collections = [
 			// What the video is about — the game, for these channels. Typed on the
 			// Details step, shown under the upload's box in the Calendar's Edit mode.
 			{ type: 'text', name: 'product', max: 200 },
+			// The submission it belongs to: the id of the submission's first upload,
+			// '' for none. Uploads sharing it are one row on the Dashboard.
+			{ type: 'text', name: 'submission', max: 30 },
 			...stamps
 		],
 		indexes: [

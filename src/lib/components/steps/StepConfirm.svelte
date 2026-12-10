@@ -554,6 +554,10 @@
 		</p>
 	{/if}
 
+	{#if draft.submission && rows.length === 1 && !draft.editing}
+		<p class="subline">Counted with "{draft.submission.label}" as one submission on the Dashboard.</p>
+	{/if}
+
 	<ul class="rows">
 		{#each rows as row (row.platform)}
 			{@const def = PLATFORMS[row.platform]}
@@ -1254,5 +1258,11 @@
 		.opts {
 			grid-template-columns: 1fr;
 		}
+	}
+
+	.subline {
+		margin: 0 0 10px;
+		font-size: 12px;
+		color: var(--text-dim);
 	}
 </style>

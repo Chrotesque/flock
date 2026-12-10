@@ -226,6 +226,8 @@ export interface UploadTarget {
 	brand?: string;
 	brand_name?: string;
 	product?: string;
+	/** The job's submission (submissions on the Dashboard); '' for none. */
+	submission?: string;
 	created: string;
 	updated: string;
 }

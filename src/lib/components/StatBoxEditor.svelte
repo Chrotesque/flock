@@ -16,6 +16,7 @@
 	import { dashData } from '$lib/stores/dashdata.svelte';
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
 	import { brandSet } from '$lib/brandset';
+	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import {
 		BOX_HOWS,
 		BOX_METRICS,
@@ -76,7 +77,8 @@
 					(p) => accounts.forBrand(p, previewBrand),
 					(p) => !accounts.forBrand(p, previewBrand) && !brands.multiple && accounts.forPlatform(p).length <= 1,
 					hiddenVideos.marks,
-					brands.multiple
+					brands.multiple,
+					gonePosts.posts
 				)
 			: { releases: [], followers: [] }
 	);

@@ -128,6 +128,8 @@ export interface TargetLink {
 	platform: PlatformId;
 	remote_url?: string;
 	jobTitle: string;
+	/** The submission the upload belongs to (submissions.ts); '' or absent for none. */
+	submission?: string;
 }
 
 /* ---- posts ---- */
@@ -304,6 +306,12 @@ export interface Release {
 	tint?: string;
 	/** Hidden from the Dashboard (hiddenvideos.ts): shown only with the filter's Hidden. */
 	hidden?: boolean;
+	/** Every post in it is gone from its platform (goneposts.ts): shown only with the filter's Hidden, as hidden ones are. */
+	gone?: boolean;
+	/** The submission it was joined into (submissions.ts), when it is one. */
+	submission?: string;
+	/** A submission's single posts per platform, when a platform has more than one (its post is then their sum). */
+	parts?: Partial<Record<StatPlatform, Post[]>>;
 }
 
 /** The video id in a TikTok link; '' when it names none (a link to the profile only). */
@@ -478,7 +486,97 @@ export function buildReleases(
 			});
 		}
 	}
-	return out.filter((r) => Number.isFinite(r.at));
+	return joinSubmissions(
+		out.filter((r) => Number.isFinite(r.at)),
+		targets
+	);
+}
+
+/**
+ * Releases whose uploads share a submission (upload_jobs.submission) become
+ * one: each platform's post is the sum of the submission's posts on it, the
+ * single ones kept in `parts`. Releases with no submission pass unchanged.
+ */
+export function joinSubmissions(releases: Release[], targets: TargetLink[]): Release[] {
+	const submissionOf = new Map<string, string>();
+	for (const t of targets) if (t.submission) submissionOf.set(t.job, t.submission);
+	if (!submissionOf.size) return releases;
+	const groups = new Map<string, Release[]>();
+	const out: Release[] = [];
+	for (const release of releases) {
+		const sub = release.job ? submissionOf.get(release.job) : undefined;
+		if (!sub) {
+			out.push(release);
+			continue;
+		}
+		const group = groups.get(sub);
+		if (group) group.push(release);
+		else {
+			groups.set(sub, [release]);
+			out.push(release);
+		}
+	}
+	return out.map((release) => {
+		const sub = release.job ? submissionOf.get(release.job) : undefined;
+		const group = sub ? groups.get(sub) : undefined;
+		if (!sub || !group) return release;
+		return group.length > 1 ? mergeReleases(group, sub) : { ...release, submission: sub };
+	});
+}
+
+function mergeReleases(group: Release[], submission: string): Release {
+	const sorted = [...group].sort((a, b) => a.at - b.at);
+	const first = sorted[0];
+	const lists: Partial<Record<StatPlatform, Post[]>> = {};
+	const links: Partial<Record<PlatformId, string>> = {};
+	for (const r of sorted) {
+		for (const p of STAT_PLATFORMS) {
+			const post = r.posts[p];
+			if (post) (lists[p] ??= []).push(post);
+		}
+		for (const [p, url] of Object.entries(r.links)) if (url && !links[p as PlatformId]) links[p as PlatformId] = url;
+	}
+	const posts: Partial<Record<StatPlatform, Post>> = {};
+	const parts: Partial<Record<StatPlatform, Post[]>> = {};
+	for (const p of STAT_PLATFORMS) {
+		const list = lists[p];
+		if (!list) continue;
+		posts[p] = list.length === 1 ? list[0] : sumPosts(list);
+		if (list.length > 1) parts[p] = list;
+	}
+	return {
+		...first,
+		key: `sub:${submission}`,
+		at: Math.min(...sorted.map((r) => r.at)),
+		thumb: sorted.find((r) => r.thumb)?.thumb ?? '',
+		duration: sorted.find((r) => r.duration)?.duration ?? 0,
+		privacy: sorted.some((r) => r.privacy === 'public') ? 'public' : first.privacy,
+		posts,
+		links,
+		matched: 'job',
+		hidden: sorted.every((r) => r.hidden) ? first.hidden : undefined,
+		submission,
+		...(Object.keys(parts).length ? { parts } : {})
+	};
+}
+
+/** Several posts on one platform as one: counters added up (null only when none was read), samples summed over time. */
+export function sumPosts(list: Post[]): Post {
+	const sum = (k: 'views' | 'likes' | 'comments' | 'followers') =>
+		list.some((p) => p[k] != null) ? list.reduce((n, p) => n + (p[k] ?? 0), 0) : null;
+	const times = [...new Set(list.flatMap((p) => p.samples.map((s) => s[0])))].sort((a, b) => a - b);
+	const samples: [number, number][] = times.map((t) => [t, list.reduce((n, p) => n + (viewsAt(p, t) ?? 0), 0)]);
+	const first = [...list].sort((a, b) => a.at - b.at)[0];
+	return {
+		...first,
+		at: first.at,
+		views: sum('views'),
+		likes: sum('likes'),
+		comments: sum('comments'),
+		followers: sum('followers'),
+		samples,
+		skipRate: pooledSkipRate(list)
+	};
 }
 
 const KEY_PREFIX: Record<ReelPlatform, string> = { instagram: 'ig', facebook: 'fb', tiktok: 'tt' };

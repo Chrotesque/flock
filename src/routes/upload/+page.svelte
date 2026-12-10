@@ -17,6 +17,7 @@
 	import {
 		applyEdit,
 		createJob,
+		joinSubmission,
 		loadUploadState,
 		rememberTags,
 		rememberUsedSources,
@@ -412,6 +413,17 @@
 		);
 		draft.queued = [...draft.queued, group.slot];
 		draft.queuedJobs = [...draft.queuedJobs, job.id];
+		// A single-platform upload counted with an earlier one (submissions.ts).
+		// The upload is written either way; a failed link is said on the done
+		// screen and can be made in the Calendar.
+		if (draft.submission && !draft.editing && everyGroup.length === 1 && group.platforms.length === 1) {
+			try {
+				await joinSubmission(job.id, draft.submission.job, draft.product.trim() || label.title || label.description.slice(0, 60));
+				submissionNote = `Counted with "${draft.submission.label}" on the Dashboard.`;
+			} catch (err) {
+				submissionNote = `Not added to "${draft.submission.label}": ${err instanceof Error ? err.message : String(err)}. Add it in the Calendar.`;
+			}
+		}
 		// So the file lists stop offering it; see loadUsedSources.
 		if (file || nasFile) {
 			rememberUsedSources([
@@ -444,6 +456,9 @@
 		const tiktok = plan.find((row) => row.platform === 'tiktok');
 		if (tiktok && !isDraft(tiktok.options)) tiktokHandles.markUsed(findMentions(tiktok.description).map((m) => handleKey(m.handle)));
 	}
+
+	/** What joining a submission at confirm did, for the done screen; '' when none was chosen. */
+	let submissionNote = $state('');
 
 	/** What the last save of an edit did, for the done screen. */
 	let edited = $state<{ title: string; lines: string[]; newVideo: boolean } | null>(null);
@@ -626,6 +641,7 @@
 		paste.cancel();
 		draft.reset();
 		edited = null;
+		submissionNote = '';
 		phase = 'idle';
 		disarm();
 		progress = 0;
@@ -801,6 +817,9 @@
 					{plan.length === 1 ? 'release is' : 'releases are'} queued. You can close this machine down —
 					publishing happens from the NAS at each scheduled time.
 				</p>
+				{#if submissionNote}
+					<p class="forbrand">{submissionNote}</p>
+				{/if}
 				<ul class="queued">
 					{#each plan as row (row.platform)}
 						<li>

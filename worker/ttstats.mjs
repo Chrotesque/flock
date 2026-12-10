@@ -20,6 +20,7 @@
 
 import { TikTokError, grantedTikTokScope, hasScope, listVideos, userStats } from './tiktok.mjs';
 import { saveRows } from './igstats.mjs';
+import { noteGone, readVerdict } from './gone.mjs';
 import { creditWords, followerStep } from './followers.mjs';
 import { inJob } from './jobscope.mjs';
 
@@ -218,7 +219,7 @@ export function explainStats(err) {
 }
 
 /** One account's read: its videos and its counts, as far as its grant goes. */
-async function readAccount({ pb, config, account, byPost, log }) {
+async function readAccount({ pb, config, account, byPost, existing, log }) {
 	const reach = statsReach(grantedTikTokScope(account));
 	const now = new Date().toISOString();
 	const name = account.username ? `@${account.username}` : account.openId;
@@ -232,6 +233,12 @@ async function readAccount({ pb, config, account, byPost, log }) {
 		rows = videos.map((item) => keepCover(byPost.get(String(item.id)), toTikTokRow(item, account, now), now));
 		const added = await saveRows(pb, byPost, rows, now);
 		if (added) log(`tiktok stats ${name}: ${added} new video${added === 1 ? '' : 's'}`);
+		// Videos deleted on TikTok (or no longer public: the list names public
+		// ones only) drop out of it (gone.mjs). A row is the account's by open id,
+		// else by handle — another app key's sign-in has other open ids.
+		const handle = String(account.username ?? '').toLowerCase();
+		const mine = (r) => r.account === String(account.openId) || (handle !== '' && String(r.handle ?? '').toLowerCase() === handle);
+		await noteGone(pb, 'tiktok', readVerdict(existing, rows, mine), log, `tiktok ${name}`);
 		report.posts = videos.length;
 		// A failed lookup costs the links this time, never the numbers.
 		try {
@@ -307,7 +314,7 @@ export async function tiktokStatsPass({ pb, config, log }) {
 			continue;
 		}
 		try {
-			reports[account.openId] = await readAccount({ pb, config, account, byPost, log });
+			reports[account.openId] = await readAccount({ pb, config, account, byPost, existing, log });
 			const note = reports[account.openId].missing.length ? `reads no ${reports[account.openId].missing.join(' / ')} (${SETUP})` : '';
 			if (note !== before) {
 				if (note) log(`tiktok stats ${name} ${note}`);

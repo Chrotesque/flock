@@ -14,6 +14,7 @@
 		type ImagePlatform
 	} from '$lib/coverimage';
 	import FoldBox from '../FoldBox.svelte';
+	import SubmissionPicker from '../SubmissionPicker.svelte';
 	import PlaylistPicker from '../PlaylistPicker.svelte';
 	import PlatformIcon from '../PlatformIcon.svelte';
 	import Checkbox from '../Checkbox.svelte';
@@ -1349,6 +1350,13 @@
 				bind:value={draft.product}
 			/>
 		</FoldBox>
+
+		<!-- An upload to one platform can be counted with an earlier one (submissions.ts). -->
+		{#if draft.activePlatforms.length === 1 && !draft.editing}
+			<FoldBox label="Submission" platforms={draft.activePlatforms} done={Boolean(draft.submission)} summary={draft.submission?.label ?? ''}>
+				<SubmissionPicker />
+			</FoldBox>
+		{/if}
 
 		{#if showJestrBox}
 			<FoldBox label="Jestr" platforms={jestrPlatforms}>

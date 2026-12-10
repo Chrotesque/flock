@@ -3,8 +3,10 @@
 	import PostCard from '$lib/components/PostCard.svelte';
 	import DaysSelect from '$lib/components/DaysSelect.svelte';
 	import UploadTip from '$lib/components/UploadTip.svelte';
+	import { gonePosts } from '$lib/stores/goneposts.svelte';
+	import { goneByLink } from '$lib/goneposts';
 	import PostActionsMenu from '$lib/components/PostActionsMenu.svelte';
-	import { actOnPosts, listTargets, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
+	import { actOnPosts, joinSubmission, leaveSubmission, listTargets, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
 	import { readRequest, type PostAction } from '$lib/postactions';
 	import { uploadEdit } from '$lib/stores/uploadedit.svelte';
 	import { goto } from '$app/navigation';
@@ -84,6 +86,8 @@
 		brandName: string;
 		/** The upload's product name as stored; shown under its box while editing (productLabel); '' for none. */
 		product: string;
+		/** The job's submission; '' for none. */
+		submission: string;
 		/** A TikTok post sent to the creator's inbox as a draft rather than posted. */
 		draft: boolean;
 	}
@@ -122,6 +126,7 @@
 		if (editing) {
 			editing = false;
 			menu = null;
+			linking = null;
 			disarm();
 			return;
 		}
@@ -149,7 +154,51 @@
 	const menuPosts = $derived(menu ? entries.filter((entry) => entry.job === menu!.job) : []);
 
 	function openMenu(items: Entry[], x: number, y: number) {
-		if (items.length > 0) menu = { job: items[0].job, x, y };
+		if (items.length === 0) return;
+		if (linking) {
+			void linkInto(items[0].job);
+			return;
+		}
+		menu = { job: items[0].job, x, y };
+	}
+
+	/* ---- submissions: several uploads counted as one on the Dashboard ---- */
+
+	/** The upload waiting to be added to another's submission (picked with a right-click). */
+	let linking = $state<{ job: string; title: string } | null>(null);
+	let linkError = $state<string | null>(null);
+
+	function nameOf(job: string): string {
+		const first = entries.find((e) => e.job === job);
+		return productLabel(first?.product ?? '') || first?.title || 'this upload';
+	}
+
+	function submissionSize(entry: Entry): number {
+		if (!entry.submission) return 0;
+		return new Set(entries.filter((e) => e.submission === entry.submission).map((e) => e.job)).size;
+	}
+
+	async function linkInto(job: string) {
+		const from = linking;
+		linking = null;
+		if (!from || from.job === job) return;
+		linkError = null;
+		try {
+			await joinSubmission(from.job, job, from.title);
+			void load();
+		} catch (err) {
+			linkError = err instanceof Error ? err.message : String(err);
+		}
+	}
+
+	async function unlink(job: string) {
+		linkError = null;
+		try {
+			await leaveSubmission(job, nameOf(job));
+			void load();
+		} catch (err) {
+			linkError = err instanceof Error ? err.message : String(err);
+		}
 	}
 
 	/** Throws for the menu to show; it closes itself once this succeeds. */
@@ -247,6 +296,7 @@
 			brand: target.brand ?? '',
 			brandName: target.brand_name ?? '',
 			product: target.product ?? '',
+			submission: target.submission ?? '',
 			// A TikTok draft: the worker marks its handle (tiktok.mjs).
 			draft: (target.handle as { draft?: unknown } | null)?.draft === true
 		};
@@ -273,6 +323,16 @@
 	$effect(() => {
 		void load();
 	});
+
+	// Posts gone from their platforms (goneposts.ts): "deleted" in the hover card.
+	$effect(() => {
+		void gonePosts.load().catch(() => {});
+		return gonePosts.subscribe();
+	});
+
+	function isGoneEntry(entry: Entry): boolean {
+		return entry.status === 'published' && Boolean(goneByLink(gonePosts.posts, entry.platform, entry.remote_url));
+	}
 
 	// Live: the worker settling a move (or turning one down), a post going
 	// out, a confirm elsewhere. A burst of changes reads once.
@@ -315,6 +375,7 @@
 	}
 
 	function statusLabel(entry: Entry): string {
+		if (isGoneEntry(entry)) return 'deleted';
 		if (entry.status === 'published') return entry.draft ? 'in the TikTok inbox' : 'released';
 		if (entry.status === 'scheduled') return 'on the platform';
 		if (entry.status === 'publishing') return 'uploading';
@@ -334,6 +395,15 @@
 		{:else if loading && entries.length === 0}
 			<p class="banner">Loading…</p>
 		{:else}
+			{#if linking}
+				<p class="banner linking">
+					Right-click the upload "{linking.title}" belongs with — on the Dashboard they become one row.
+					<button class="btn sm" onclick={() => (linking = null)}>Cancel</button>
+				</p>
+			{/if}
+			{#if linkError}
+				<p class="banner error">Could not add it to the submission — {linkError}</p>
+			{/if}
 			{#if moveError}
 				<p class="banner error">Could not move that release — {moveError}</p>
 			{/if}
@@ -380,6 +450,9 @@
 		y={menu.y}
 		onact={act}
 		onedit={() => editUpload(menu!.job)}
+		submission={submissionSize(menuPosts[0])}
+		onlink={() => (linking = { job: menu!.job, title: nameOf(menu!.job) })}
+		onunlink={() => unlink(menu!.job)}
 		close={() => (menu = null)}
 	/>
 {/if}
@@ -404,10 +477,12 @@
 	<UploadTip
 		date={first.date}
 		posts={entries
-			.filter((entry) => entry.job === first.job)
-			.map((entry) => ({ ...entry, status: statusLabel(entry), ...moveNote(entry) }))}
+			.filter((entry) => (first.submission ? entry.submission === first.submission : entry.job === first.job))
+			.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at) || PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
+			.map((entry) => ({ ...entry, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry) }))}
 		brand={labelBrands ? brandOf(first) : ''}
 		product={editing ? productLabel(first.product) : ''}
+		submission={submissionSize(first)}
 	/>
 {/snippet}
 
@@ -761,6 +836,16 @@
 		border: 1px solid var(--border);
 		font-size: 12.5px;
 		color: var(--text-dim);
+	}
+
+	.banner.linking {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 12px;
+		border-color: var(--accent);
+		color: var(--text);
 	}
 
 	.banner.empty {

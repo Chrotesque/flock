@@ -27,6 +27,9 @@
 		y,
 		onact,
 		onedit,
+		submission = 0,
+		onlink,
+		onunlink,
 		close
 	}: {
 		/** The upload. */
@@ -38,6 +41,12 @@
 		onact: (action: PostAction, ids: string[]) => Promise<void>;
 		/** Opens the upload in the wizard to edit it. */
 		onedit: () => void;
+		/** How many uploads its submission holds; 0 when it is in none. */
+		submission?: number;
+		/** Starts picking the upload whose submission it joins. */
+		onlink?: () => void;
+		/** Takes it out of its submission. */
+		onunlink?: () => Promise<void> | void;
 		close: () => void;
 	} = $props();
 
@@ -182,6 +191,32 @@
 			<p class="why">{editNote()}</p>
 		{/if}
 	</section>
+
+	{#if onlink}
+		<section class="block">
+			<button
+				class="btn sm"
+				title="Then right-click the upload it belongs with: on the Dashboard they become one row"
+				onclick={() => {
+					onlink?.();
+					close();
+				}}>Add to a submission…</button
+			>
+			{#if submission > 1 && onunlink}
+				<ConfirmButton
+					label="Take out of the submission"
+					busyLabel="Taking out…"
+					confirmations={1}
+					title="Two presses within two seconds"
+					onconfirm={async () => {
+						await onunlink?.();
+						close();
+					}}
+				/>
+				<p class="why">Part of a submission of {submission} uploads.</p>
+			{/if}
+		</section>
+	{/if}
 
 	{#each SECTIONS as section (section.action)}
 		{@const { ready, left: out } = split[section.action]}
