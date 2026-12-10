@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends { id: string; date: string; time: string }">
 	import { edgeVelocity } from '$lib/autoscroll';
 	import { portal } from '$lib/portal';
+	import { dayLanes, laneKey, type DayLanes, type LaneBox } from '$lib/lanes';
 	import { general } from '$lib/stores/general.svelte';
 	import { calendarZone } from '$lib/stores/calendarzone.svelte';
 	import { clock, zoneTime } from '$lib/timezones';
@@ -247,6 +248,43 @@
 		const k = `${spanOf(bundleItems[0])}|${iso}`;
 		return spanned.has(k) ? k : '';
 	}
+
+	/* ---- lanes (lanes.ts): a day where a span crosses another box is wider ---- */
+
+	const lanesByDay = $derived.by(() => {
+		const out = new Map<string, DayLanes>();
+		if (!spanOf || !groupOf) return out;
+		const byDay = new Map<string, LaneBox[]>();
+		for (const item of items) {
+			const list = byDay.get(item.date) ?? [];
+			list.push({
+				group: groupOf(item),
+				hour: hourOf(item.time),
+				span: spanned.has(`${spanOf(item)}|${item.date}`)
+			});
+			byDay.set(item.date, list);
+		}
+		for (const [iso, boxes] of byDay) {
+			const lanes = dayLanes(boxes);
+			if (lanes.lanes > 1) out.set(iso, lanes);
+		}
+		return out;
+	});
+
+	function lanesOn(iso: string): number {
+		return lanesByDay.get(iso)?.lanes ?? 1;
+	}
+
+	function laneOfBundle(bundle: { key: string; items: T[] }, iso: string, hour: number): number {
+		const span = Boolean(spanKeyOf(bundle.items, iso));
+		return lanesByDay.get(iso)?.lane.get(laneKey({ group: bundle.key, hour, span })) ?? 0;
+	}
+
+	/** Some day in view has lanes: days are as wide as their lanes, and the grid scrolls sideways. */
+	const wide = $derived(days.some((day) => lanesOn(day.iso) > 1));
+	const wideColumns = $derived(
+		wide ? `var(--gutter) ${days.map((day) => `calc(${lanesOn(day.iso)} * var(--dayw))`).join(' ')}` : undefined
+	);
 
 	let gridEl = $state<HTMLElement | null>(null);
 	let frames = $state<{ key: string; left: number; top: number; width: number; height: number; done: boolean }[]>([]);
@@ -978,6 +1016,30 @@
 	<div class="side end">{@render toolbar?.()}</div>
 </header>
 
+{#snippet bundleBox(bundle: { key: string; items: T[]; done: boolean }, iso: string)}
+								{@const label = groupOf && groupLabel ? groupLabel(bundle.items).trim() : ''}
+								{@const spanKey = spanKeyOf(bundle.items, iso)}
+								<!-- svelte-ignore a11y_no_static_element_interactions -->
+								<div
+									class="bundle"
+									class:boxed={Boolean(groupOf)}
+									class:spanned={Boolean(spanKey)}
+									data-span={spanKey || undefined}
+									class:labelled={Boolean(label)}
+									class:done={bundle.done}
+									onmouseenter={groupTip ? (e) => openTip(e, bundle.items) : undefined}
+									onmouseleave={groupTip ? closeTip : undefined}
+									oncontextmenu={oncontext && groupOf ? (e) => context(e, bundle.items) : undefined}
+								>
+									{#if label}
+										<span class="bundlerow">{@render bundleCards(bundle.items)}</span>
+										<span class="bundlelabel">{label}</span>
+									{:else}
+										{@render bundleCards(bundle.items)}
+									{/if}
+								</div>
+{/snippet}
+
 <div
 	class="calendar card"
 	class:zoned={Boolean(zone)}
@@ -985,9 +1047,11 @@
 	class:many={dayCount > 10}
 	class:slim={dense}
 	class:allhours={allHours}
+	class:wide
 	style="--days: {dayCount}"
 >
-	<div class="head" style="padding-right: {gutter}px">
+	<div class="hscroll">
+	<div class="head" style="padding-right: {gutter}px" style:grid-template-columns={wideColumns}>
 		<div class="corner">
 			<select
 				class="zonepick"
@@ -1114,7 +1178,7 @@
 
 	<div class="scrollwrap">
 		<div class="scroller scroll" bind:this={scroller} onscroll={onScroll}>
-			<div class="grid" style="--row: {rowPx}px" bind:this={gridEl}>
+			<div class="grid" style="--row: {rowPx}px" style:grid-template-columns={wideColumns} bind:this={gridEl}>
 				{#each frames as frame (frame.key)}
 					<div
 						class="spanframe"
@@ -1160,29 +1224,21 @@
 							data-cell={key(day.iso, hour)}
 							style:padding-block={dense && rowSpace ? `${rowSpace}px` : undefined}
 						>
-							{#each bundlesAt(day.iso, hour) as bundle (bundle.key)}
-								{@const label = groupOf && groupLabel ? groupLabel(bundle.items).trim() : ''}
-								{@const spanKey = spanKeyOf(bundle.items, day.iso)}
-								<!-- svelte-ignore a11y_no_static_element_interactions -->
-								<div
-									class="bundle"
-									class:boxed={Boolean(groupOf)}
-									class:spanned={Boolean(spanKey)}
-									data-span={spanKey || undefined}
-									class:labelled={Boolean(label)}
-									class:done={bundle.done}
-									onmouseenter={groupTip ? (e) => openTip(e, bundle.items) : undefined}
-									onmouseleave={groupTip ? closeTip : undefined}
-									oncontextmenu={oncontext && groupOf ? (e) => context(e, bundle.items) : undefined}
-								>
-									{#if label}
-										<span class="bundlerow">{@render bundleCards(bundle.items)}</span>
-										<span class="bundlelabel">{label}</span>
-									{:else}
-										{@render bundleCards(bundle.items)}
-									{/if}
+							{#if lanesOn(day.iso) > 1}
+								<div class="lanes" style="--lanes: {lanesOn(day.iso)}">
+									{#each { length: lanesOn(day.iso) } as _, li (li)}
+										<div class="lane">
+											{#each bundlesAt(day.iso, hour).filter((b) => laneOfBundle(b, day.iso, hour) === li) as bundle (bundle.key)}
+												{@render bundleBox(bundle, day.iso)}
+											{/each}
+										</div>
+									{/each}
 								</div>
-							{/each}
+							{:else}
+								{#each bundlesAt(day.iso, hour) as bundle (bundle.key)}
+									{@render bundleBox(bundle, day.iso)}
+								{/each}
+							{/if}
 						</div>
 					{/each}
 				{/each}
@@ -1212,6 +1268,7 @@
 				{/each}
 			</div>
 		{/if}
+	</div>
 	</div>
 </div>
 
@@ -1306,6 +1363,58 @@
 
 	.calendar.dragging {
 		user-select: none;
+	}
+
+	/* Days with lanes (lanes.ts): a plain day keeps the width it would have,
+	   a day of n lanes is n of them, and the head and grid scroll sideways
+	   together with the time column held in place. */
+	.calendar.wide {
+		container-type: inline-size;
+	}
+
+	.calendar.wide .hscroll {
+		--dayw: calc((100cqw - var(--gutter)) / var(--days, 7));
+		overflow-x: auto;
+	}
+
+	.calendar.wide .scroller {
+		overflow: visible;
+	}
+
+	.calendar.wide .corner,
+	.calendar.wide .timelabel {
+		position: sticky;
+		left: 0;
+		z-index: 4;
+		background-color: var(--surface);
+	}
+
+	.calendar.wide .corner {
+		background-color: var(--surface-2);
+	}
+
+	.calendar.wide .timelabel.offhours {
+		background: linear-gradient(rgba(120, 100, 200, 0.07), rgba(120, 100, 200, 0.07)), var(--surface);
+	}
+
+	.lanes {
+		flex: 1 1 100%;
+		align-self: stretch;
+		display: grid;
+		grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+	}
+
+	.lane {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-content: center;
+		gap: 1px 3px;
+		min-width: 0;
+	}
+
+	.lane + .lane {
+		border-left: 1px dashed rgba(255, 255, 255, 0.06);
 	}
 
 	.head,

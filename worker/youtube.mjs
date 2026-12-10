@@ -759,6 +759,29 @@ export async function releaseYouTubeNow(config, row) {
 }
 
 /**
+ * Makes a video on the channel private or public — 51 units: the status
+ * read, then the update with it written back whole. A video YouTube holds
+ * for a time (`publishAt`) is left alone; one already as asked counts as
+ * done. Returns the privacy it had.
+ */
+export async function setYouTubePrivacy(config, channelId, videoId, privacy) {
+	if (privacy !== 'private' && privacy !== 'public') throw new Error(`no such privacy: ${privacy}`);
+	const { token } = await editingToken(config, channelId, privacy === 'private' ? 'hiding' : 'showing');
+	const status = await videoStatus(token, videoId, 'release');
+	if (heldStatus(status)) throw new Error('YouTube holds it for a release time; nothing changed');
+	const before = status.privacyStatus ?? '';
+	if (before === privacy) return { before, unchanged: true };
+	const { publishAt: _at, ...rest } = statusPatch(status, 0);
+	const body = await api(token, '/videos?part=status', {
+		kind: 'release',
+		method: 'PUT',
+		body: JSON.stringify({ id: videoId, status: { ...rest, privacyStatus: privacy } })
+	});
+	if (body?.status?.privacyStatus !== privacy) throw new Error(`YouTube answered ${body?.status?.privacyStatus ?? 'nothing'}`);
+	return { before, unchanged: false };
+}
+
+/**
  * Gives a video on the channel another title, for a rename on the Dashboard
  * (retitle.mjs) — 51 units: the snippet read, then the update with it
  * written back whole. Returns what YouTube had and the snippet it answered
