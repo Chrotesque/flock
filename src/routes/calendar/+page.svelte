@@ -350,6 +350,13 @@
 
 	let ofBrand = $derived(shownBrand ? entries.filter((entry) => entry.brand === shownBrand) : entries);
 
+	/**
+	 * What the grid draws: a post gone from its platform (goneposts.ts) is
+	 * left out, so a submission shows each platform it is still on; the
+	 * hover card still lists it, as "deleted".
+	 */
+	let onGrid = $derived(ofBrand.filter((entry) => !isGoneEntry(entry)));
+
 	let upcoming = $derived(ofBrand.filter((entry) => !entry.past).length);
 	let released = $derived(ofBrand.filter((entry) => entry.past).length);
 
@@ -409,7 +416,7 @@
 			{/if}
 
 			<WeekCalendar
-				items={ofBrand}
+				items={onGrid}
 				bind:weekStart
 				dayCount={days.shown}
 				rolling
@@ -417,7 +424,8 @@
 				dense
 				rowSpace={3.5}
 				allHours
-				groupOf={(entry) => entry.job}
+				groupOf={(entry) => entry.submission || entry.job}
+				spanOf={(entry) => entry.submission}
 				past={(entry) => entry.past}
 				groupTip={uploadTip}
 				groupLabel={editing ? (items) => productLabel(items[0]?.product ?? '') : undefined}

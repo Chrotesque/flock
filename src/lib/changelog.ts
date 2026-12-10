@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-11T01:15:00+01:00', version: '0.24.1', line: 'Changed: Submission Box' },
 	{ at: '2026-12-11T00:30:00+01:00', version: '0.24.0', line: 'Added: Deleted Posts' },
 	{ at: '2026-12-11T00:30:00+01:00', version: '0.24.0', line: 'Added: Submissions' },
 	{ at: '2026-12-09T21:30:00+01:00', version: '0.23.21', line: 'Removed: Sidebar > DevTest' },

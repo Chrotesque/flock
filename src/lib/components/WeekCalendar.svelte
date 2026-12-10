@@ -49,6 +49,7 @@
 		past,
 		groupTip,
 		groupLabel,
+		spanOf,
 		candrag,
 		lockedWhy,
 		landWhy,
@@ -91,6 +92,12 @@
 		 * too long for it ends in "…".
 		 */
 		groupLabel?: (items: T[]) => string;
+		/**
+		 * With `groupOf`, boxes of one span (the Calendar's submissions) in
+		 * several hours of a day are drawn as one frame from the first hour's
+		 * box to the last's; '' for none.
+		 */
+		spanOf?: (item: T) => string;
 		card: Snippet<[T]>;
 		/** The bar's right end. */
 		toolbar?: Snippet;
@@ -217,6 +224,79 @@
 		}
 		return [...groups].map(([key, items]) => ({ key, items, done: Boolean(past) && items.every((item) => past!(item)) }));
 	}
+
+	/* ---- spans: one frame over a span's boxes in several hours of a day ---- */
+
+	/** `span|day` keys whose boxes sit in more than one hour. */
+	const spanned = $derived.by(() => {
+		const hours = new Map<string, Set<number>>();
+		if (!spanOf || !groupOf) return new Set<string>();
+		for (const item of items) {
+			const span = spanOf(item);
+			if (!span) continue;
+			const k = `${span}|${item.date}`;
+			const set = hours.get(k) ?? new Set<number>();
+			set.add(hourOf(item.time));
+			hours.set(k, set);
+		}
+		return new Set([...hours].filter(([, set]) => set.size > 1).map(([k]) => k));
+	});
+
+	function spanKeyOf(bundleItems: T[], iso: string): string {
+		if (!spanOf || bundleItems.length === 0) return '';
+		const k = `${spanOf(bundleItems[0])}|${iso}`;
+		return spanned.has(k) ? k : '';
+	}
+
+	let gridEl = $state<HTMLElement | null>(null);
+	let frames = $state<{ key: string; left: number; top: number; width: number; height: number; done: boolean }[]>([]);
+
+	/** Measures each span's boxes against the grid and puts one frame round them. */
+	function measureFrames() {
+		if (!gridEl) return;
+		const origin = gridEl.getBoundingClientRect();
+		const boxes = new Map<string, { l: number; t: number; r: number; b: number; done: boolean }>();
+		for (const el of gridEl.querySelectorAll<HTMLElement>('[data-span]')) {
+			const k = el.dataset.span!;
+			const r = el.getBoundingClientRect();
+			const done = el.classList.contains('done');
+			const prev = boxes.get(k);
+			boxes.set(
+				k,
+				prev
+					? { l: Math.min(prev.l, r.left), t: Math.min(prev.t, r.top), r: Math.max(prev.r, r.right), b: Math.max(prev.b, r.bottom), done: prev.done && done }
+					: { l: r.left, t: r.top, r: r.right, b: r.bottom, done }
+			);
+		}
+		const PAD = 3;
+		frames = [...boxes].map(([key, b]) => ({
+			key,
+			left: b.l - origin.left - PAD,
+			top: b.t - origin.top - PAD,
+			width: b.r - b.l + PAD * 2,
+			height: b.b - b.t + PAD * 2,
+			done: b.done
+		}));
+	}
+
+	$effect(() => {
+		// Again whenever the items, the days or the grid's size change.
+		void items;
+		void days;
+		void spanned;
+		if (!gridEl) return;
+		const el = gridEl;
+		let raf = requestAnimationFrame(measureFrames);
+		const observer = new ResizeObserver(() => {
+			cancelAnimationFrame(raf);
+			raf = requestAnimationFrame(measureFrames);
+		});
+		observer.observe(el);
+		return () => {
+			cancelAnimationFrame(raf);
+			observer.disconnect();
+		};
+	});
 
 	function markedOn(iso: string): T[] {
 		return (headItems ?? items).filter((item) => item.date === iso);
@@ -1034,7 +1114,17 @@
 
 	<div class="scrollwrap">
 		<div class="scroller scroll" bind:this={scroller} onscroll={onScroll}>
-			<div class="grid" style="--row: {rowPx}px">
+			<div class="grid" style="--row: {rowPx}px" bind:this={gridEl}>
+				{#each frames as frame (frame.key)}
+					<div
+						class="spanframe"
+						class:done={frame.done}
+						style:left="{frame.left}px"
+						style:top="{frame.top}px"
+						style:width="{frame.width}px"
+						style:height="{frame.height}px"
+					></div>
+				{/each}
 				{#each HOURS as hour (hour)}
 					{@const thisHour = todayShown && hour === nowHour}
 					<div
@@ -1072,10 +1162,13 @@
 						>
 							{#each bundlesAt(day.iso, hour) as bundle (bundle.key)}
 								{@const label = groupOf && groupLabel ? groupLabel(bundle.items).trim() : ''}
+								{@const spanKey = spanKeyOf(bundle.items, day.iso)}
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
 								<div
 									class="bundle"
 									class:boxed={Boolean(groupOf)}
+									class:spanned={Boolean(spanKey)}
+									data-span={spanKey || undefined}
 									class:labelled={Boolean(label)}
 									class:done={bundle.done}
 									onmouseenter={groupTip ? (e) => openTip(e, bundle.items) : undefined}
@@ -1339,6 +1432,7 @@
 	}
 
 	.grid {
+		position: relative;
 		grid-auto-rows: minmax(var(--row), auto);
 	}
 
@@ -1425,6 +1519,23 @@
 	.bundle.boxed.done {
 		border-color: var(--border);
 		background: transparent;
+	}
+
+	/* A box that is part of a span: the span's frame is its border. */
+	.bundle.boxed.spanned {
+		border-color: transparent;
+	}
+
+	.spanframe {
+		position: absolute;
+		z-index: 2;
+		border: 1px solid rgba(255, 255, 255, 0.45);
+		border-radius: 8px;
+		pointer-events: none;
+	}
+
+	.spanframe.done {
+		border-color: rgba(255, 255, 255, 0.28);
 	}
 
 	/* With a line under the icons (groupLabel): two rows, as wide as the
