@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { PLATFORMS } from '$lib/platforms';
-	import { dayLabel, MONTH_NAMES } from '$lib/format';
+	import { dayLabel, laterWords, MONTH_NAMES } from '$lib/format';
 	import type { PlatformId } from '$lib/types';
 
 	/**
@@ -71,6 +71,9 @@
 				<span class="status" class:bad={post.status === 'failed' || post.status === 'past due' || post.gone}>
 					{post.status}
 				</span>
+			{/if}
+			{#if posts.length > 1}
+				<span class="later">{laterWords(posts[0].date, posts[0].time, post.date, post.time)}</span>
 			{/if}
 			<span class="time">{post.date === date ? '' : `${day(post.date)} · `}{post.time}</span>
 		</div>
@@ -150,8 +153,23 @@
 		color: var(--danger);
 	}
 
+	/* Gone from its platform: a muted red pill. */
+	.post.gone .status {
+		background: #5a2329;
+		color: #f2c4c8;
+	}
+
 	.post.gone .head {
 		margin-bottom: 0;
+	}
+
+	/* How long after the upload's first post, centred in the gap. */
+	.later {
+		flex: 1;
+		text-align: center;
+		font-size: 10.5px;
+		color: var(--text-dim);
+		white-space: nowrap;
 	}
 
 	.time {

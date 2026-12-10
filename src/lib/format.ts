@@ -262,3 +262,22 @@ export function weekLabel(start: Date, end: Date): string {
 	}
 	return a === b ? `${a} ${start.getFullYear()}` : `${a} – ${b} ${start.getFullYear()}`;
 }
+
+/**
+ * How long after a first post another went out, for the Calendar's hover
+ * card: "10m later", "1h 47m later", "2d 3h later"; '' for none or earlier.
+ */
+export function laterWords(fromDate: string, fromTime: string, date: string, time: string): string {
+	const at = (d: string, t: string) => {
+		const [y, m, day] = d.split('-').map(Number);
+		const [h, min] = t.split(':').map(Number);
+		return new Date(y, m - 1, day, h, min).getTime();
+	};
+	const minutes = Math.round((at(date, time) - at(fromDate, fromTime)) / 60_000);
+	if (!(minutes > 0)) return '';
+	const d = Math.floor(minutes / 1440);
+	const h = Math.floor((minutes % 1440) / 60);
+	const m = minutes % 60;
+	const parts = d > 0 ? [`${d}d`, h ? `${h}h` : ''] : h > 0 ? [`${h}h`, m ? `${m}m` : ''] : [`${m}m`];
+	return `${parts.filter(Boolean).join(' ')} later`;
+}

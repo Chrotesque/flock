@@ -392,7 +392,8 @@
 	}
 </script>
 
-<div class="page">
+<svelte:window onkeydown={(e) => { if (linking && e.key === 'Escape') linking = null; }} />
+<div class="page" class:linking={Boolean(linking)}>
 <DeviceGate what="The calendar">
 		{#if error}
 			<p class="banner error">
@@ -403,10 +404,22 @@
 			<p class="banner">Loading…</p>
 		{:else}
 			{#if linking}
-				<p class="banner linking">
-					Right-click the upload "{linking.title}" belongs with — on the Dashboard they become one row.
-					<button class="btn sm" onclick={() => (linking = null)}>Cancel</button>
-				</p>
+				<!-- Bottom right, over days still to come, which are mostly empty. -->
+				<div class="linkpop" role="status">
+					<div class="linkhead">
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+							<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+							<path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+						</svg>
+						<span>Linking to a submission</span>
+					</div>
+					<p class="linkwhat">"{linking.title}"</p>
+					<p class="linkhow">Right-click the upload it belongs with. On the Dashboard they become one row.</p>
+					<div class="linkfoot">
+						<span class="linkesc">Esc cancels</span>
+						<button class="btn sm" onclick={() => (linking = null)}>Cancel</button>
+					</div>
+				</div>
 			{/if}
 			{#if linkError}
 				<p class="banner error">Could not add it to the submission — {linkError}</p>
@@ -846,14 +859,77 @@
 		color: var(--text-dim);
 	}
 
-	.banner.linking {
+	/* Picking the upload to link to: a chain-link cursor over the whole page. */
+	.page.linking,
+	.page.linking :global(*) {
+		cursor:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M3 2l0 13 3.5-3.2 2.4 5.4 2.2-1-2.4-5.3 4.8-.3z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/%3E%3Ccircle cx='19' cy='19' r='8.5' fill='%23ff4d9e' stroke='black' stroke-width='1'/%3E%3Cpath d='M17.6 20.4a2.3 2.3 0 0 0 3.3 0l1.5-1.5a2.3 2.3 0 0 0-3.3-3.3l-.6.6M20.4 17.6a2.3 2.3 0 0 0-3.3 0l-1.5 1.5a2.3 2.3 0 0 0 3.3 3.3l.6-.6' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E")
+				3 2,
+			alias !important;
+	}
+
+	.linkpop {
+		position: fixed;
+		right: 36px;
+		bottom: 28px;
+		z-index: 30;
+		width: 300px;
+		padding: 14px 16px 12px;
+		border-radius: 12px;
+		border: 1px solid var(--accent);
+		background: var(--bg-elev, #16131f);
+		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 77, 158, 0.12);
+		animation: linkin 0.25s ease-out;
+	}
+
+	@keyframes linkin {
+		from {
+			transform: translateY(12px);
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.linkpop {
+			animation: none;
+		}
+	}
+
+	.linkhead {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--pink-soft, var(--accent));
+	}
+
+	.linkwhat {
+		margin: 8px 0 2px;
+		font-size: 13px;
+		font-weight: 620;
+		color: var(--text);
+	}
+
+	.linkhow {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.45;
+		color: var(--text-dim);
+	}
+
+	.linkfoot {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 12px;
-		border-color: var(--accent);
-		color: var(--text);
+		margin-top: 10px;
+	}
+
+	.linkesc {
+		font-size: 11px;
+		color: var(--text-faint);
 	}
 
 	.banner.empty {

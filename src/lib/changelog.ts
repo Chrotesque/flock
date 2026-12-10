@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-11T02:10:00+01:00', version: '0.24.3', line: 'Added: Calendar > Time Gaps' },
+	{ at: '2026-12-11T01:45:00+01:00', version: '0.24.2', line: 'Changed: Linking Popup' },
 	{ at: '2026-12-11T01:15:00+01:00', version: '0.24.1', line: 'Changed: Submission Box' },
 	{ at: '2026-12-11T00:30:00+01:00', version: '0.24.0', line: 'Added: Deleted Posts' },
 	{ at: '2026-12-11T00:30:00+01:00', version: '0.24.0', line: 'Added: Submissions' },
