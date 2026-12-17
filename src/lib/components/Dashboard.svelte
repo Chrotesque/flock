@@ -26,6 +26,9 @@
 	import { flaggedPosts, isCampaign, type CampaignPosts } from '$lib/jestrcampaign';
 	import { releasesWithHidden } from '$lib/hiddenvideos';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
+	import { formatTests } from '$lib/stores/formattests.svelte';
+	import FormatTestOverview from './FormatTestOverview.svelte';
+	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { LEVEL_WORDS, limitLevel, lineLevel, shortError, worstLevel, type StatusLevel } from '$lib/dashstatus';
@@ -347,6 +350,8 @@
 		const stopHidden = hiddenVideos.subscribe();
 		void gonePosts.load().catch(() => {});
 		const stopGone = gonePosts.subscribe();
+		void formatTests.load();
+		const stopTests = formatTests.subscribe();
 		void statBoxes.load();
 		const stopBoxes = statBoxes.subscribe();
 		void titleRequests.load();
@@ -369,6 +374,7 @@
 			stopMarks();
 			stopHidden();
 			stopGone();
+			stopTests();
 			stopBoxes();
 			stopRenames();
 			stopReels();
@@ -466,6 +472,58 @@
 			)
 		)
 	);
+	/* ---- format tests (formattest.ts) ---- */
+
+	// The brand in view's alone: off for this profile, under a local scope
+	// (several brands at once), on a phone, and without the collection.
+	const testsOn = $derived(general.value.formatTests && formatTests.available && !scope && !phone.current);
+	const brandTestList = $derived(formatTests.of(brands.currentId));
+	const testLinks = $derived<TestLink[]>(
+		myTargets.map((t) => ({ job: t.job, formatTest: t.formatTest ?? '', submission: t.submission ?? '' }))
+	);
+	const testOf = $derived(membership(testLinks));
+	/** A row's running test, while the Dashboard shows them; null otherwise. */
+	function rowTest(r: Release) {
+		if (!testsOn || !general.value.showFormatTests) return null;
+		const test = formatTests.byId(testOf(r));
+		return test && test.status === 'active' && test.brand === brands.currentId ? test : null;
+	}
+	let testMenu = $state(false);
+	let testOverview = $state(false);
+	let testCreating = $state(false);
+
+	function pressFormatTest() {
+		if (brandTestList.length === 0) {
+			testCreating = true;
+			testOverview = true;
+		} else testMenu = !testMenu;
+	}
+
+	function openOverview() {
+		testMenu = false;
+		testCreating = false;
+		testOverview = true;
+	}
+
+	$effect(() => {
+		if (!testMenu) return;
+		const close = (e: PointerEvent) => {
+			if (!(e.target as HTMLElement | null)?.closest('.ftwrap')) testMenu = false;
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.stopPropagation();
+				testMenu = false;
+			}
+		};
+		window.addEventListener('pointerdown', close, true);
+		window.addEventListener('keydown', esc, true);
+		return () => {
+			window.removeEventListener('pointerdown', close, true);
+			window.removeEventListener('keydown', esc, true);
+		};
+	});
+
 	// The timeframe (the filter's days) is cut first, so the list follows it:
 	// its rows and totals, the counts in the filter, and the peers "usual" is
 	// the middle of. The stat boxes count the brand's every video by their own.
@@ -1953,6 +2011,11 @@
 				</span>
 				{#if r.job}<span class="via" title="Uploaded through flock">flock</span>{/if}
 				{#if r.group}<span class="dot">·</span><span class="group" style:color={r.tint}>{r.group}</span>{/if}
+				{#if rowTest(r)}{@const ft = rowTest(r)!}<span class="dot">·</span><span
+						class="ftag"
+						style:--ftint={colourHex(ft.colour)}
+						title="Part of the format test “{ft.name}”{ft.description ? `: ${ft.description}` : ''}">{ft.name}</span
+					>{/if}
 			</span>
 		</span>
 	{:else if col === 'jestr'}
@@ -2220,6 +2283,65 @@
 				{#if jestrCampaigns.error}<span class="bad">Not saved: {jestrCampaigns.error}</span>{/if}
 				{#if hiddenVideos.error}<span class="bad">Not saved: {hiddenVideos.error}</span>{/if}
 			</p>
+		{/if}
+		{#if testsOn && !editing}
+			<!-- Format tests: centred in the room between the brands and Ratio View. -->
+			<div class="ftslot">
+				<div class="ftwrap">
+					<button
+						class="ftbutton"
+						class:on={testMenu || testOverview}
+						aria-haspopup={brandTestList.length ? 'menu' : 'dialog'}
+						aria-expanded={brandTestList.length ? testMenu : undefined}
+						title={brandTestList.length
+							? 'Format tests: the overview, and whether their videos are tinted'
+							: 'Make a format test: videos made differently on purpose, compared with the rest'}
+						onclick={pressFormatTest}
+					>
+						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+							<path d="M6 1.8h4M6.6 1.8v4.1L2.6 12.6a1.1 1.1 0 0 0 1 1.6h8.8a1.1 1.1 0 0 0 1-1.6L9.4 5.9V1.8" />
+							<path d="M4.4 9.6h7.2" />
+						</svg>
+						Format Test
+						{#if brandTestList.some((t) => t.status === 'active')}
+							<span class="ftdots" aria-hidden="true">
+								{#each brandTestList.filter((t) => t.status === 'active').slice(0, 4) as t (t.id)}
+									<i style:background={colourHex(t.colour)}></i>
+								{/each}
+							</span>
+						{/if}
+					</button>
+					{#if testMenu}
+						<div class="ftmenu" role="menu" aria-label="Format tests">
+							<button class="ftover" role="menuitem" onclick={openOverview}>Overview</button>
+							<button
+								class="fttoggle"
+								role="menuitemcheckbox"
+								aria-checked={general.value.showFormatTests}
+								onclick={() => general.setShowFormatTests(!general.value.showFormatTests)}
+							>
+								<span class="track" aria-hidden="true"><span class="knob"></span></span>
+								Show format tests
+							</button>
+							<p class="ftnote">
+								{brandTestList.filter((t) => t.status === 'active').length} running ·
+								{brandTestList.filter((t) => t.status === 'completed').length} completed
+							</p>
+						</div>
+					{/if}
+				</div>
+			</div>
+		{/if}
+		{#if testOverview}
+			<FormatTestOverview
+				bind:open={testOverview}
+				brand={brands.currentId}
+				brandName={brands.current?.name ?? ''}
+				{releases}
+				links={testLinks}
+				creating={testCreating}
+				onchanged={() => void dashData.refreshTargets()}
+			/>
 		{/if}
 		<div class="aside">
 			<!-- Ratio View: a switch, and once it is on, beside it in the same box, the
@@ -2537,7 +2659,9 @@
 				class:open={openKey === r.key}
 				class:tinted={Boolean(r.tint)}
 				class:hiddenvideo={r.hidden}
+				class:ftest={Boolean(rowTest(r))}
 				style:--tint={r.tint}
+				style:--ftint={rowTest(r) ? colourHex(rowTest(r)!.colour) : undefined}
 				data-key={r.key}
 			>
 				<!-- The pencil and the eye sit over the row, not in it: a button cannot hold another. -->
@@ -3867,6 +3991,131 @@
 
 	.rnote.bad {
 		color: var(--warn);
+	}
+
+	/* A running format test's colour washes its videos' rows, at 8 % (formattest.ts). */
+	.item.ftest > .line > .row {
+		background: color-mix(in srgb, var(--ftint) 8%, transparent);
+	}
+
+	.item.ftest > .line > button.row:hover,
+	.item.ftest.open > .line > .row {
+		background: color-mix(in srgb, var(--ftint) 14%, var(--surface-2));
+	}
+
+	.ftag {
+		color: var(--ftint);
+		font-weight: 560;
+	}
+
+	/* The format test button, centred in the room between the brands and Ratio View. */
+	.ftslot {
+		flex: 1 1 0;
+		min-width: max-content;
+		display: flex;
+		justify-content: center;
+	}
+
+	.ftwrap {
+		position: relative;
+	}
+
+	.ftbutton {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		height: 32px;
+		padding: 0 13px;
+		border-radius: 999px;
+		border: 1px solid var(--border-strong);
+		background: var(--bg-elev);
+		color: var(--text-dim);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+		transition: border-color 0.15s, color 0.15s;
+	}
+
+	.ftbutton svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.ftbutton:hover,
+	.ftbutton:focus-visible,
+	.ftbutton.on {
+		border-color: var(--pink);
+		color: var(--text);
+	}
+
+	.ftdots {
+		display: inline-flex;
+		gap: 3px;
+	}
+
+	.ftdots i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+	}
+
+	.ftmenu {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 50%;
+		transform: translateX(-50%);
+		min-width: 210px;
+		padding: 6px;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-strong);
+		background: var(--surface-2);
+		box-shadow: var(--shadow);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		z-index: 20;
+	}
+
+	.ftover,
+	.fttoggle {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 7px 10px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		font-size: 12.5px;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.ftover:hover,
+	.fttoggle:hover,
+	.ftover:focus-visible,
+	.fttoggle:focus-visible {
+		background: var(--surface-3);
+	}
+
+	.fttoggle[aria-checked='true'] .track {
+		background: var(--accent-grad);
+		border-color: transparent;
+	}
+
+	.fttoggle[aria-checked='true'] .knob {
+		transform: translateX(13px);
+		background: #fff;
+	}
+
+	.ftnote {
+		margin: 4px 10px 2px;
+		font-size: 11px;
+		color: var(--text-faint);
 	}
 
 	/* A group's colour (a local scope's, see devtest.ts) washes its rows. */

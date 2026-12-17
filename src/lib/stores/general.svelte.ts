@@ -39,7 +39,9 @@ export const DEFAULT_GENERAL: GeneralSettings = {
 	todoBrands: null,
 	timeZones: [],
 	dashboardColumns: DEFAULT_COLUMNS,
-	dashboardBoxes: {}
+	dashboardBoxes: {},
+	formatTests: true,
+	showFormatTests: true
 };
 
 /**
@@ -100,7 +102,9 @@ class GeneralStore {
 				todoBrands: readTodoBrands(stored.todoBrands),
 				timeZones: Array.isArray(stored.timeZones) ? stored.timeZones : [],
 				dashboardColumns: readColumns(stored.dashboardColumns),
-				dashboardBoxes: readLayouts(stored.dashboardBoxes)
+				dashboardBoxes: readLayouts(stored.dashboardBoxes),
+				formatTests: stored.formatTests !== false,
+				showFormatTests: stored.showFormatTests !== false
 			};
 			this.#loaded = true;
 			this.#logged = $state.snapshot(this.value);
@@ -175,6 +179,14 @@ class GeneralStore {
 
 		if (before.jestrIntegration !== after.jestrIntegration) {
 			logAction('settings', `Turned the Jestr integration ${after.jestrIntegration ? 'on' : 'off'}`);
+		}
+
+		if (before.formatTests !== after.formatTests) {
+			logAction('settings', `Turned format tests ${after.formatTests ? 'on' : 'off'}`);
+		}
+
+		if (before.showFormatTests !== after.showFormatTests) {
+			logAction('settings', `${after.showFormatTests ? 'Showed' : 'Hid'} format tests on the Dashboard`);
 		}
 
 		if (before.showTodo !== after.showTodo) {
@@ -348,6 +360,18 @@ class GeneralStore {
 
 	setJestrIntegration(on: boolean) {
 		this.value.jestrIntegration = on;
+		this.queueSave();
+		this.#queueLog();
+	}
+
+	setFormatTests(on: boolean) {
+		this.value.formatTests = on;
+		this.queueSave();
+		this.#queueLog();
+	}
+
+	setShowFormatTests(on: boolean) {
+		this.value.showFormatTests = on;
 		this.queueSave();
 		this.#queueLog();
 	}

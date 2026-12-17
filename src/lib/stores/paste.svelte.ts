@@ -1,6 +1,9 @@
 import { brands } from './brands.svelte';
 import { accounts } from './accounts.svelte';
 import { draft } from './draft.svelte';
+import { general } from './general.svelte';
+import { formatTests } from './formattests.svelte';
+import { testByName } from '../formattest';
 import { loadPlaylists, requestLocalImage } from '../repo';
 import { closestBrand, filledSummary, matchBrand, type FlockPaste, type PasteResult } from '../flockpaste';
 import { devtestApplyPaste } from '../devtest';
@@ -151,6 +154,12 @@ class PasteStore {
 		draft.applyPaste(paste.platforms);
 		// Like the text: what the block carries goes over what was there.
 		if (paste.product) draft.product = paste.product;
+		if (paste.formatTest) {
+			await formatTests.load();
+			const test = testByName(formatTests.list, brands.currentId, paste.formatTest);
+			if (test && general.value.formatTests) draft.formatTest = test.id;
+			else if (!test) notes.push(`${brands.current?.name ?? 'This brand'} has no running format test called "${paste.formatTest}".`);
+		}
 		// Keys a local module reads (devtest.ts), straight after, before its
 		// own effects can fill the same choices from elsewhere.
 		if (paste.claimed) notes.push(...devtestApplyPaste(paste.claimed, { resumed: false }));

@@ -513,6 +513,17 @@
 								<li><TodoIcon state="open" /><span>The list is open. Click the box again to close it.</span></li>
 							</ul>
 
+							<Checkbox
+								checked={general.value.formatTests}
+								label="Format tests"
+								onchange={(next) => general.setFormatTests(next)}
+							/>
+							<p class="otherhint">
+								Videos made differently on purpose, compared on the Dashboard with the brand's other videos — the
+								Dashboard's Format Test button, the Details step's box and the tinted rows. Off, every part of it is
+								hidden for your profile; the tests and the videos in them are kept.
+							</p>
+
 							<TimeZoneList />
 						</div>
 					{:else if active === 'dashboard'}

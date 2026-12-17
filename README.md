@@ -15,6 +15,9 @@ its own text and its own release time for each platform.
 - **Automate the edits you always make.** Each platform can have "replace X
   with Y" rules, applied when you confirm.
 - **See exactly what goes out** before anything is sent.
+- **Test a format.** Mark videos made differently on purpose as a format
+  test; the Dashboard compares them, at the same age, with as many made the
+  usual way.
 - **Your PC can be off at release time.** The video and the schedule go to a
   PocketBase instance (on a NAS, say), and a worker publishes from there.
 

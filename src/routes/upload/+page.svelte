@@ -10,6 +10,7 @@
 	import { draft, type EditSession, type SlotVideo, type Step, type VideoSlot } from '$lib/stores/draft.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { general } from '$lib/stores/general.svelte';
+	import { formatTests } from '$lib/stores/formattests.svelte';
 	import { brands } from '$lib/stores/brands.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { buildPlan, type PlanRow } from '$lib/plan';
@@ -24,6 +25,7 @@
 		toInstant,
 		updateJobImages,
 		updateJobProduct,
+		setJobsFormatTest,
 		type TargetPlan
 	} from '$lib/repo';
 	import { planEdit, stepWords, type EditRow, type EditStep } from '$lib/uploadedit';
@@ -130,7 +132,8 @@
 			...steps.map(stepWords),
 			...imageWords(imageEdits(session, kept).changed, steps),
 			...others.map((group) => `${group.platforms.map((id) => PLATFORMS[id].label).join(', ')}: new video ${draft.slotName(group.slot)}`),
-			...(product.changed ? [product.words] : [])
+			...(product.changed ? [product.words] : []),
+			...(formatEdit(session).changed ? [formatEdit(session).words] : [])
 		];
 		return { lines, refused };
 	});
@@ -141,6 +144,15 @@
 		const before = session.product.trim();
 		const words = !value ? `Product name taken off (was ${before})` : before ? `Product: ${before} → ${value}` : `Product: ${value}`;
 		return { changed: value !== before, value, words };
+	}
+
+	/** The format test an edit leaves, and whether it differs from the one it opened with. */
+	function formatEdit(session: EditSession): { changed: boolean; words: string } {
+		const now = draft.formatTest;
+		const was = session.formatTest;
+		const name = (id: string) => formatTests.byId(id)?.name ?? 'a deleted test';
+		const words = !now ? `Taken out of the format test ${name(was)}` : was ? `Format test: ${name(was)} → ${name(now)}` : `Format test: ${name(now)}`;
+		return { changed: now !== was, words };
 	}
 
 	/** Why an edit cannot be saved as it stands. */
@@ -406,6 +418,7 @@
 				destination: general.defaultDestination,
 				brand: brands.current ?? null,
 				product: draft.product.trim(),
+				formatTest: general.value.formatTests && formatTests.byId(draft.formatTest)?.status === 'active' ? draft.formatTest : '',
 				targets: group.rows.map(targetPlan),
 				record: $state.snapshot(recordFor(group, everyGroup, cover, facebookCover, tiktokCover)) as UploadRecord
 			},
@@ -527,7 +540,8 @@
 			const newGroups = everyGroup.filter((group) => !group.video.kept && !draft.queued.includes(group.slot));
 			const images = imageEdits(session, keptGroup);
 			const product = productEdit(session);
-			if (steps.length === 0 && newGroups.length === 0 && images.changed.length === 0 && !product.changed) {
+			const format = formatEdit(session);
+			if (steps.length === 0 && newGroups.length === 0 && images.changed.length === 0 && !product.changed && !format.changed) {
 				return refuse('Nothing changed, so there is nothing to save.');
 			}
 
@@ -549,6 +563,10 @@
 			// file, which the worker reads when it is asked.
 			await updateJobImages(session.job, images.fields);
 			if (product.changed) await updateJobProduct(session.job, product.value);
+			if (format.changed) {
+				const test = formatTests.byId(draft.formatTest) ?? null;
+				await setJobsFormatTest([session.job], test, session.title, formatTests.byId(session.formatTest) ?? null);
+			}
 			const added = plan.filter((row) => steps.some((step) => step.kind === 'add' && step.platform === row.platform));
 			await applyEdit(session.job, steps, added.map(targetPlan));
 			rememberSent();
@@ -557,7 +575,8 @@
 				...steps.map(stepWords),
 				...imageWords(images.changed, steps),
 				...newGroups.map((group) => `${group.platforms.map((id) => PLATFORMS[id].label).join(', ')}: new video ${draft.slotName(group.slot)}`),
-				...(product.changed ? [product.words] : [])
+				...(product.changed ? [product.words] : []),
+				...(format.changed ? [format.words] : [])
 			];
 			const record = keptGroup ? recordOf(keptGroup, everyGroup) : undefined;
 			logAction('upload', `Edited "${session.title}"`, lines.join('; '), { job: session.job, data: record });

@@ -185,6 +185,10 @@ const collections = [
 			// The submission it belongs to: the id of the submission's first upload,
 			// '' for none. Uploads sharing it are one row on the Dashboard.
 			{ type: 'text', name: 'submission', max: 30 },
+			// The format test it is part of (formattest.ts): a `format_tests` id,
+			// '' for none. Plain text, like submission, so deleting a test only
+			// leaves a dangling id that nothing reads.
+			{ type: 'text', name: 'format_test', max: 30 },
 			...stamps
 		],
 		indexes: [
@@ -352,6 +356,27 @@ const collections = [
 			...stamps
 		],
 		indexes: ['CREATE INDEX `idx_title_requests_status` ON `title_requests` (`status`)']
+	},
+	{
+		// Format tests (formattest.ts): videos made differently on purpose,
+		// compared with the brand's other videos. A video joins one through
+		// upload_jobs.format_test; the test itself is only its name, what was
+		// tried, its colour and whether it is still running.
+		name: 'format_tests',
+		type: 'base',
+		...RULES,
+		fields: [
+			{ type: 'relation', name: 'brand', collection: 'brands', maxSelect: 1, cascadeDelete: true },
+			{ type: 'text', name: 'name', required: true, max: 120 },
+			{ type: 'text', name: 'description', max: 2000 },
+			// One of formattest.ts' FORMAT_COLOURS ids.
+			{ type: 'text', name: 'colour', max: 20 },
+			{ type: 'select', name: 'status', maxSelect: 1, values: ['active', 'completed'] },
+			{ type: 'date', name: 'completed_at' },
+			// The profile that made it, by name, like activity_log.device.
+			{ type: 'text', name: 'created_by', max: 120 },
+			...stamps
+		]
 	},
 	{
 		// TikTok handles named in captions, looked up by the worker that

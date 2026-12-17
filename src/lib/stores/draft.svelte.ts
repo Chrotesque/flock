@@ -73,6 +73,8 @@ export interface EditSession {
 	title: string;
 	/** Its product name as the edit opened it. */
 	product: string;
+	/** Its format test as the edit opened it, '' for none. */
+	formatTest: string;
 	posts: { id: string; platform: PlatformId; locked: string }[];
 	/** The posts as they stood when the edit opened, for the Review step to say what saving does. */
 	targets: EditPost[];
@@ -177,6 +179,12 @@ class DraftStore {
 	 * upload, never saved on a project.
 	 */
 	submission = $state<{ job: string; label: string } | null>(null);
+
+	/**
+	 * The format test this upload is part of (formattest.ts), by id; '' for
+	 * none. One of the brand's running tests; kept on a project's draft.
+	 */
+	formatTest = $state('');
 
 	/**
 	 * One entry per possible slot, all present from the start so the pickers
@@ -641,6 +649,7 @@ class DraftStore {
 			step: this.step,
 			composing: this.composing,
 			product: this.product,
+			formatTest: this.formatTest,
 			texts: this.texts,
 			selected: this.selected,
 			overrides,
@@ -666,6 +675,7 @@ class DraftStore {
 	 */
 	restoreSaved(saved: SavedDraft) {
 		this.product = saved.product;
+		this.formatTest = saved.formatTest;
 		this.texts = saved.texts;
 		this.selected = saved.selected;
 		this.overrides = saved.overrides;
@@ -711,6 +721,7 @@ class DraftStore {
 			this.profile = {};
 			this.overrideTaken = false;
 			this.submission = null;
+			this.formatTest = '';
 		}
 		if (brandId) this.#brand = brandId;
 	}
@@ -725,6 +736,7 @@ class DraftStore {
 		this.overrideTaken = false;
 		this.product = '';
 		this.submission = null;
+		this.formatTest = '';
 		this.texts = {};
 		this.composing = null;
 		// The split is the arrangement, not this video: the remembered one

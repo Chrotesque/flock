@@ -24,7 +24,8 @@ import type { Brand, PlatformId } from './types';
  * used — and only fills the Schedule step, where it can still be changed.
  * `playlists` may be one title or a list, and may be called `playlist`.
  * `product` is what the video is about (the game), for the whole upload: it
- * fills the Details step's Product name box.
+ * fills the Details step's Product name box. `formatTest` names one of the
+ * brand's running format tests (formattest.ts) the upload is part of.
  *
  * Only text and what is written alongside it travel this way. TikTok's
  * audience, comments, Duet, Stitch and disclosure, and paid promotion, are
@@ -58,6 +59,8 @@ export interface FlockPaste {
 	product: string;
 	/** A path on the worker's machine; the worker fetches it (repo.requestLocalImage). */
 	thumbnail: string;
+	/** The format test the block names, by name; absent when it names none. */
+	formatTest?: string;
 	/** In the order the block names them. */
 	platforms: Partial<Record<PlatformId, PastedPlatform>>;
 	/** What was ignored or looks wrong, in words for the person who pasted. */
@@ -187,7 +190,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const TOP_KEYS = new Set(['flock', 'brand', 'product', 'thumbnail']);
+const TOP_KEYS = new Set(['flock', 'brand', 'product', 'thumbnail', 'formattest', 'format_test']);
 const PLATFORM_KEYS = new Set(['title', 'description', 'caption', 'tags', 'playlist', 'playlists', 'schedule']);
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -256,12 +259,22 @@ function normalise(
 		if (own.length > 0) claimed[key] = Object.fromEntries(own);
 	}
 
+	const testKey = Object.keys(data).find((k) => ['formattest', 'format_test'].includes(k.trim().toLowerCase()));
+	const formatTest = testKey ? text(data[testKey]) : undefined;
+	if (testKey && formatTest === undefined) notes.push(`Ignored "${testKey}": expected the test's name as text.`);
+
 	if (Object.keys(platforms).length === 0 && !thumbnail && !product) {
 		notes.push('The block names no platform, so there was nothing to fill.');
 	}
-	return Object.keys(claimed).length > 0
-		? { brand, product, thumbnail, platforms, notes, claimed }
-		: { brand, product, thumbnail, platforms, notes };
+	return {
+		brand,
+		product,
+		thumbnail,
+		...(formatTest ? { formatTest } : {}),
+		platforms,
+		notes,
+		...(Object.keys(claimed).length > 0 ? { claimed } : {})
+	};
 }
 
 function readPlatform(

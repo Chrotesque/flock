@@ -191,6 +191,8 @@ export interface UploadJob {
 	brand_name?: string;
 	/** What the video is about (the game); '' when none was given. */
 	product?: string;
+	/** The format test it is part of (formattest.ts); '' for none. */
+	format_test?: string;
 	created: string;
 	updated: string;
 }
@@ -305,6 +307,14 @@ export interface GeneralSettings {
 	dashboardColumns: DashColumn[];
 	/** The stat boxes on the Dashboard, per brand, by id, in order (statbox.ts `BoxLayouts`); placed in its Edit mode. */
 	dashboardBoxes: Record<string, string[]>;
+	/**
+	 * Format tests (formattest.ts) for this profile: the Dashboard's button,
+	 * the Details step's box and the tinted rows. On by default; off hides
+	 * every part of it and keeps the tests.
+	 */
+	formatTests: boolean;
+	/** Whether the Dashboard tints the videos of running format tests (the button's popup). */
+	showFormatTests: boolean;
 }
 
 export interface WatchFolder {

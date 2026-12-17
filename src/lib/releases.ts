@@ -156,6 +156,11 @@ export interface Post {
 	 * null until given, and always for Facebook and TikTok (SKIP_PLATFORMS).
 	 */
 	skipRate?: number | null;
+	/**
+	 * [ms, likes, comments], oldest first: the samples' other two counters,
+	 * for reading them at an age (formattest.ts). Absent where not built.
+	 */
+	counts?: [number, number | null, number | null][];
 }
 
 export function toSamples(history: Sample[] | null | undefined): [number, number][] {
@@ -166,6 +171,35 @@ export function toSamples(history: Sample[] | null | undefined): [number, number
 		if (Number.isFinite(t) && typeof views === 'number') out.push([t, views]);
 	}
 	return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** The likes and comments of each sample, oldest first (Post.counts). */
+export function toCounts(history: Sample[] | null | undefined): [number, number | null, number | null][] {
+	const out: [number, number | null, number | null][] = [];
+	for (const sample of Array.isArray(history) ? history : []) {
+		const t = time(sample?.[0]);
+		if (!Number.isFinite(t)) continue;
+		const likes = typeof sample?.[2] === 'number' ? sample[2] : null;
+		const comments = typeof sample?.[3] === 'number' ? sample[3] : null;
+		if (likes !== null || comments !== null) out.push([t, likes, comments]);
+	}
+	return out.sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * A post's likes or comments at a moment, as viewsAt reads views: the last
+ * sample at or before it; 0 before it went out, null with none read by then.
+ */
+export function counterAt(post: Pick<Post, 'at' | 'counts'>, which: 'likes' | 'comments', at: number): number | null {
+	if (at < post.at) return 0;
+	const s = post.counts ?? [];
+	const i = which === 'likes' ? 1 : 2;
+	let found: number | null = null;
+	for (const sample of s) {
+		if (sample[0] > at) break;
+		if (sample[i] !== null) found = sample[i];
+	}
+	return found;
 }
 
 export function watchUrl(videoId: string, duration: number): string {
@@ -186,6 +220,7 @@ export function youtubePost(row: YouTubeRow): Post {
 		comments: row.comments,
 		followers: row.followers ?? null,
 		samples: toSamples(row.history),
+		counts: toCounts(row.history),
 		skipRate: row.skipRate ?? null
 	};
 }
@@ -202,6 +237,7 @@ export function reelPost(row: ReelRow, platform: ReelPlatform = 'instagram'): Po
 		comments: row.comments,
 		followers: row.followers ?? null,
 		samples: toSamples(row.history),
+		counts: toCounts(row.history),
 		skipRate: row.skipRate ?? null
 	};
 }
@@ -566,6 +602,12 @@ export function sumPosts(list: Post[]): Post {
 		list.some((p) => p[k] != null) ? list.reduce((n, p) => n + (p[k] ?? 0), 0) : null;
 	const times = [...new Set(list.flatMap((p) => p.samples.map((s) => s[0])))].sort((a, b) => a - b);
 	const samples: [number, number][] = times.map((t) => [t, list.reduce((n, p) => n + (viewsAt(p, t) ?? 0), 0)]);
+	const countTimes = [...new Set(list.flatMap((p) => (p.counts ?? []).map((s) => s[0])))].sort((a, b) => a - b);
+	const counts: [number, number | null, number | null][] = countTimes.map((t) => [
+		t,
+		list.reduce((n, p) => n + (counterAt(p, 'likes', t) ?? 0), 0),
+		list.reduce((n, p) => n + (counterAt(p, 'comments', t) ?? 0), 0)
+	]);
 	const first = [...list].sort((a, b) => a.at - b.at)[0];
 	return {
 		...first,
@@ -575,6 +617,7 @@ export function sumPosts(list: Post[]): Post {
 		comments: sum('comments'),
 		followers: sum('followers'),
 		samples,
+		counts,
 		skipRate: pooledSkipRate(list)
 	};
 }

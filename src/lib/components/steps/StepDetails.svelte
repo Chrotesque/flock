@@ -15,6 +15,8 @@
 	} from '$lib/coverimage';
 	import FoldBox from '../FoldBox.svelte';
 	import SubmissionPicker from '../SubmissionPicker.svelte';
+	import FormatTestPicker from '../FormatTestPicker.svelte';
+	import { formatTests } from '$lib/stores/formattests.svelte';
 	import PlaylistPicker from '../PlaylistPicker.svelte';
 	import PlatformIcon from '../PlatformIcon.svelte';
 	import Checkbox from '../Checkbox.svelte';
@@ -787,6 +789,12 @@
 	$effect(() => () => {
 		if (hoverTimer) clearTimeout(hoverTimer);
 	});
+
+	// The brand's format tests, for the box below to know whether to show.
+	$effect(() => {
+		void formatTests.load();
+		return formatTests.subscribe();
+	});
 </script>
 
 {#snippet linkSwitch()}
@@ -1350,6 +1358,17 @@
 				bind:value={draft.product}
 			/>
 		</FoldBox>
+
+		<!-- The brand's running format tests (formattest.ts), when this profile uses them. -->
+		{#if general.value.formatTests && formatTests.available && (formatTests.running(brands.currentId).length > 0 || draft.formatTest)}
+			<FoldBox
+				label="Format test"
+				done={Boolean(draft.formatTest)}
+				summary={formatTests.byId(draft.formatTest)?.name ?? ''}
+			>
+				<FormatTestPicker />
+			</FoldBox>
+		{/if}
 
 		<!-- An upload to one platform can be counted with an earlier one (submissions.ts). -->
 		{#if draft.activePlatforms.length === 1 && !draft.editing}

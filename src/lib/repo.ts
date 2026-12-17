@@ -1,4 +1,5 @@
 import type { SubmissionPost } from './submissions';
+import { readFormatTest, type FormatTest } from './formattest';
 import { pb, PB_URL } from './pb';
 import { PLATFORMS, PLATFORM_IDS, isPlatformId } from './platforms';
 import { MoveRefused, landReason, lockReason } from './reschedule';
@@ -536,6 +537,8 @@ export interface CreateJobInput {
 	brand: Brand | null;
 	/** What the video is about (the game); '' for none. */
 	product: string;
+	/** The format test it is part of (formattest.ts); '' or absent for none. */
+	formatTest?: string;
 	targets: TargetPlan[];
 	/** What was confirmed, kept on the Log row (uploadrecord.ts). */
 	record?: UploadRecord;
@@ -566,6 +569,7 @@ export async function createJob(
 		form.set('brand_name', input.brand.name);
 	}
 	if (input.product) form.set('product', input.product);
+	if (input.formatTest) form.set('format_test', input.formatTest);
 	if (input.thumbnail) form.set('thumbnail', input.thumbnail);
 	if (input.cover) form.set('cover', input.cover);
 	if (input.facebookCover) form.set('facebook_cover', input.facebookCover);
@@ -1395,7 +1399,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 		updated?: string;
 		options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean };
 		handle?: { prep?: { state?: string; since?: string; tries?: number; lastError?: string; nextTryAt?: string } } | null;
-		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string } };
+		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string; format_test?: string } };
 	};
 	const rows = await pb.collection('upload_targets').getFullList<Row>({
 		expand: 'job',
@@ -1407,7 +1411,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 		fields:
 			'id,job,platform,status,scheduled_at,published_at,error,remote_url,title,account,updated,' +
 			'options.visibility,options.privacy,options.jestrCampaign,handle.prep,' +
-			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission'
+			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission,expand.job.format_test'
 	});
 	return rows.map((row) => {
 		const job = row.expand?.job;
@@ -1425,6 +1429,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 			jestr: row.options?.jestrCampaign === true,
 			jobTitle: job?.title ?? '',
 			submission: job?.submission ?? '',
+			formatTest: job?.format_test ?? '',
 			jobCreated: job?.created ?? '',
 			importing: Boolean(job?.source_local),
 			jobError: job?.error ?? '',
@@ -2200,4 +2205,78 @@ export async function requestBrandMove(jobId: string, brandId: string): Promise<
 		{ job: jobId }
 	);
 	return steps;
+}
+
+/* ------------------------------------------------------------------ */
+/* Format tests (formattest.ts)                                         */
+/* ------------------------------------------------------------------ */
+
+export async function loadFormatTests(): Promise<FormatTest[]> {
+	const rows = await pb.collection('format_tests').getFullList<Record<string, unknown>>({ sort: 'created' });
+	return rows.map(readFormatTest);
+}
+
+/** The tests as they change, in any browser. Returns the unsubscribe. */
+export function subscribeFormatTests(onChange: () => void): () => void {
+	const sub = pb.collection('format_tests').subscribe('*', onChange);
+	sub.catch(() => {});
+	return () => void sub.then((unsubscribe) => unsubscribe()).catch(() => {});
+}
+
+export async function createFormatTest(input: { brand: string; brandName: string; name: string; description: string; colour: string }): Promise<FormatTest> {
+	assertDeviceNamed();
+	const row = await pb.collection('format_tests').create<Record<string, unknown>>({
+		brand: input.brand,
+		name: input.name.trim(),
+		description: input.description.trim(),
+		colour: input.colour,
+		status: 'active',
+		created_by: deviceName()
+	});
+	logAction('settings', 'Made a format test', `${input.name.trim()} (${input.brandName})${input.description.trim() ? ` — ${input.description.trim()}` : ''}`);
+	return readFormatTest(row);
+}
+
+/** Renames a test, or changes what it says or its colour; logged with what moved. */
+export async function updateFormatTest(before: FormatTest, patch: { name: string; description: string; colour: string }): Promise<FormatTest> {
+	assertDeviceNamed();
+	const next = { name: patch.name.trim(), description: patch.description.trim(), colour: patch.colour };
+	const row = await pb.collection('format_tests').update<Record<string, unknown>>(before.id, next);
+	const lines: string[] = [];
+	if (before.name !== next.name) lines.push(`name "${before.name}" → "${next.name}"`);
+	if (before.description !== next.description) lines.push(`description "${before.description}" → "${next.description}"`);
+	if (before.colour !== next.colour) lines.push(`colour ${before.colour} → ${next.colour}`);
+	if (lines.length) logAction('settings', 'Changed a format test', `${next.name}: ${lines.join('; ')}`);
+	return readFormatTest(row);
+}
+
+/** Completes a test — no more videos join it, its baseline stops at that moment — or opens it again. */
+export async function setFormatTestStatus(test: FormatTest, completed: boolean): Promise<FormatTest> {
+	assertDeviceNamed();
+	const row = await pb
+		.collection('format_tests')
+		.update<Record<string, unknown>>(test.id, completed ? { status: 'completed', completed_at: new Date().toISOString() } : { status: 'active', completed_at: '' });
+	logAction('settings', completed ? 'Completed a format test' : 'Reopened a format test', test.name);
+	return readFormatTest(row);
+}
+
+/** Deletes a test: its uploads leave it first, then the row goes. */
+export async function deleteFormatTest(test: FormatTest): Promise<void> {
+	assertDeviceNamed();
+	const jobs = await pb
+		.collection('upload_jobs')
+		.getFullList<{ id: string }>({ filter: pb.filter('format_test = {:id}', { id: test.id }), fields: 'id' });
+	for (const job of jobs) await pb.collection('upload_jobs').update(job.id, { format_test: '' });
+	await pb.collection('format_tests').delete(test.id);
+	logAction('settings', 'Deleted a format test', `${test.name}${jobs.length ? ` (${jobs.length} ${jobs.length === 1 ? 'upload' : 'uploads'} left it)` : ''}`);
+}
+
+/** Puts uploads into a test, or ('' ) takes them out; logged once per upload against it. */
+export async function setJobsFormatTest(jobIds: string[], test: FormatTest | null, label: string, was: FormatTest | null = null): Promise<void> {
+	assertDeviceNamed();
+	for (const id of jobIds) {
+		await pb.collection('upload_jobs').update(id, { format_test: test?.id ?? '' });
+		if (test) logAction('upload', 'Added to a format test', `${label} → ${test.name}`, { job: id });
+		else logAction('upload', 'Taken out of a format test', `${label}${was ? ` ← ${was.name}` : ''}`, { job: id });
+	}
 }

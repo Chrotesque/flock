@@ -37,6 +37,8 @@ export interface SavedDraft {
 	composing: PlatformId | null;
 	/** The upload's product name (since 0.17.3; '' before). */
 	product: string;
+	/** The format test it is part of, by id (since 0.25.0; '' before). */
+	formatTest: string;
 	texts: Partial<Record<PlatformId, PlatformText>>;
 	selected: Partial<Record<PlatformId, boolean>>;
 	overrides: Partial<Record<PlatformId, OptionValues>>;
@@ -161,6 +163,7 @@ export function readSavedDraft(raw: unknown): SavedDraft | null {
 		step: step === 1 || step === 2 || step === 3 ? step : 0,
 		composing: typeof raw.composing === 'string' && isPlatformId(raw.composing) ? raw.composing : null,
 		product: str(raw.product),
+		formatTest: str(raw.formatTest),
 		texts: perPlatform(raw.texts, (v) =>
 			isRecord(v) ? { title: str(v.title), description: str(v.description) } : undefined
 		),

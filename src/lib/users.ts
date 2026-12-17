@@ -41,7 +41,9 @@ export const PERSONAL_KEYS = [
 	'timeZones',
 	'dashboardColumns',
 	'dashboardBoxes',
-	'jestrIntegration'
+	'jestrIntegration',
+	'formatTests',
+	'showFormatTests'
 ] as const;
 
 export type PersonalKey = (typeof PERSONAL_KEYS)[number];
@@ -61,6 +63,7 @@ export const PERSONAL_WORDS = [
 	'The To finish indicator, and the brands it follows',
 	'Extra time zones',
 	'The Jestr integration',
+	'Format tests, and whether the Dashboard tints their videos',
 	'Videos hidden on the Dashboard'
 ];
 

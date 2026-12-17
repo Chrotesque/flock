@@ -37,6 +37,8 @@ export interface DashTarget {
 	jobTitle: string;
 	/** The submission the job belongs to (submissions.ts); '' for none. */
 	submission?: string;
+	/** The format test the job is part of (formattest.ts); '' for none. */
+	formatTest?: string;
 	jobCreated: string;
 	/** The job's local pick is not on the NAS yet. */
 	importing: boolean;

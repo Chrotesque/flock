@@ -81,6 +81,7 @@ describe('readSavedDraft', () => {
 			step: 0,
 			composing: null,
 			product: 'Lantern Keep',
+			formatTest: '',
 			texts: { youtube: { title: 'T', description: 'D' } },
 			selected: { youtube: true },
 			overrides: { youtube: { tagsOther: ['a', 'b'] } },
