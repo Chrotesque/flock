@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { productLabel } from '$lib/product';
 	import { untrack } from 'svelte';
 	import Modal from './Modal.svelte';
 	import ConfirmButton from './ConfirmButton.svelte';
@@ -120,6 +121,19 @@
 	function jobsIn(release: Release, testId: string): string[] {
 		const sub = release.submission;
 		return links.filter((l) => l.formatTest === testId && (l.job === release.job || (sub && l.submission === sub))).map((l) => l.job);
+	}
+
+	/** Each upload's product (the game), shown as the Dashboard shows it. */
+	const products = $derived(new Map(links.filter((l) => l.product?.trim()).map((l) => [l.job, productLabel(l.product ?? '')])));
+
+	/** A release's product: its own upload's, else any of its submission's. */
+	function productOf(release: Release): string {
+		const own = release.job ? products.get(release.job) : undefined;
+		if (own) return own;
+		const sub = release.submission;
+		if (!sub) return '';
+		for (const l of links) if (l.submission === sub && products.has(l.job)) return products.get(l.job) ?? '';
+		return '';
 	}
 
 	/** Videos that can join: the brand's flock uploads in no test, newest first, from the last 90 days. */
@@ -336,8 +350,9 @@
 										{#each [...c.test].reverse() as r (r.key)}
 											<li>
 												{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
+												<span class="vp" title={productOf(r)}>{productOf(r)}</span>
 												<span class="vt" title={r.title}>{r.title}</span>
-												<span class="vd">{dayShort(r.at)}{r.at + 7 * 86_400_000 > now ? ' · not a week old' : ''}</span>
+												<span class="vd" title={r.at + 7 * 86_400_000 > now ? 'Not a week old yet: not counted' : ''}>{dayShort(r.at)}{r.at + 7 * 86_400_000 > now ? ' · <1 wk' : ''}</span>
 												{#if jobsIn(r, test.id).length}
 													<button class="x" title="Take it out of the test" aria-label="Take {r.title} out" disabled={busy} onclick={() => remove(test, r)}>×</button>
 												{/if}
@@ -351,6 +366,7 @@
 										{#each [...c.baseline].reverse() as r (r.key)}
 											<li>
 												{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
+												<span class="vp" title={productOf(r)}>{productOf(r)}</span>
 												<span class="vt" title={r.title}>{r.title}</span>
 												<span class="vd">{dayShort(r.at)}{c.start !== null && r.at < c.start ? ' · before' : ''}</span>
 											</li>
@@ -373,7 +389,8 @@
 											{#each addable as r (r.key)}
 												<li>
 													{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
-													<span class="vt" title={r.title}>{r.title}</span>
+													<span class="vp" title={productOf(r)}>{productOf(r)}</span>
+												<span class="vt" title={r.title}>{r.title}</span>
 													<span class="vd">{dayShort(r.at)} · {KIND_LABELS[r.kind]}</span>
 													<button class="plus" disabled={busy} onclick={() => add(test, r)}>Add</button>
 												</li>
@@ -707,22 +724,44 @@
 		color: var(--text-faint);
 	}
 
+	/* One grid per list, so products and titles line up down it. */
 	.videos {
 		list-style: none;
 		margin: 0;
-		padding: 0;
+		padding: 0 14px 0 0;
 		max-height: 260px;
 		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		display: grid;
+		grid-template-columns: 40px minmax(0, max-content) minmax(0, 1fr) auto auto;
+		align-content: start;
+		column-gap: 10px;
+		row-gap: 4px;
+		scrollbar-width: thin;
+		scrollbar-color: var(--surface-3) transparent;
+	}
+
+	.videos::-webkit-scrollbar {
+		width: 8px;
+	}
+
+	.videos::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	.videos::-webkit-scrollbar-thumb {
+		background: var(--surface-3);
+		border-radius: 999px;
+	}
+
+	.videos::-webkit-scrollbar-thumb:hover {
+		background: var(--border-strong);
 	}
 
 	.videos li {
+		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: 40px minmax(0, 1fr) auto auto;
+		grid-template-columns: subgrid;
 		align-items: center;
-		gap: 8px;
 		font-size: 12px;
 	}
 
@@ -735,10 +774,20 @@
 		background: var(--surface-3);
 	}
 
+	.vp {
+		max-width: 160px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
+		color: var(--text);
+	}
+
 	.vt {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		color: var(--text-dim);
 	}
 
 	.vd {

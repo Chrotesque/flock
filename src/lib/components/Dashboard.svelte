@@ -479,7 +479,7 @@
 	const testsOn = $derived(general.value.formatTests && formatTests.available && !scope && !phone.current);
 	const brandTestList = $derived(formatTests.of(brands.currentId));
 	const testLinks = $derived<TestLink[]>(
-		myTargets.map((t) => ({ job: t.job, formatTest: t.formatTest ?? '', submission: t.submission ?? '' }))
+		myTargets.map((t) => ({ job: t.job, formatTest: t.formatTest ?? '', submission: t.submission ?? '', product: t.product ?? '' }))
 	);
 	const testOf = $derived(membership(testLinks));
 	/** A row's running test, while the Dashboard shows them; null otherwise. */

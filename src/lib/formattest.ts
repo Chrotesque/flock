@@ -132,6 +132,8 @@ export interface TestLink {
 	job: string;
 	formatTest?: string;
 	submission?: string;
+	/** The upload's product (the game), as typed; '' for none. */
+	product?: string;
 }
 
 /** Which test each release is in, by upload — a submission is in a test if any of its uploads is. */
