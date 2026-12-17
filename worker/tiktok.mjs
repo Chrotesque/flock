@@ -528,7 +528,7 @@ async function waitForPublish(config, account, publishId, username, log, draft =
 
 		const status = String(data.status || '');
 		if (status !== lastStatus) {
-			log(`TikTok: ${status.toLowerCase().replace(/_/g, ' ') || 'no status yet'}`);
+			log(`TikTok: ${status.toLowerCase().replace(/_/g, ' ') || 'no status yet'}${statusDetails(data)}`);
 			lastStatus = status;
 		}
 		if (status === 'PUBLISH_COMPLETE') {
@@ -575,8 +575,23 @@ export async function probeTikTok(config, handle) {
 		return { state: 'done', result: draftResult(handle.username) };
 	}
 	if (status === 'FAILED') return { state: 'gone', reason: explainFailure(data.fail_reason) };
-	if (status === 'PROCESSING_UPLOAD' || status === '') return { state: 'incomplete' };
+	// PROCESSING_UPLOAD after every byte went up is TikTok working on the post
+	// (17 Dec 2026: two posts sat in it for 30 minutes, nothing ever public).
+	if (status === 'PROCESSING_UPLOAD' || status === '') return { state: handle.uploaded ? 'processing' : 'incomplete' };
 	return { state: 'processing' };
+}
+
+/**
+ * What else TikTok's status answer says, for the log: the bytes it counts as
+ * received and any reason, so a post that never leaves processing shows
+ * whether TikTok had all of it.
+ */
+export function statusDetails(data) {
+	const parts = [];
+	if (Number.isFinite(data?.uploaded_bytes)) parts.push(`${data.uploaded_bytes} bytes received`);
+	if (Number.isFinite(data?.downloaded_bytes) && data.downloaded_bytes > 0) parts.push(`${data.downloaded_bytes} downloaded`);
+	if (data?.fail_reason) parts.push(`reason ${data.fail_reason}`);
+	return parts.length ? ` (${parts.join(', ')})` : '';
 }
 
 export async function publishToTikTok({ target, job, pb, config, log, saveHandle }) {
@@ -777,14 +792,15 @@ async function uploadVideo({ job, pb, config, account, creator, withCover, log, 
 	// worker loses sight of it afterwards.
 	log(`TikTok accepted the post as publish ${init.publish_id}`);
 	// And recorded, or nothing goes up — see orphans.mjs.
+	const handle = {
+		kind: 'tiktok-publish',
+		publishId: init.publish_id,
+		username: creator.username,
+		account: account.openId,
+		...(path.includes('/inbox/') ? { draft: true } : {})
+	};
 	try {
-		await saveHandle({
-			kind: 'tiktok-publish',
-			publishId: init.publish_id,
-			username: creator.username,
-			account: account.openId,
-			...(path.includes('/inbox/') ? { draft: true } : {})
-		});
+		await saveHandle(handle);
 	} catch (err) {
 		video.stream.destroy();
 		throw err;
@@ -804,6 +820,13 @@ async function uploadVideo({ job, pb, config, account, creator, withCover, log, 
 			log(`  ${pct}%`);
 		}
 	}
+
+	// Every byte is up: from here TikTok's PROCESSING_UPLOAD means TikTok is
+	// at work on the post, not that the upload stopped (probeTikTok). Never
+	// fatal — the post is TikTok's now either way.
+	await saveHandle({ ...handle, uploaded: true }).catch((err) =>
+		log(`could not note the finished upload on the row (${err.message.split('\n')[0]})`)
+	);
 
 	return { publishId: init.publish_id };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, mayBeAlive, afterFailure, STALL_MS, INCOMPLETE_MS, READY_GRACE_MS, CONFIRM_MS, GONE_GRACE_MS } from './orphans.mjs';
+import { decide, mayBeAlive, afterFailure, STALL_MS, INCOMPLETE_MS, READY_GRACE_MS, CONFIRM_MS, TIKTOK_CONFIRM_MS, GONE_GRACE_MS } from './orphans.mjs';
 
 const now = Date.parse('2026-10-04T12:00:00Z');
 const iso = (ms) => new Date(now + ms).toISOString();
@@ -118,4 +118,18 @@ test('a failed publish that never went out is failed', () => {
 	for (const state of ['uploading', 'incomplete', 'ready']) {
 		assert.equal(afterFailure({ handle: handle('instagram'), probe: { state }, failedAt: now, now }).action, 'fail');
 	}
+});
+
+test('afterFailure waits two hours on a TikTok post still processing, 30 minutes on others', () => {
+	const now = Date.parse('2026-12-17T18:00:00Z');
+	const processing = { state: 'processing' };
+	const tiktok = { kind: 'tiktok-publish', publishId: 'p', uploaded: true };
+	const reel = { kind: 'facebook-reel', videoId: 'v' };
+	const ago = (ms) => now - ms;
+	assert.equal(afterFailure({ handle: tiktok, probe: processing, failedAt: ago(CONFIRM_MS + 60_000), now }).action, 'wait');
+	assert.equal(afterFailure({ handle: tiktok, probe: processing, failedAt: ago(TIKTOK_CONFIRM_MS - 60_000), now }).action, 'wait');
+	const late = afterFailure({ handle: tiktok, probe: processing, failedAt: ago(TIKTOK_CONFIRM_MS), now });
+	assert.equal(late.action, 'fail');
+	assert.match(late.reason, /120 minutes/);
+	assert.equal(afterFailure({ handle: reel, probe: processing, failedAt: ago(CONFIRM_MS), now }).action, 'fail');
 });

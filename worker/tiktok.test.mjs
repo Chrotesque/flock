@@ -1,7 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { TIKTOK_SCOPES, accessToken, forgetToken, grantedTikTokScope, isDraft, rememberGrant, probeTikTok, publishToTikTok, resolvePrivacy } from './tiktok.mjs';
+import { TIKTOK_SCOPES, accessToken, forgetToken, grantedTikTokScope, isDraft, rememberGrant, probeTikTok, publishToTikTok, resolvePrivacy, statusDetails } from './tiktok.mjs';
 
 const creator = (levels) => ({ username: 'someone', privacyOptions: levels });
 
@@ -153,7 +153,9 @@ describe('drafts', () => {
 		assert.equal(init.body.source_info.source, 'FILE_UPLOAD');
 		assert.equal(init.body.source_info.video_size, 1000);
 		assert.ok(!calls.some((c) => c.path === '/post/publish/video/init/'), 'never posted directly');
-		assert.deepEqual(handles, [{ kind: 'tiktok-publish', publishId: 'v_inbox_file~1', username: 'someone', account: 'draft-open-id', draft: true }]);
+		const sent = { kind: 'tiktok-publish', publishId: 'v_inbox_file~1', username: 'someone', account: 'draft-open-id', draft: true };
+		// Saved before a byte goes up, then again once every byte is up.
+		assert.deepEqual(handles, [sent, { ...sent, uploaded: true }]);
 		assert.equal(result.draft, true);
 		assert.equal(result.url, 'https://www.tiktok.com/@someone');
 		assert.match(result.notes[0], /inbox as a draft: open the notification in the TikTok app/);
@@ -190,5 +192,14 @@ describe('drafts', () => {
 		assert.equal(probe.state, 'done');
 		assert.equal(probe.result.draft, true);
 		forgetToken(account);
+	});
+});
+
+describe('statusDetails', () => {
+	it('names the bytes TikTok counts and its reason', () => {
+		assert.equal(statusDetails({ status: 'PROCESSING_UPLOAD', uploaded_bytes: 27_000_000 }), ' (27000000 bytes received)');
+		assert.equal(statusDetails({ status: 'FAILED', uploaded_bytes: 5, fail_reason: 'spam_risk' }), ' (5 bytes received, reason spam_risk)');
+		assert.equal(statusDetails({ status: 'PUBLISH_COMPLETE' }), '');
+		assert.equal(statusDetails(null), '');
 	});
 });

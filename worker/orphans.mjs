@@ -101,6 +101,15 @@ export function decide({ handle, probe, alive, now, slotAt, seen }) {
 export const CONFIRM_MS = 30 * 60_000;
 
 /**
+ * TikTok gets longer: it took both of Fish & Ships' uploads on 17 Dec 2026 and
+ * held them in processing past 30 minutes, which flock called failed while
+ * either could still have gone out. The post is TikTok's once the bytes are up.
+ */
+export const TIKTOK_CONFIRM_MS = 2 * 60 * 60_000;
+
+const confirmFor = (handle) => (handle?.kind === 'tiktok-publish' ? TIKTOK_CONFIRM_MS : CONFIRM_MS);
+
+/**
  * How long a reel Facebook was told to publish may read as missing, or one
  * Instagram was told to publish as unpublished, before that is believed: on
  * 31 Oct 2026 Instagram published a reel, answered the call with error 2 and
@@ -124,10 +133,12 @@ export function afterFailure({ handle, probe, failedAt, now }) {
 	switch (probe.state) {
 		case 'done':
 			return { action: 'finish' };
-		case 'processing':
-			return waited < CONFIRM_MS
+		case 'processing': {
+			const limit = confirmFor(handle);
+			return waited < limit
 				? { action: 'wait', reason: 'the platform is still processing it' }
-				: { action: 'fail', reason: `the platform was still processing it ${Math.round(CONFIRM_MS / 60_000)} minutes later` };
+				: { action: 'fail', reason: `the platform was still processing it ${Math.round(limit / 60_000)} minutes later` };
+		}
 		case 'unknown':
 			return waited < CONFIRM_MS
 				? { action: 'wait', reason: `the platform could not be asked (${probe.reason ?? 'no answer'})` }
