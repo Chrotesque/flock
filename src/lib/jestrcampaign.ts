@@ -2,7 +2,7 @@ import { sameLink, youtubeId } from './releases';
 import type { PlatformId } from './types';
 
 /**
- * Which videos are Jestr campaign videos (only with the Jestr integration
+ * Which videos are Jestr campaign videos (only with the Jestr extension
  * on). An upload is marked at the Details step — the tick lands as
  * `jestrCampaign` on its YouTube, Instagram and TikTok posts' options — and
  * any video can be marked or unmarked later on the dashboard, which is how

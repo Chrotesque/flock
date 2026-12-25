@@ -34,7 +34,7 @@ export const DEFAULT_GENERAL: GeneralSettings = {
 	importFolderId: null,
 	projectFolders: [],
 	complianceBranding: true,
-	jestrIntegration: false,
+	brandSelector: 'top',
 	showTodo: true,
 	todoBrands: null,
 	timeZones: [],
@@ -97,7 +97,7 @@ class GeneralStore {
 				importFolderId: typeof stored.importFolderId === 'string' ? stored.importFolderId : null,
 				projectFolders: readFolders(stored.projectFolders),
 				complianceBranding: stored.complianceBranding ?? true,
-				jestrIntegration: stored.jestrIntegration === true,
+				brandSelector: stored.brandSelector === 'low' ? 'low' : 'top',
 				showTodo: stored.showTodo !== false,
 				todoBrands: readTodoBrands(stored.todoBrands),
 				timeZones: Array.isArray(stored.timeZones) ? stored.timeZones : [],
@@ -177,8 +177,8 @@ class GeneralStore {
 			);
 		}
 
-		if (before.jestrIntegration !== after.jestrIntegration) {
-			logAction('settings', `Turned the Jestr integration ${after.jestrIntegration ? 'on' : 'off'}`);
+		if (before.brandSelector !== after.brandSelector) {
+			logAction('settings', `Moved the sidebar's brand selector ${after.brandSelector === 'top' ? 'to the top' : 'above Worker'}`);
 		}
 
 		if (before.formatTests !== after.formatTests) {
@@ -358,8 +358,8 @@ class GeneralStore {
 		this.#queueLog();
 	}
 
-	setJestrIntegration(on: boolean) {
-		this.value.jestrIntegration = on;
+	setBrandSelector(where: GeneralSettings['brandSelector']) {
+		this.value.brandSelector = where;
 		this.queueSave();
 		this.#queueLog();
 	}

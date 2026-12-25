@@ -280,12 +280,8 @@ export interface GeneralSettings {
 	 * compliant state; off is the comfortable one.
 	 */
 	complianceBranding: boolean;
-	/**
-	 * Lists every video that goes public on a connected YouTube channel in the
-	 * sidebar, each with a button that marks it as linked on Jestr (see
-	 * jestr.ts). Off by default: it is one creator's workflow, not flock's.
-	 */
-	jestrIntegration: boolean;
+	/** Where the sidebar's brand selector (BrandPicker.svelte) sits: over the links, or low, above the worker. */
+	brandSelector: 'top' | 'low';
 	/**
 	 * Whether the sidebar shows the To finish indicator, the box that opens
 	 * the list. On by default; off hides it everywhere (for a clean screen

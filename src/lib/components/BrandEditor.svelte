@@ -3,6 +3,7 @@
 	import { settings } from '$lib/stores/settings.svelte';
 	import { templates } from '$lib/stores/templates.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
+	import { general } from '$lib/stores/general.svelte';
 	import { brandNameProblem } from '$lib/brands';
 	import { accountFor, accountLabel, implicitChoices, postAllowance } from '$lib/accounts';
 	import { PLATFORMS, PLATFORM_IDS } from '$lib/platforms';
@@ -264,6 +265,23 @@
 		<p class="hint error">{error}</p>
 	{/if}
 
+	{#if brands.multiple}
+		<div class="place">
+			<span id="selectorplace">Brand selector in the sidebar</span>
+			<div class="seg" role="radiogroup" aria-labelledby="selectorplace">
+				{#each [['top', 'Top'], ['low', 'Above Worker']] as const as [where, label] (where)}
+					<button
+						role="radio"
+						aria-checked={general.value.brandSelector === where}
+						class:on={general.value.brandSelector === where}
+						onclick={() => general.setBrandSelector(where)}>{label}</button
+					>
+				{/each}
+			</div>
+			<span class="own">your profile's own</span>
+		</div>
+	{/if}
+
 	<p class="hint foot">
 		Deleting a brand removes its settings and templates. Its uploads stay in the Calendar and the
 		log under its name, and anything already queued still goes out as it was composed.
@@ -472,6 +490,46 @@
 	.hint.error {
 		margin-top: 10px;
 		color: var(--danger);
+	}
+
+	.place {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+		margin-top: 18px;
+		font-size: 13px;
+	}
+
+	.seg {
+		display: flex;
+		gap: 2px;
+		padding: 3px;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		background: var(--bg-elev);
+	}
+
+	.seg button {
+		padding: 4px 13px;
+		border-radius: 999px;
+		font-size: 12px;
+		color: var(--text-dim);
+	}
+
+	.seg button:hover {
+		color: var(--text);
+	}
+
+	.seg button.on {
+		background: var(--accent-grad-soft);
+		box-shadow: inset 0 0 0 1px rgba(255, 77, 158, 0.45);
+		color: var(--text);
+	}
+
+	.own {
+		font-size: 11.5px;
+		color: var(--text-faint);
 	}
 
 	.hint.foot {

@@ -41,7 +41,7 @@ export const PERSONAL_KEYS = [
 	'timeZones',
 	'dashboardColumns',
 	'dashboardBoxes',
-	'jestrIntegration',
+	'brandSelector',
 	'formatTests',
 	'showFormatTests'
 ] as const;
@@ -62,7 +62,7 @@ export const PERSONAL_WORDS = [
 	"The Dashboard's columns and the stat boxes on it",
 	'The To finish indicator, and the brands it follows',
 	'Extra time zones',
-	'The Jestr integration',
+	"Where the sidebar's brand selector sits",
 	'Format tests, and whether the Dashboard tints their videos',
 	'Videos hidden on the Dashboard',
 	'Which extensions show'

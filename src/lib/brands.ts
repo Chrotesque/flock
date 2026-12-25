@@ -74,3 +74,59 @@ export function rowsToAdopt(rows: SettingsRowRef[], brandId: string, platforms: 
 	}
 	return adopt;
 }
+
+/**
+ * What a page has in view: one brand, several ticked together, or nothing
+ * that is split by brand (the Log).
+ */
+export type BrandMode = 'one' | 'many' | 'none';
+
+/**
+ * A page's choice, remembered per browser: the brand picked on its own, and —
+ * where several can be ticked — those, 'all' for every brand there is or will be.
+ */
+export interface BrandPick {
+	one?: string;
+	many?: string[] | 'all';
+}
+
+/** The stored choices per page, read field by field. */
+export function readBrandPicks(raw: unknown): Record<string, BrandPick> {
+	const out: Record<string, BrandPick> = {};
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+	for (const [page, value] of Object.entries(raw)) {
+		if (!value || typeof value !== 'object') continue;
+		const { one, many } = value as { one?: unknown; many?: unknown };
+		const pick: BrandPick = {};
+		if (typeof one === 'string' && one) pick.one = one;
+		if (many === 'all') pick.many = 'all';
+		else if (Array.isArray(many)) {
+			const ids = many.filter((id): id is string => typeof id === 'string' && id !== '');
+			if (ids.length > 0) pick.many = [...new Set(ids)];
+		}
+		if (pick.one || pick.many) out[page] = pick;
+	}
+	return out;
+}
+
+/**
+ * The brands in view, in the app's order (`ids`): the ones ticked that still
+ * exist, or `one` alone when nothing was ticked or none of them is left.
+ */
+export function pickedBrands(many: BrandPick['many'], ids: string[], one: string): string[] {
+	if (many === 'all') return ids;
+	const kept = ids.filter((id) => many?.includes(id));
+	return kept.length > 0 ? kept : ids.filter((id) => id === one);
+}
+
+/** The ticks after one brand's box is pressed: the last one stays, and every one ticked is 'all'. */
+export function toggledBrands(picked: string[], ids: string[], id: string): string[] | 'all' {
+	const next = ids.filter((x) => (x === id ? !picked.includes(x) : picked.includes(x)));
+	if (next.length === 0) return picked;
+	return next.length === ids.length ? 'all' : next;
+}
+
+/** What the closed selector says. */
+export function pickedWords(names: string[], total: number): string {
+	return total > 1 && names.length === total ? 'All brands' : names.join(' + ');
+}

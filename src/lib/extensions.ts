@@ -10,7 +10,7 @@ import { extensionSwitches } from './stores/extensions.svelte';
  * after its file. Settings → Extensions lists them, each with a switch
  * (stores/extensions.svelte.ts) that holds for everyone on this flock; one
  * switched off is stopped and shows nothing anywhere. One that is on can
- * bring settings, sidebar pages (`/extensions?page=<id>`), dashboard scopes,
+ * bring settings, sidebar pages (`/extensions?page=<id>`), several brands at once on the dashboard,
  * settings on Settings → Dashboard, keys of a flock block it reads and
  * something shown over every page. An extension's worker half is the file of
  * the same name in `src/extensions/worker/` (worker/extensions.mjs). How to
@@ -40,7 +40,7 @@ export interface ExtensionPage {
 	shown?: () => boolean;
 }
 
-/** One set of accounts the dashboard shows: a brand's, as a local scope names it. */
+/** One set of accounts the dashboard shows: a brand's, while several are ticked. */
 export interface DashboardGroup {
 	/** Shown on each of its videos while several groups are in view. */
 	label: string;
@@ -59,26 +59,19 @@ export interface DashboardGroup {
 }
 
 /**
- * A button an extension puts beside the dashboard's brand buttons. While
- * chosen, the dashboard shows its groups instead of the brand in view —
- * each group's videos and reels paired only among themselves. The tracked
- * dashboard never shows more than one brand at a time by itself.
+ * Several brands on the dashboard at once. By itself the tracked dashboard
+ * shows one brand at a time; with an extension bringing this, its brand
+ * selector gets tick boxes, and while several are ticked it shows these
+ * groups instead of the one brand — each group's videos and reels paired
+ * only among themselves.
  */
-export interface DashboardScope {
+export interface SeveralBrands {
+	/** Names what the brands together keep, their row of stat boxes. */
 	label: string;
-	/** Its tooltip. */
-	title?: string;
-	/** Whether it is chosen; read reactively. */
-	active: () => boolean;
-	select: () => void;
-	/** Called when a brand is chosen instead. */
-	release: () => void;
-	groups: () => DashboardGroup[];
-	/**
-	 * Shown when a brand button is right-clicked while this scope is chosen, at
-	 * the pointer, in place of the brand's month over month — which `open` opens.
-	 */
-	BrandMenu?: Component<{ brand: string; x: number; y: number; close: () => void; open?: () => void }>;
+	/** The ticked brands, by id, as groups. */
+	groups: (brandIds: string[]) => DashboardGroup[];
+	/** On each brand's row in the selector, a colour to pick say. A popup it opens carries `data-brand-popup`. */
+	Tool?: Component<{ brand: string }>;
 }
 
 /** The values of a module's keys, per platform entry of a flock block. */
@@ -105,7 +98,7 @@ export interface Extension {
 	description?: string;
 	/**
 	 * What its worker half does, a few words ("Changes titles"). With it the
-	 * list has a second switch: that work runs once for everyone, whoever
+	 * settings tab ends in a second switch: that work runs once for everyone, whoever
 	 * shows the extension. One with a worker half has to name it here, or
 	 * nothing can switch that half off.
 	 */
@@ -128,8 +121,8 @@ export interface Extension {
 	active?: () => string[];
 	/** Pages of its own, each a sidebar link under the main ones. */
 	pages?: ExtensionPage[];
-	/** Buttons beside the dashboard's brands (see DashboardScope). */
-	dashboardScopes?: DashboardScope[];
+	/** Lets the dashboard show several brands together (see SeveralBrands). */
+	severalBrands?: SeveralBrands;
 	/** Keys of a flock block it reads (see PasteReader). */
 	pasteReader?: PasteReader;
 	/**
@@ -176,13 +169,13 @@ export function shownExtensionPages(): ExtensionPage[] {
 }
 
 /**
- * Whether the Jestr features show: the integration switched on, in a build
- * whose Jestr extension — the one holding that switch — is there and on.
- * Without it (the website's copy, a stranger's install) they stay off whatever
- * the shared setting says: nothing there could turn them off again.
+ * Whether flock's Jestr parts show (To finish's column, the campaign tick on
+ * Details, the Dashboard's column and marks): while this profile shows the
+ * extension bringing the Jestr page. Without it (the website's copy, a
+ * stranger's install) they are not there at all.
  */
-export function jestrOn(integration: boolean): boolean {
-	return integration && activeExtensions().some((ext) => ext.pages?.some((p) => p.id === 'jestr'));
+export function jestrOn(): boolean {
+	return activeExtensions().some((ext) => ext.pages?.some((p) => p.id === 'jestr'));
 }
 
 const running = new Map<string, void | (() => void)>();
@@ -202,11 +195,11 @@ export function extensionsActive(): string[] {
 	return activeExtensions().flatMap((ext) => ext.active?.() ?? []);
 }
 
-/** Settings → Extensions' tabs after the list: each with the extensions whose settings sit on it. */
+/** Settings → Extensions' tabs after the list: each with the extensions whose settings — or background switch — sit on it. */
 export function extensionTabs(): { label: string; modules: InstalledExtension[] }[] {
 	const tabs: { label: string; modules: InstalledExtension[] }[] = [];
 	for (const ext of activeExtensions()) {
-		if (!ext.Settings) continue;
+		if (!ext.Settings && !ext.background) continue;
 		const label = ext.tab || ext.title;
 		const known = tabs.find((t) => t.label === label);
 		if (known) known.modules.push(ext);
@@ -225,9 +218,9 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 	return activeExtensions().flatMap((ext) => (ext.Overlay ? [{ id: ext.id, Overlay: ext.Overlay }] : []));
 }
 
-/** Every extension's dashboard scopes. */
-export function extensionScopes(): DashboardScope[] {
-	return activeExtensions().flatMap((ext) => ext.dashboardScopes ?? []);
+/** What lets the dashboard show several brands together: the first extension that does. */
+export function extensionSeveralBrands(): SeveralBrands | undefined {
+	return activeExtensions().find((ext) => ext.severalBrands)?.severalBrands;
 }
 
 /** The keys extensions read in a flock block's entry for `platform`. */

@@ -24,7 +24,7 @@
 	 */
 
 	const layout = $derived(general.value.dashboardColumns);
-	const jestr = $derived(jestrEnabled(general.value.jestrIntegration));
+	const jestr = $derived(jestrEnabled());
 	const shown = $derived(shownColumns(layout, { jestr }));
 
 	function save(next: DashColumn[]) {
@@ -173,7 +173,7 @@
 					<div class="what">
 						<span class="name">{def.label}{#if def.fixed}<span class="tag">fixed</span>{/if}</span>
 						<span class="about">
-							{def.about}{#if !here}. Shown once the Jestr integration is on, under Other.{/if}{#if def.mid === null}. Left out
+							{def.about}{#if !here}. Shown with the Jestr Partner extension on.{/if}{#if def.mid === null}. Left out
 								below 1,200 px.{:else if def.narrow === null}. Left out below 760 px.{/if}
 						</span>
 					</div>

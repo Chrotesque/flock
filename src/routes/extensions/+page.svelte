@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
+	import { brands } from '$lib/stores/brands.svelte';
 	import { activeExtensions, shownExtensionPages } from '$lib/extensions';
 
 	/**
@@ -11,6 +12,10 @@
 	 */
 	const pages = $derived(shownExtensionPages());
 	let current = $derived(pages.find((p) => p.id === page.url.searchParams.get('page')) ?? pages[0]);
+
+	brands.load();
+	// Not split by brand, unless the page itself says otherwise as it opens.
+	$effect.pre(() => brands.enter(`extension:${current?.id ?? ''}`, { mode: 'none' }));
 </script>
 
 {#if current}

@@ -116,10 +116,10 @@
 
 	// The Jestr campaign tick: one per upload, written on its YouTube, Instagram
 	// and TikTok posts (jestrcampaign.ts); shown while composing one of those,
-	// and only with the Jestr integration on.
+	// and only with the Jestr extension on.
 	let jestrPlatforms = $derived(JESTR_PLATFORMS.filter((p) => draft.activePlatforms.includes(p)));
 	let showJestrBox = $derived(
-		jestrEnabled(general.value.jestrIntegration) && composing !== null && jestrPlatforms.includes(composing)
+		jestrEnabled() && composing !== null && jestrPlatforms.includes(composing)
 	);
 	let jestrTicked = $derived(tickedIn(draft.overrides));
 	let tiktokActive = $derived(draft.activePlatforms.includes('tiktok'));

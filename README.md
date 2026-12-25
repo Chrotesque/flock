@@ -488,8 +488,12 @@ Opening flock from another address counts as another browser.
 - **Everything belongs to a brand:** platform defaults, rules, release times,
   templates. A fresh install has one, *My brand*; rename it and add more under
   Settings → Brands. A new brand starts as a copy of the one in view.
-- **One brand in view, everywhere.** With several, brand buttons sit on the
-  upload screen and in Settings; both are the same choice.
+- **Pick the brand in the sidebar.** With several, the *Brand* menu there says
+  whose uploads, numbers or settings the page shows. Each page remembers its
+  own choice, so looking at another brand elsewhere never moves an upload you
+  are composing. Where a page can show several, the menu has tick boxes: tick
+  as many as you like, or press a name for just that one. Settings → Brands
+  puts the menu at the top of the sidebar or above *Worker*.
 - **Switching brand mid-upload** keeps the video and the text, and resets each
   platform's options and schedule to that brand's.
 - **Each brand posts as its own accounts.** Settings → Brands lists every
@@ -663,10 +667,9 @@ all of them). Click it to reload. It waits while a video is
 uploading, and asks for a second click when an upload being composed would
 be lost.
 
-**Dashboard**, at the top of the sidebar, opens over whatever page you are on,
-and flock opens on it; its arrow points back while it is open. Click it again,
-press Esc or go to another page to close it. For the brand in view it shows
-what follows. Right-click a brand's button for its **month over month**:
+**Dashboard** is the page flock opens on. For the brand picked in the sidebar it
+shows what follows. The small chart on a brand's row in the *Brand* menu opens
+its **month over month**:
 views, likes and comments in each whole month of the last year against the
 month before, all platforms together and each below, with the month still
 running on top, judged by what its days so far come to over the whole month —
@@ -755,7 +758,7 @@ on the one before and red where it fell, the stronger the bigger the change;
   time. In edit mode hidden videos stay in the list, faded and left out of the
   totals, so you can press their (shut) eye to bring one back for good;
   *Hidden* in the filter shows them outside edit mode too.
-- **Jestr campaigns**, with the Jestr integration on: a *Jestr* column ticks
+- **Jestr campaigns**, with the Jestr extension on: a *Jestr* column ticks
   the videos that are campaign videos. An upload is marked with the *Jestr
   campaign* box on the Details step (shown for YouTube, Instagram and TikTok);
   older videos are marked in edit mode (the pencil at the top right) with a
@@ -794,8 +797,8 @@ delete just those; each button takes three presses within two seconds apiece,
 and a post already out is left out and says why on hover. A YouTube video or
 Facebook reel waiting on the platform is put out or deleted there by the
 worker. A post that can no longer move, because it is out or
-about to go out, shakes and says why. With several brands, buttons on top show
-one brand or all.
+about to go out, shakes and says why. With several brands, tick the ones to show
+in the sidebar's *Brand* menu.
 
 The same menu's *Edit this upload* opens it in Upload with everything filled
 in — each post's text as typed, its options, time and cover, and the video
@@ -882,8 +885,7 @@ open the list over the page.
   streams are never listed.
 - From confirm until YouTube has the video, the row shows a turning ring:
   the upload went through, and YouTube is still to answer.
-- With the **Jestr integration** on (off by default; its switch is not part
-  of the published app), every Short on a
+- With the **Jestr extension** on (it is not part of the published app), every Short on a
   connected channel is listed with a *Jestr* button; press it once the video is
   linked on [Jestr](https://jestr.gg). A scheduled video's button works once it
   is public.
@@ -903,7 +905,7 @@ open the list over the page.
   this browser's name.
 - *Brands:* add, rename, order and delete brands, and pick each brand's
   accounts. Deleting a brand keeps its uploads, and anything queued still goes
-  out.
+  out. Also where the sidebar shows the *Brand* menu, for your profile.
 - *Dashboard:* the columns of the Dashboard's list of videos. Drag them into
   order in the preview, or move them one place at a time below it, and untick
   any you do not want. The thumbnail and the title always lead.
@@ -916,10 +918,10 @@ open the list over the page.
   presses.
 - *Extensions:* your own additions to flock. *Show for me* is your profile's
   own; one that also works in the background has a second switch for that, for
-  everyone. None come with flock; [EXTENSIONS.md](EXTENSIONS.md)
+  everyone, at the bottom of its own tab. None come with flock; [EXTENSIONS.md](EXTENSIONS.md)
   shows how to write one.
 
-**The brand in view** has:
+**The brand picked in the sidebar** has:
 
 - *Templates:* reusable text, dropped in on Details by typing `{name}`.
 - **Per platform:** display order, release timing, default options and
@@ -946,5 +948,5 @@ it here and upload the folder again.
   to a NAS folder is copied, never moved.
 - **Nothing is written before you confirm an upload**, except a project's
   progress, which is kept as you go.
-- **In the browser** only: its name, the brand in view, the video arrangement
+- **In the browser** only: its profile, each page's brands, the video arrangement
   and view choices such as filters.

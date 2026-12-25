@@ -32,6 +32,9 @@
 	import type { PreviewSource } from '$lib/preview';
 	import type { LogEntry, PlatformId, UploadJob, UploadTarget, WatchFile } from '$lib/types';
 
+	brands.load();
+	brands.enter('log', { mode: 'none' });
+
 	/**
 	 * One upload, whole: what was confirmed (the record on its Log row,
 	 * uploadrecord.ts), what the job and its posts hold now, and everything

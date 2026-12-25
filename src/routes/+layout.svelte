@@ -12,9 +12,8 @@
 	import PasteNotice from '$lib/components/PasteNotice.svelte';
 	import ServerSetup from '$lib/components/ServerSetup.svelte';
 	import { NEEDS_SERVER } from '$lib/pb';
-	import DashboardOverlay from '$lib/components/DashboardOverlay.svelte';
+	import BrandPicker from '$lib/components/BrandPicker.svelte';
 	import TodoPanel from '$lib/components/TodoPanel.svelte';
-	import { dashboard } from '$lib/stores/dashboard.svelte';
 	import { todoPanel } from '$lib/stores/todopanel.svelte';
 	import { paste } from '$lib/stores/paste.svelte';
 	import { projects } from '$lib/stores/projects.svelte';
@@ -22,7 +21,7 @@
 	import { projectState } from '$lib/projects';
 	import { folderName } from '$lib/folders';
 	import { readFlockPaste } from '$lib/flockpaste';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { extensionSwitches } from '$lib/stores/extensions.svelte';
 	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions } from '$lib/extensions';
@@ -141,7 +140,6 @@
 	function toggleTodo(event: MouseEvent) {
 		const tile = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const top = content?.getBoundingClientRect().top ?? 0;
-		dashboard.close();
 		todoPanel.toggle(tile.top + tile.height / 2 - top);
 	}
 
@@ -188,6 +186,7 @@
 		'M5.1 3.5h3.8a1.6 1.6 0 0 1 1.6 1.6v6.3a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6V5.1a1.6 1.6 0 0 1 1.6-1.6ZM15.1 3.5h3.8a1.6 1.6 0 0 1 1.6 1.6v2.3a1.6 1.6 0 0 1-1.6 1.6h-3.8a1.6 1.6 0 0 1-1.6-1.6V5.1a1.6 1.6 0 0 1 1.6-1.6ZM5.1 16h3.8a1.6 1.6 0 0 1 1.6 1.6v1.3a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6v-1.3A1.6 1.6 0 0 1 5.1 16ZM15.1 12h3.8a1.6 1.6 0 0 1 1.6 1.6v5.3a1.6 1.6 0 0 1-1.6 1.6h-3.8a1.6 1.6 0 0 1-1.6-1.6v-5.3a1.6 1.6 0 0 1 1.6-1.6Z';
 
 	const links = [
+		{ href: '/dashboard', label: 'Dashboard', hint: 'Analytics & Dashboard', icon: DASHBOARD_ICON },
 		{
 			href: '/upload',
 			label: 'Upload',
@@ -217,26 +216,19 @@
 	];
 
 	function isActive(href: string): boolean {
-		// No link points at '/' any more — it only opens the dashboard over Upload.
 		const path = page.url.pathname.replace(base, '') || '/';
 		return path.startsWith(href);
 	}
 
-	/**
-	 * The Dashboard link spreads it from its own height, like the To finish
-	 * tile. On a phone it is the only link, and only opens: closed, the page
-	 * under it is one no phone layout was made for.
-	 */
-	function toggleDashboard(event: MouseEvent) {
-		todoPanel.close();
-		if (phone.current) {
-			dashboard.show();
-			return;
-		}
-		const link = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const top = content?.getBoundingClientRect().top ?? 0;
-		dashboard.toggle(link.top + link.height / 2 - top);
-	}
+	// An address from when the Dashboard opened over a page still leads to it.
+	// And on a phone flock is the Dashboard, the only page with a layout for
+	// one: whatever address is loaded there opens it. A link followed still
+	// shows its page.
+	afterNavigate((navigation) => {
+		if (NEEDS_SERVER || isActive('/dashboard')) return;
+		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect');
+		if (page.url.searchParams.has('dashboard') || phoneStart) void goto(`${base}/dashboard`, { replaceState: true });
+	});
 
 	// Extensions run while switched on (Settings → Extensions).
 	$effect(() => {
@@ -262,35 +254,13 @@
 {:else}
 	<div class="shell">
 		<aside>
+			<!-- Which brand the page shows: at the top, or low above the worker
+			     (Settings → Brands). The Dashboard draws its own on a phone. -->
+			{#if general.value.brandSelector === 'top' && !phone.current}
+				<div class="picker"><BrandPicker /></div>
+			{/if}
 			<nav>
-				<!-- Not a route: the dashboard opens over whatever page is showing. -->
-				<button
-					class="navlink"
-					class:active={dashboard.open}
-					aria-expanded={dashboard.open}
-					aria-controls="dashboard"
-					onclick={toggleDashboard}
-				>
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-						<path d={DASHBOARD_ICON} stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-					</svg>
-					<span class="text">
-						Dashboard
-						<em>Analytics & Dashboard</em>
-					</span>
-					<!-- Out towards the page while closed, back towards the link while open. -->
-					<svg class="chev" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-						<path
-							d={dashboard.open ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-				</button>
 				{#each links as link (link.href)}
-					<!-- The page stays lit under the dashboard: both are, while it is open. -->
 					<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)}>
 						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
 							<path
@@ -497,6 +467,10 @@
 					</button>
 				{/if}
 
+				{#if general.value.brandSelector === 'low' && !phone.current}
+					<BrandPicker up />
+				{/if}
+
 				<section class="worker" aria-label="Worker status">
 					<div class="workerhead">
 						<span class="workername">Worker</span>
@@ -538,14 +512,13 @@
 			</div>
 		</aside>
 
-		<!-- The content area, clipped: the dashboard covers it (DashboardOverlay),
-		     as does the To finish panel the sidebar tile opens (TodoPanel). -->
+		<!-- The content area, clipped: the To finish panel the sidebar tile
+		     opens covers it (TodoPanel). -->
 		<div class="content" bind:this={content}>
-			<main class="scroll" inert={dashboard.open || todoPanel.open}>
+			<main class="scroll" class:flush={isActive('/dashboard')} inert={todoPanel.open}>
 				{@render children()}
 			</main>
 			<TodoPanel />
-			<DashboardOverlay />
 		</div>
 	</div>
 	<PasteNotice />
@@ -650,6 +623,13 @@
 		font-style: normal;
 		font-size: 13px;
 		color: var(--text-dim);
+	}
+
+	.picker:not(:empty) {
+		position: relative;
+		/* Its menu opens over the links. */
+		z-index: 30;
+		margin-bottom: 14px;
 	}
 
 	nav {
@@ -1276,25 +1256,6 @@
 	}
 
 	/* The Dashboard link is a button: no chrome of its own. */
-	button.navlink {
-		width: 100%;
-		border: 0;
-		background: none;
-		font: inherit;
-		text-align: left;
-	}
-
-	.navlink .chev {
-		flex: none;
-		margin-left: auto;
-		color: var(--text-faint);
-	}
-
-	.navlink.active .chev,
-	.navlink:hover .chev {
-		color: var(--pink-soft);
-	}
-
 	.navlink:hover {
 		background: var(--surface-2);
 		color: var(--text);
@@ -1477,7 +1438,7 @@
 	/* A phone (stores/phone.svelte.ts, the same 640px): flock is the
 	   Dashboard. The bar holds the logo, as far from the left as from the
 	   top, and the Dashboard link at the right; nothing else. The shell is
-	   the screen's height, so the Dashboard over the content area scrolls
+	   the screen's height, so the Dashboard scrolls
 	   inside it and its list's header can stick to its top. */
 	@media (max-width: 640px) {
 		.shell {
@@ -1491,11 +1452,10 @@
 			justify-content: space-between;
 			padding: 12px;
 		}
-		nav:not(.utility, .local) > a,
+		nav:not(.utility, .local) > a:not([href$='/dashboard']),
 		.local,
 		.lower,
-		.utility,
-		.navlink .chev {
+		.utility {
 			display: none;
 		}
 		nav {
@@ -1503,6 +1463,12 @@
 		}
 		.navlink {
 			padding: 8px 12px;
+		}
+		/* Every pixel across goes to the Dashboard's list, and no padding on
+		   top, where the list's header sticks: a sticky header stops at the
+		   padding's edge. The Dashboard keeps that room itself. */
+		main.flush {
+			padding: 0 8px 40px;
 		}
 	}
 </style>

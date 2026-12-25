@@ -5,8 +5,7 @@ import {
 	brandSettingKey,
 	nextBrandName,
 	orderBrands,
-	rowsToAdopt
-} from './brands';
+	rowsToAdopt, pickedBrands, pickedWords, readBrandPicks, toggledBrands } from './brands';
 import type { Brand } from './types';
 
 const brand = (id: string, name: string, sort_order = 0): Brand => ({ id, name, sort_order, accounts: {} });
@@ -94,5 +93,38 @@ describe('rowsToAdopt', () => {
 	it('leaves rows of other brands alone', () => {
 		const rows = [{ id: '1', brand: 'other', platform: 'youtube' }];
 		expect(rowsToAdopt(rows, 'B', platforms)).toEqual([]);
+	});
+});
+
+describe("a page's brands", () => {
+	const ids = ['a', 'b', 'c'];
+
+	it('reads stored choices and drops what is not one', () => {
+		expect(
+			readBrandPicks({ x: { one: 'a', many: ['a', 'a', 3, ''] }, y: { many: 'all' }, z: { many: [] }, w: 'a', v: { one: 4 } })
+		).toEqual({ x: { one: 'a', many: ['a'] }, y: { many: 'all' } });
+		expect(readBrandPicks(null)).toEqual({});
+		expect(readBrandPicks(['a'])).toEqual({});
+	});
+
+	it('keeps the app order, drops deleted brands and falls back to the one', () => {
+		expect(pickedBrands(['c', 'a', 'gone'], ids, 'b')).toEqual(['a', 'c']);
+		expect(pickedBrands(['gone'], ids, 'b')).toEqual(['b']);
+		expect(pickedBrands(undefined, ids, 'b')).toEqual(['b']);
+		expect(pickedBrands('all', ids, 'b')).toEqual(ids);
+	});
+
+	it('ticks and unticks, never leaving none', () => {
+		expect(toggledBrands(['a'], ids, 'b')).toEqual(['a', 'b']);
+		expect(toggledBrands(['a', 'b'], ids, 'a')).toEqual(['b']);
+		expect(toggledBrands(['a'], ids, 'a')).toEqual(['a']);
+		expect(toggledBrands(['a', 'b'], ids, 'c')).toBe('all');
+	});
+
+	it('names what is in view', () => {
+		expect(pickedWords(['One'], 3)).toBe('One');
+		expect(pickedWords(['One', 'Two'], 3)).toBe('One + Two');
+		expect(pickedWords(['One', 'Two'], 2)).toBe('All brands');
+		expect(pickedWords(['One'], 1)).toBe('One');
 	});
 });

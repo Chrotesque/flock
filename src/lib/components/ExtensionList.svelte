@@ -5,9 +5,9 @@
 
 	/**
 	 * Settings → Extensions' first tab: every extension in this build with what
-	 * it does, what it is changing right now, and its switches — whether this
-	 * profile shows it and, for one that also works in the worker, whether that
-	 * runs, for everyone on this flock. With none, how to add one.
+	 * it does, what it is changing right now, and whether this profile shows it.
+	 * The switch for its part in the worker is on its own tab
+	 * (BackgroundSwitch). With none, how to add one.
 	 */
 	let { onopen }: { onopen: (tab: string) => void } = $props();
 
@@ -26,8 +26,8 @@
 {:else}
 	<p class="hint">
 		<em>Show for me</em> is your profile's own. Some extensions also work in the background, once for
-		everyone on this flock: that has its own switch, which the worker follows within seconds. Settings
-		are kept while one is off. <a href={GUIDE} target="_blank" rel="noreferrer">How to write one ↗</a>
+		everyone on this flock: that switch is at the bottom of the extension's own settings. Settings are
+		kept while one is off. <a href={GUIDE} target="_blank" rel="noreferrer">How to write one ↗</a>
 	</p>
 	{#if error}
 		<p class="hint bad">Could not save that switch — {error}</p>
@@ -53,16 +53,9 @@
 						onchange={async (next) => (error = await extensionSwitches.shown.setOn(ext.id, ext.title, next))}
 					/>
 					{#if ext.background}
-						<div>
-							<Checkbox
-								checked={extensionSwitches.background.isOn(ext.id)}
-								disabled={extensionSwitches.background.off === null}
-								label="Runs in the background"
-								ariaLabel="{ext.title}: runs in the background, for everyone"
-								onchange={async (next) => (error = await extensionSwitches.background.setOn(ext.id, ext.title, next))}
-							/>
-							<p class="does">For everyone: {ext.background.charAt(0).toLowerCase() + ext.background.slice(1)}</p>
-						</div>
+						<p class="does">
+							{extensionSwitches.background.isOn(ext.id) ? 'Runs in the background for everyone' : 'Not running in the background'}
+						</p>
 					{/if}
 				</div>
 				<div class="open">
@@ -134,7 +127,7 @@
 
 	.switches {
 		display: grid;
-		gap: 8px;
+		gap: 4px;
 		flex: none;
 		width: 270px;
 	}

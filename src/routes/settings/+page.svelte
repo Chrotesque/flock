@@ -28,6 +28,7 @@
 	import TodoIcon from '$lib/components/TodoIcon.svelte';
 	import { VERSION } from '$lib/version';
 	import { EXTENSION_ICON, activeExtensions, extensionDashboardSettings, extensionsActive, extensionTabs, installedExtensions } from '$lib/extensions';
+	import BackgroundSwitch from '$lib/components/BackgroundSwitch.svelte';
 	import ExtensionList from '$lib/components/ExtensionList.svelte';
 	import type {
 		FilterRule,
@@ -37,6 +38,7 @@
 		SchedulingProfile
 	} from '$lib/types';
 
+	brands.enter('settings', { mode: 'one' });
 	settings.load();
 	general.load();
 	templates.load();
@@ -52,7 +54,7 @@
 
 	// The list's table icon, for the Dashboard section.
 	const COLUMNS_ICON ='M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM4 9.5h16M9.5 9.5V20M14.5 9.5V20';
-	const shownCount = $derived(shownColumns(general.value.dashboardColumns, { jestr: jestrEnabled(general.value.jestrIntegration) }).length);
+	const shownCount = $derived(shownColumns(general.value.dashboardColumns, { jestr: jestrEnabled() }).length);
 
 	// Extensions: the list of them first, then a tab per `tab` (extensions.ts)
 	// of those switched on, the one last open remembered per browser;
@@ -332,28 +334,13 @@
 					</ul>
 
 					<!--
-						Everything from here down belongs to the brand in view. The switch is
-						the same choice as the upload wizard's: what is edited here is what
-						the next upload for that brand starts from.
+						Everything from here down belongs to the brand picked in the sidebar,
+						which is this page's own choice: what is edited here is what the next
+						upload for that brand starts from.
 					-->
-					<h3 class="second">{brands.multiple ? 'Brand' : (brands.current?.name ?? 'Brand')}</h3>
-					{#if brands.multiple}
-						<div class="brands" role="radiogroup" aria-label="Brand in view">
-							{#each brands.ordered as brand (brand.id)}
-								<button
-									class="brandchip"
-									class:on={brand.id === brands.currentId}
-									role="radio"
-									aria-checked={brand.id === brands.currentId}
-									onclick={() => brands.select(brand.id)}
-								>
-									{brand.name}
-								</button>
-							{/each}
-						</div>
-					{/if}
+					<h3 class="second">{brands.current?.name ?? 'Brand'}</h3>
 					<p class="note">
-						Everything below belongs to {brands.current?.name ?? 'this brand'}.
+						Everything below belongs to {brands.current?.name ?? 'this brand'}{brands.multiple ? '; pick another in the sidebar' : ''}.
 					</p>
 
 					<ul class="plain">
@@ -643,6 +630,7 @@
 										{#if mod.Settings}
 											<mod.Settings />
 										{/if}
+										<BackgroundSwitch ext={mod} />
 									</section>
 								{/each}
 							{:else}
@@ -1024,35 +1012,6 @@
 	.platformshead {
 		margin-top: 18px;
 		font-size: 12.5px;
-	}
-
-	.brands {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin-top: 10px;
-	}
-
-	.brandchip {
-		padding: 5px 12px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
-		font-size: 12px;
-		font-weight: 560;
-		color: var(--text-dim);
-		transition: border-color 0.14s, background 0.14s, color 0.14s;
-	}
-
-	.brandchip:hover {
-		border-color: var(--pink-soft);
-		color: var(--text);
-	}
-
-	.brandchip.on {
-		border-color: var(--pink);
-		background: var(--accent-grad-soft);
-		color: var(--text);
 	}
 
 	/* The General row has no reorder or enable controls, so its button takes

@@ -6,41 +6,68 @@ import {
 	reorderBrands,
 	setBrandAccounts
 } from '../repo';
-import { nextBrandName, orderBrands } from '../brands';
+import type { Snippet } from 'svelte';
+import {
+	nextBrandName,
+	orderBrands,
+	pickedBrands,
+	readBrandPicks,
+	toggledBrands,
+	type BrandMode,
+	type BrandPick
+} from '../brands';
 import type { Brand } from '../types';
 
-const CURRENT_KEY = 'flock.brand';
+/** The one brand every page shared until 0.27.4: where a page that has no choice of its own starts. */
+const SHARED_KEY = 'flock.brand';
+/** Each page's own choice since (brands.ts `BrandPick`). */
+const PICKS_KEY = 'flock.brand.pages';
 
-function loadCurrent(): string {
+function stored(key: string): string {
 	try {
-		return localStorage.getItem(CURRENT_KEY) ?? '';
+		return localStorage.getItem(key) ?? '';
 	} catch {
 		return '';
 	}
 }
 
-function saveCurrent(id: string) {
+function storedPicks(): Record<string, BrandPick> {
 	try {
-		localStorage.setItem(CURRENT_KEY, id);
+		return readBrandPicks(JSON.parse(stored(PICKS_KEY) || 'null'));
 	} catch {
-		// Private windows and blocked site data throw; the choice just is not kept.
+		return {};
 	}
 }
 
+/** What a page asks of the sidebar's brand selector (BrandPicker.svelte). */
+export interface BrandPage {
+	/** One brand, several ticked together, or none: the page is not split by brand. */
+	mode: BrandMode;
+	/** Shows every brand until something is ticked. */
+	startAll?: boolean;
+	/** Why a brand cannot be picked right now, or ''; read reactively. */
+	locked?: (id: string) => string;
+	/** More on a brand's row in the menu, a button say. */
+	tools?: Snippet<[Brand]>;
+}
+
 /**
- * The brands, and the one this browser is working in.
+ * The brands, and what the page on screen has in view.
  *
- * One current brand for the whole app: the wizard's picker and the Settings
- * selector are the same choice, so settings edited are the settings the next
- * upload starts from. Remembered per browser, like the calendar's time zone.
- * Every per-brand store reads `currentId`; nothing here reads them back.
+ * Each page keeps its own choice, per browser: a page says which it is and
+ * what it can show (`enter`), and the sidebar's selector follows. Every
+ * per-brand store reads `currentId`, the page's one brand; a page that adds
+ * several up reads `picked`. Nothing here reads the stores back.
  */
 class BrandStore {
 	list = $state<Brand[]>([]);
 	loading = $state(true);
 	error = $state<string | null>(null);
 
-	#currentId = $state(loadCurrent());
+	/** The page on screen, by the name its choice is kept under, and what it asked for. */
+	page = $state('');
+	#asked = $state.raw<BrandPage>({ mode: 'none' });
+	#picks = $state.raw<Record<string, BrandPick>>(storedPicks());
 	#loading: Promise<void> | null = null;
 
 	/** Loads once; `force` reloads. Creates the first brand when there is none. */
@@ -65,14 +92,60 @@ class BrandStore {
 		return orderBrands(this.list);
 	}
 
-	/** The brand in view: the remembered one while it exists, else the first. */
-	get current(): Brand | undefined {
+	/**
+	 * Called by a page as it opens, and again whenever what it can show
+	 * changes. It replaces all the last page asked for.
+	 */
+	enter(page: string, asked: BrandPage) {
+		this.page = page;
+		this.#asked = asked;
+	}
+
+	get mode(): BrandMode {
+		return this.#asked.mode;
+	}
+
+	get tools(): BrandPage['tools'] {
+		return this.#asked.tools;
+	}
+
+	locked(id: string): string {
+		return this.#asked.locked?.(id) ?? '';
+	}
+
+	/** The page's one brand: its own pick while it exists, else the one every page shared, else the first. */
+	get #one(): string {
 		const ordered = this.ordered;
-		return ordered.find((b) => b.id === this.#currentId) ?? ordered[0];
+		const wanted = [this.#picks[this.page]?.one, stored(SHARED_KEY)];
+		return (wanted.map((id) => ordered.find((b) => b.id === id)).find(Boolean) ?? ordered[0])?.id ?? '';
+	}
+
+	/** The brands in view, in the app's order: the ticked ones, or the one. */
+	get picked(): string[] {
+		const one = this.#one;
+		if (this.mode !== 'many') return one ? [one] : [];
+		const many = this.#picks[this.page]?.many ?? (this.#asked.startAll ? 'all' : undefined);
+		return pickedBrands(many, this.ordered.map((b) => b.id), one);
+	}
+
+	/** More than one brand in view. */
+	get several(): boolean {
+		return this.picked.length > 1;
+	}
+
+	/** Every brand there is in view. */
+	get all(): boolean {
+		return this.picked.length === this.list.length;
 	}
 
 	get currentId(): string {
-		return this.current?.id ?? '';
+		const one = this.#one;
+		const picked = this.picked;
+		return picked.includes(one) ? one : (picked[0] ?? '');
+	}
+
+	get current(): Brand | undefined {
+		return this.byId(this.currentId);
 	}
 
 	/** With one brand there is nothing to choose, and pickers stay hidden. */
@@ -84,13 +157,42 @@ class BrandStore {
 		return this.list.find((b) => b.id === id);
 	}
 
+	/** Only this brand, on the page on screen. */
 	select(id: string) {
 		if (!this.byId(id)) return;
-		this.#currentId = id;
-		saveCurrent(id);
+		// Where only one can be shown, several ticked for the page's other view stay.
+		const several = this.mode !== 'many' && this.#picks[this.page]?.many;
+		this.#keep(this.page, { one: id, many: several && several.length > 1 ? several : [id] });
 	}
 
-	/** A new brand, copied from the current one, and switched to. */
+	/** Ticks a brand, or takes it out; the last one stays. */
+	toggle(id: string) {
+		if (!this.byId(id)) return;
+		const many = toggledBrands(this.picked, this.ordered.map((b) => b.id), id);
+		this.#keep(this.page, { one: many !== 'all' && many.length === 1 ? many[0] : this.currentId, many });
+	}
+
+	selectAll() {
+		this.#keep(this.page, { one: this.currentId, many: 'all' });
+	}
+
+	/** What a page starts from, taken over from an older setting; nothing once it has a choice of its own. */
+	seed(page: string, many: string[] | 'all') {
+		if (!storedPicks()[page]) this.#keep(page, many === 'all' || many.length > 1 ? { many } : { one: many[0], many });
+	}
+
+	#keep(page: string, pick: BrandPick) {
+		// Merged with what is stored now: another tab keeps its pages' choices here too.
+		this.#picks = { ...storedPicks(), ...(page ? { [page]: pick } : {}) };
+		if (!page) return;
+		try {
+			localStorage.setItem(PICKS_KEY, JSON.stringify(this.#picks));
+		} catch {
+			// Private windows and blocked site data throw; the choice just is not kept.
+		}
+	}
+
+	/** A new brand, copied from the current one, and switched to on this page. */
 	async add(): Promise<Brand> {
 		const brand = await createBrand(nextBrandName(this.list), this.list.length, this.current ?? null);
 		this.list = [...this.list, brand];

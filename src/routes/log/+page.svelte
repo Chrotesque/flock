@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { brands } from '$lib/stores/brands.svelte';
 	import { base } from '$app/paths';
 	import { listLog, deviceName, listWorkerLog, subscribeWorkerLog } from '$lib/log';
 	import { loadUploadTimes } from '$lib/repo';
@@ -8,6 +9,9 @@
 	import { actionWords, wordKey } from '$lib/logwords';
 	import { CHANGES } from '$lib/changelog';
 	import type { LogCategory, LogEntry, WorkerLine } from '$lib/types';
+
+	brands.load();
+	brands.enter('log', { mode: 'none' });
 
 	type Tab = LogCategory | 'all' | 'worker' | 'update';
 

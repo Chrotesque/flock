@@ -52,15 +52,31 @@
 	import { takenHours } from '$lib/stores/takenhours.svelte';
 	import { hourKey, takenLines } from '$lib/takenhours';
 	import { onDestroy } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
 
 	settings.load();
 	general.load();
 
-	// The draft drops its per-platform choices when the brand changes — here,
-	// or in Settings while the draft waited. Read through untrack, so only the
-	// brand is a dependency.
+	// Which brand this upload is for, picked in the sidebar on any step.
+	// Switching keeps the video and the text and drops the per-platform
+	// choices (see draft.followBrand).
+	brands.enter('upload', {
+		mode: 'one',
+		locked: (id) => {
+			if (id === brands.currentId) return '';
+			if (phase === 'uploading') return 'The upload is being sent.';
+			return draft.editing
+				? "An edit stays on its upload's brand; move it to another from its overview in the Log."
+				: '';
+		}
+	});
+
+	// The draft follows this page's brand and no other page's: leaving for one
+	// with another brand in view must not move it. Read through untrack, so
+	// only the brand is a dependency.
 	$effect(() => {
+		if (brands.page !== 'upload') return;
 		const brand = brands.currentId;
 		untrack(() => draft.followBrand(brand));
 	});
@@ -194,6 +210,19 @@
 		appUpdate.uploading = phase === 'uploading';
 	});
 	onDestroy(() => (appUpdate.uploading = false));
+
+	// This page is what sends an upload: leaving it half-way would lose sight
+	// of it, and with another page's brand in view.
+	beforeNavigate((navigation) => {
+		if (phase !== 'uploading') return;
+		navigation.cancel();
+		if (navigation.type !== 'leave') paste.refuse('An upload is being sent. Stay on this page until it has finished.');
+	});
+
+	// Sent and left: the next visit starts a new one rather than showing the sent one again.
+	onDestroy(() => {
+		if (phase === 'done') draft.reset();
+	});
 
 	// Any edit disarms the confirmation, so a stale second click cannot fire.
 	$effect(() => {
@@ -892,31 +921,6 @@
 							<span class="saved">· {projects.saveError ? `not saved: ${projects.saveError}` : 'kept as you go'}</span>
 						</p>
 					{/if}
-					<!--
-						Which brand this upload is for, on every step so it is never in
-						doubt. Switching keeps the video and the text and drops the
-						per-platform choices (see draft.followBrand). Hidden with one brand.
-					-->
-					{#if brands.multiple}
-						<div class="brands" role="radiogroup" aria-labelledby="brandlabel">
-							<span class="brandlabel" id="brandlabel">Brand</span>
-							{#each brands.ordered as brand (brand.id)}
-								<button
-									class="brandchip"
-									class:on={brand.id === brands.currentId}
-									role="radio"
-									aria-checked={brand.id === brands.currentId}
-									disabled={phase === 'uploading' || (Boolean(draft.editing) && brand.id !== brands.currentId)}
-									title={draft.editing && brand.id !== brands.currentId
-										? "An edit stays on its upload's brand; move it to another from its overview in the Log."
-										: ''}
-									onclick={() => brands.select(brand.id)}
-								>
-									{brand.name}
-								</button>
-							{/each}
-						</div>
-					{/if}
 				</div>
 
 				<!--
@@ -1150,44 +1154,6 @@
 
 	.saved {
 		color: var(--text-faint);
-	}
-
-	.brands {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.brandlabel {
-		margin-right: 4px;
-		font-size: 11px;
-		font-weight: 650;
-		letter-spacing: 0.09em;
-		text-transform: uppercase;
-		color: var(--text-faint);
-	}
-
-	.brandchip {
-		padding: 5px 13px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
-		font-size: 12px;
-		font-weight: 560;
-		color: var(--text-dim);
-		transition: border-color 0.14s, background 0.14s, color 0.14s;
-	}
-
-	.brandchip:hover:not(:disabled) {
-		border-color: var(--pink-soft);
-		color: var(--text);
-	}
-
-	.brandchip.on {
-		border-color: var(--pink);
-		background: var(--accent-grad-soft);
-		color: var(--text);
 	}
 
 	.titling {

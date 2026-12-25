@@ -49,9 +49,9 @@ describe('withPersonal / sharedPart', () => {
 	});
 
 	it('takes only the personal keys', () => {
-		expect(personalPart({ showTodo: false, watchFolders: [], jestrIntegration: true })).toEqual({
+		expect(personalPart({ showTodo: false, watchFolders: [], brandSelector: 'low' })).toEqual({
 			showTodo: false,
-			jestrIntegration: true
+			brandSelector: 'low'
 		});
 		expect(personalPart(null)).toEqual({});
 	});

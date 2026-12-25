@@ -22,34 +22,19 @@
 
 	brands.load();
 
-	const FILTER_KEY = 'flock.calendar.brand';
-
-	function loadFilter(): string {
-		try {
-			return localStorage.getItem(FILTER_KEY) ?? '';
-		} catch {
-			return '';
+	// Whose releases are shown: any brands, every one to begin with — looking at
+	// every brand's week is the point of a calendar. The filter from before the
+	// sidebar's selector ('' for all) is taken over once.
+	try {
+		const old = localStorage.getItem('flock.calendar.brand');
+		if (old !== null) {
+			brands.seed('calendar', old ? [old] : 'all');
+			localStorage.removeItem('flock.calendar.brand');
 		}
+	} catch {
+		// Private windows and blocked site data throw; it then starts on every brand.
 	}
-
-	/**
-	 * Which brand's releases are shown, '' for all of them. Remembered per
-	 * browser, like the zone, and separate from the brand in view elsewhere:
-	 * looking at every brand's week is the point of a calendar.
-	 */
-	let brandFilter = $state(loadFilter());
-
-	function setFilter(id: string) {
-		brandFilter = id;
-		try {
-			localStorage.setItem(FILTER_KEY, id);
-		} catch {
-			// Private windows and blocked site data throw; the filter just is not kept.
-		}
-	}
-
-	/** A remembered brand that has since been deleted shows everything. */
-	let shownBrand = $derived(brandFilter && brands.byId(brandFilter) ? brandFilter : '');
+	brands.enter('calendar', { mode: 'many', startAll: true });
 
 	// Everything ever scheduled, from PocketBase — not just the upload in
 	// progress. Opens read-only: these rows are already committed, so moving one
@@ -363,7 +348,7 @@
 		};
 	});
 
-	let ofBrand = $derived(shownBrand ? entries.filter((entry) => entry.brand === shownBrand) : entries);
+	let ofBrand = $derived(brands.all ? entries : entries.filter((entry) => brands.picked.includes(entry.brand)));
 
 	/**
 	 * What the grid draws: a post gone from its platform (goneposts.ts) is
@@ -376,7 +361,7 @@
 	let released = $derived(ofBrand.filter((entry) => entry.past).length);
 
 	/** Named on the card only while cards of several brands share the grid. */
-	let labelBrands = $derived(brands.multiple && !shownBrand);
+	let labelBrands = $derived(brands.several);
 
 	/** A living brand by its current name, a deleted one by the job's snapshot. */
 	function brandOf(entry: Entry): string {
@@ -523,32 +508,8 @@
 	/>
 {/snippet}
 
-<!-- In the middle of the week's bar: which brand, and the buttons. -->
+<!-- In the middle of the week's bar: the buttons. -->
 {#snippet actions()}
-	{#if brands.multiple}
-		<div class="brands" role="radiogroup" aria-label="Brand shown">
-			<button
-				class="brandchip"
-				class:on={!shownBrand}
-				role="radio"
-				aria-checked={!shownBrand}
-				onclick={() => setFilter('')}
-			>
-				All
-			</button>
-			{#each brands.ordered as brand (brand.id)}
-				<button
-					class="brandchip"
-					class:on={shownBrand === brand.id}
-					role="radio"
-					aria-checked={shownBrand === brand.id}
-					onclick={() => setFilter(brand.id)}
-				>
-					{brand.name}
-				</button>
-			{/each}
-		</div>
-	{/if}
 	<button class="btn sm" onclick={load} disabled={loading}>Refresh</button>
 	<button class="btn sm edit" class:armed class:on={editing} onclick={onEditClick} onblur={disarm}>
 		{#if editing}
@@ -641,35 +602,6 @@
 		flex: none;
 		padding: 6px 12px;
 		font-size: 12px;
-	}
-
-	.brands {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 5px;
-		margin-right: 6px;
-	}
-
-	.brandchip {
-		padding: 5px 11px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
-		font-size: 11.5px;
-		font-weight: 560;
-		color: var(--text-dim);
-		transition: border-color 0.14s, background 0.14s, color 0.14s;
-	}
-
-	.brandchip:hover {
-		border-color: var(--pink-soft);
-		color: var(--text);
-	}
-
-	.brandchip.on {
-		border-color: var(--pink);
-		background: var(--accent-grad-soft);
-		color: var(--text);
 	}
 
 	.edit.armed {

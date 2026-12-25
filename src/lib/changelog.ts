@@ -21,8 +21,12 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
-	{ at: '2026-12-25T16:05:00+01:00', version: '0.27.3', line: 'Changed: Extensions > Yours' },
-	{ at: '2026-12-25T16:00:00+01:00', version: '0.27.3', line: 'Changed: Planner > Rows' },
+	{ at: '2026-12-25T16:52:00+01:00', version: '0.27.4', line: 'Added: Sidebar > Brand Menu' },
+	{ at: '2026-12-25T16:51:00+01:00', version: '0.27.4', line: 'Added: Dashboard > Own Page' },
+	{ at: '2026-12-25T16:50:00+01:00', version: '0.27.4', line: 'Changed: Background Switch' },
+	{ at: '2026-12-25T16:49:00+01:00', version: '0.27.4', line: 'Removed: Jestr Integration' },
+	{ at: '2026-12-25T15:21:00+01:00', version: '0.27.3', line: 'Changed: Extensions > Yours' },
+	{ at: '2026-12-25T15:15:00+01:00', version: '0.27.3', line: 'Changed: Planner > Rows' },
 	{ at: '2026-12-25T15:10:00+01:00', version: '0.27.3', line: 'Added: Planner > Pay' },
 	{ at: '2026-12-25T14:35:00+01:00', version: '0.27.2', line: 'Changed: Calendar > Lock' },
 	{ at: '2026-12-25T14:25:00+01:00', version: '0.27.2', line: 'Fixed: Calendar > Release' },

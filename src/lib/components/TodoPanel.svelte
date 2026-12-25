@@ -127,7 +127,7 @@
 		const words = `${c.combined.toLocaleString()} views in ${ageWords(c.age)} (${each}) · top 15% usually ${Math.round(c.median).toLocaleString()}`;
 		return [brand, words].filter(Boolean).join(' · ');
 	}
-	let jestr = $derived(jestrEnabled(general.value.jestrIntegration));
+	let jestr = $derived(jestrEnabled());
 
 	/** A post's brand, named once there are several. */
 	function brandOf(item: Attention): string {

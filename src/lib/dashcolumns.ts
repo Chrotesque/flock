@@ -55,7 +55,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef> = {
 		fixed: true,
 		required: true
 	},
-	jestr: { label: 'Jestr', about: 'A tick on Jestr campaign videos (with the Jestr integration on)', width: 48, mid: 44, narrow: 40 },
+	jestr: { label: 'Jestr', about: 'A tick on Jestr campaign videos (with the Jestr Partner extension on)', width: 48, mid: 44, narrow: 40 },
 	// The counters hold each platform's number under the sum, as wide as the widest row needs.
 	followers: { label: 'Followers', about: 'Followers and subscribers each video brought, every platform added up', width: 'content', mid: 84, narrow: null },
 	views: { label: 'Views', about: 'Views, every platform added up, each one below', width: 'content', mid: 104, narrow: 96 },

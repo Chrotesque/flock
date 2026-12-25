@@ -22,7 +22,7 @@ import { studioTasks, studioUrl, videoIdOf } from './studio';
  * untouched private upload, which read false until it was ticked in Studio
  * and true on the next read. It only informs — the click is still the
  * record — since "not ticked" is also right for a video without any.
- * - Jestr, only with `general.jestrIntegration` on: every video gone public
+ * - Jestr, only with the Jestr extension on (extensions.ts `jestrOn`): every video gone public
  *   on a connected channel — through flock or not — until its Jestr button
  *   says it is linked on jestr.gg. Jestr has no API (checked 11 Oct 2026: no
  *   docs, keys or webhooks, and its terms forbid scraping), so the press is

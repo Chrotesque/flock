@@ -16,7 +16,9 @@
 	import { brands } from '$lib/stores/brands.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { dashData } from '$lib/stores/dashdata.svelte';
-	import { extensionScopes } from '$lib/extensions';
+	import type { Brand } from '$lib/types';
+	import { extensionSeveralBrands } from '$lib/extensions';
+	import BrandPicker from './BrandPicker.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
@@ -148,7 +150,7 @@
 
 	/**
 	 * The dashboard: every video and the numbers around them, opened over
-	 * the content area (DashboardOverlay). One element says what is looked at
+	 * the content area (/dashboard). One element says what is looked at
 	 * (platforms — all of them is the combined view — kinds and visibility);
 	 * the period numbers and the list of every video follow it. Each video
 	 * carries its curve from release and how it stands against the usual for
@@ -424,8 +426,14 @@
 	const myTargets = $derived(
 		brands.multiple ? dashData.targets.filter((t) => t.brand === brands.currentId) : dashData.targets
 	);
-	// An extension's scope (extensions.ts) replaces the brand in view while chosen.
-	const scope = $derived(extensionScopes().find((s) => s.active()));
+	// With an extension that can (extensions.ts SeveralBrands), several brands
+	// may be ticked in the selector; while they are, its groups (`scope`)
+	// replace the one brand in view.
+	const several = $derived(extensionSeveralBrands());
+	$effect.pre(() => brands.enter('dashboard', { mode: several ? 'many' : 'one', tools: brandTools }));
+	const scope = $derived(
+		several && brands.several ? { label: several.label, groups: () => several.groups(brands.picked) } : undefined
+	);
 	const sets = $derived(
 		scope
 			? scope.groups().map((g) => {
@@ -588,7 +596,7 @@
 
 	/* ---- the title search beside Total (titlesearch.ts) ---- */
 
-	// Not kept: it narrows the list for a look, and goes with the overlay.
+	// Not kept: it narrows the list for a look, and goes with the page.
 	let titleQuery = $state('');
 	let searchOpen = $state(false);
 	let searchInput = $state<HTMLInputElement | null>(null);
@@ -608,8 +616,7 @@
 		searchInput?.focus();
 	}
 
-	// Escape clears and closes it, and is not the overlay's (DashboardOverlay
-	// leaves an Escape taken here alone); the next one closes the Dashboard.
+	// Escape clears and closes it.
 	function onSearchKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
@@ -674,7 +681,7 @@
 
 	/* ---- Jestr campaigns (jestrcampaign.ts): a column, and marks made in Edit mode, with the integration on ---- */
 
-	const jestrOn = $derived(jestrEnabled(general.value.jestrIntegration));
+	const jestrOn = $derived(jestrEnabled());
 	// Ratio View has no Jestr column, so a click there opens the row rather than marking it unseen.
 	const marksJestr = $derived(jestrOn && !ratioView);
 	const flagged = $derived(flaggedPosts(dashData.targets));
@@ -848,7 +855,7 @@
 			return;
 		}
 		const list = listEl;
-		const scroller = list?.closest<HTMLElement>('#dashboard');
+		const scroller = list?.closest<HTMLElement>('main');
 		if (!list || !scroller) return;
 		const onScroll = () => {
 			stuck = list.getBoundingClientRect().top < scroller.getBoundingClientRect().top - 1;
@@ -958,7 +965,7 @@
 		}
 	}
 
-	// Escape closes the popup, not the Dashboard (DashboardOverlay leaves a taken one alone).
+	// Escape closes the popup.
 	function onWindowKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !cell) return;
 		event.preventDefault();
@@ -1013,15 +1020,6 @@
 			lines: platforms.map((p) => ({ platform: p, value: cellPart(posts, col, p) }))
 		};
 	});
-
-	/** The brand picker of a phone, one button for the chips: a scope's value is `scope:` and its label. */
-	function pickBrand(event: Event) {
-		const value = (event.currentTarget as HTMLSelectElement).value;
-		const chosen = value.startsWith('scope:') ? extensionScopes().find((s) => `scope:${s.label}` === value) : null;
-		for (const s of extensionScopes()) if (s !== chosen) s.release();
-		if (chosen) chosen.select();
-		else brands.select(value);
-	}
 
 	/* ---- followers (followers.ts) ---- */
 
@@ -1352,9 +1350,7 @@
 		if (!deadThumbs.has(url)) deadThumbs = new Set([...deadThumbs, url]);
 	}
 
-	/** A brand's menu from the chosen scope, where it was right-clicked. */
-	let brandMenu = $state<{ brand: string; x: number; y: number } | null>(null);
-	/** The brand whose month over month is open (BrandMonths), from its button's right-click. */
+	/** The brand whose month over month is open (BrandMonths), from its row in the brand selector. */
 	let brandPanel = $state<string | null>(null);
 	let fullRows = $state<Record<string, VideoStats | 'loading' | 'failed'>>({});
 
@@ -1480,8 +1476,7 @@
 		void tick().then(() => document.querySelector<HTMLElement>(`[data-grip="${CSS.escape(id)}"]`)?.focus());
 	}
 
-	// Escape closes the picker, not the Dashboard: caught on the picker and its
-	// button, before DashboardOverlay's window listener sees it.
+	// Escape closes the picker.
 	function onPickerKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !picking) return;
 		event.preventDefault();
@@ -2189,84 +2184,28 @@
 	{/if}
 {/snippet}
 
+<!-- On each brand's row in the selector (BrandPicker): its month over month, and what the extension adds. -->
+{#snippet brandTools(brand: Brand)}
+	{#if several?.Tool}<several.Tool brand={brand.id} />{/if}
+	<button
+		class="months"
+		title="{brand.name}: month over month"
+		aria-label="{brand.name}: month over month"
+		onclick={() => (brandPanel = brand.id)}
+	>
+		<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+			<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+		</svg>
+	</button>
+{/snippet}
+
 <div class="page">
 	<!-- One row: what is looked at, for which brand, as which accounts — and when each was read. -->
 	<h1 class="hidden">Dashboard</h1>
 	<div class="toolbar">
 		<DashFilter bind:filter {counts} overridden={ratioView} />
 		{#if brands.multiple}
-			<div class="brands" role="radiogroup" aria-label="Brand in view">
-				{#each extensionScopes() as s (s.label)}
-					<button
-						class="brandchip"
-						class:on={s === scope}
-						role="radio"
-						aria-checked={s === scope}
-						title={s.title}
-						onclick={() => {
-							for (const other of extensionScopes()) if (other !== s) other.release();
-							s.select();
-						}}>{s.label}</button
-					>
-				{/each}
-				{#each brands.ordered as brand (brand.id)}
-					<button
-						class="brandchip hint"
-						class:on={!scope && brand.id === brands.currentId}
-						role="radio"
-						aria-checked={!scope && brand.id === brands.currentId}
-						style:--chip={scope ? sets.find((set) => set.label === brand.name)?.colour : undefined}
-						class:tinted={Boolean(scope && sets.find((set) => set.label === brand.name)?.colour)}
-						title="Right-click for {brand.name}'s month over month"
-						onclick={() => {
-							for (const s of extensionScopes()) s.release();
-							brands.select(brand.id);
-						}}
-						oncontextmenu={(e) => {
-							e.preventDefault();
-							// A local scope's own menu, while it is chosen, offers the panel in turn.
-							if (scope?.BrandMenu) brandMenu = { brand: brand.id, x: e.clientX, y: e.clientY };
-							else brandPanel = brand.id;
-						}}
-						>{brand.name}<span class="rclick" aria-hidden="true"
-							><i></i><svg viewBox="0 0 16 16" width="18" height="18"
-								><rect x="3.5" y="1.5" width="9" height="13" rx="4.5" /><path d="M8 1.5V7M3.5 7h9" /><path
-									class="lit"
-									d="M8.6 2.1a3.9 3.9 0 0 1 3.3 3.9v.4H8.6z"
-								/></svg
-							></span
-						></button
-					>
-				{/each}
-			</div>
-			<!-- A phone's one button for the chips: the phone's own picker opens on it. -->
-			<label class="brandpick">
-				<span class="hidden">Brand in view</span>
-				<select value={scope ? `scope:${scope.label}` : brands.currentId} onchange={pickBrand}>
-					{#each extensionScopes() as s (s.label)}
-						<option value="scope:{s.label}">{s.label}</option>
-					{/each}
-					{#each brands.ordered as brand (brand.id)}
-						<option value={brand.id}>{brand.name}</option>
-					{/each}
-				</select>
-				<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-					<path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-				</svg>
-			</label>
-			{#if scope?.BrandMenu && brandMenu}
-				{@const id = brandMenu.brand}
-				<scope.BrandMenu
-					brand={id}
-					x={brandMenu.x}
-					y={brandMenu.y}
-					close={() => (brandMenu = null)}
-					open={() => {
-						brandMenu = null;
-						brandPanel = id;
-					}}
-				/>
-			{/if}
+			{#if phone.current}<BrandPicker compact />{/if}
 			{#if brandPanel}
 				<BrandMonths brand={brandPanel} onclose={() => (brandPanel = null)} />
 			{/if}
@@ -2949,7 +2888,7 @@
 {/if}
 
 <style>
-	/* As wide as the Upload page's content: the overlay's own padding is the
+	/* As wide as the Upload page's content: the layout's own padding is the
 	   only margin. */
 	.page {
 		width: 100%;
@@ -2978,96 +2917,19 @@
 		z-index: 5;
 	}
 
-	.brands {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-
-	.brandchip {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		padding: 5px 13px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
-		font-size: 12px;
-		font-weight: 560;
-		color: var(--text-dim);
-		transition:
-			border-color 0.14s,
-			background 0.14s,
-			color 0.14s;
-	}
-
-	.brandchip:hover {
-		border-color: var(--pink-soft);
-		color: var(--text);
-	}
-
-	.brandchip.on {
-		border-color: var(--pink);
-		background: var(--accent-grad-soft);
-		color: var(--text);
-	}
-
-	/* Hovered or focused, a brand chip grows a mouse with its right button lit:
-	   right-click opens the brand's month over month. It grows in place, so the
-	   chips after it move right rather than being covered, and its border turns
-	   a strong light colour. */
-	.rclick {
-		display: inline-flex;
-		align-items: center;
-		max-width: 0;
-		overflow: hidden;
-		opacity: 0;
-		transition:
-			max-width 0.16s,
-			opacity 0.16s;
-	}
-
-	.rclick i {
+	/* On a brand's row in the selector: opens its month over month. */
+	.months {
 		flex: none;
-		width: 1px;
-		height: 16px;
-		margin: 0 6px 0 9px;
-		background: var(--border-strong);
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 32px;
+		padding: 0;
+		color: var(--text-faint);
 	}
 
-	.rclick svg {
-		flex: none;
-		fill: none;
-		stroke: var(--text-dim);
-		stroke-width: 1.15;
-	}
-
-	.rclick .lit {
-		fill: var(--pink-soft);
-		stroke: none;
-	}
-
-	.hint:hover .rclick,
-	.hint:focus-visible .rclick {
-		max-width: 34px;
-		opacity: 1;
-	}
-
-	.hint:hover,
-	.hint:focus-visible {
-		border-color: #ffd0e4;
-	}
-
-	.hint.tinted:not(.on):hover,
-	.hint.tinted:not(.on):focus-visible {
-		border-color: color-mix(in srgb, var(--chip) 45%, #fff);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.brandchip,
-		.rclick {
-			transition: none;
-		}
+	.months:hover {
+		color: var(--pink-soft);
 	}
 
 	.aside {
@@ -4128,10 +3990,6 @@
 		background: color-mix(in srgb, var(--tint) 22%, var(--surface-2));
 	}
 
-	.brandchip.tinted:not(.on) {
-		border-color: color-mix(in srgb, var(--chip) 70%, transparent);
-	}
-
 	.row.cols {
 		border-top: 0;
 		padding-top: 10px;
@@ -5034,8 +4892,7 @@
 	   marks, the one brand button, the popup a tapped sum opens. */
 	.mline,
 	.mdate,
-	.hicon,
-	.brandpick {
+	.hicon {
 		display: none;
 	}
 
@@ -5195,7 +5052,7 @@
 	}
 
 	@media (max-width: 640px) {
-		/* The overlay has no padding on top on a phone, so the list's header sticks to its very edge. */
+		/* <main> has no padding on top on a phone, so the list's header sticks to its very edge. */
 		.page {
 			padding-top: 12px;
 		}
@@ -5205,7 +5062,6 @@
 			gap: 8px;
 			margin-bottom: 10px;
 		}
-		.brands,
 		.ratiobox,
 		.edit,
 		.periods {
@@ -5225,34 +5081,6 @@
 			min-width: 0;
 			width: calc(100vw - 16px);
 		}
-		.brandpick {
-			position: relative;
-			display: flex;
-			align-items: center;
-			min-width: 0;
-		}
-		.brandpick select {
-			appearance: none;
-			height: 34px;
-			min-width: 0;
-			max-width: 100%;
-			padding: 0 30px 0 13px;
-			border-radius: 999px;
-			border: 1px solid var(--pink);
-			background: var(--accent-grad-soft), var(--bg-elev);
-			color: var(--text);
-			font: inherit;
-			font-size: 13px;
-			font-weight: 600;
-			text-overflow: ellipsis;
-		}
-		.brandpick svg {
-			position: absolute;
-			right: 12px;
-			color: var(--pink-soft);
-			pointer-events: none;
-		}
-
 		/* The list: the date and the sums on the grid, each row's title on a line of its own above them. */
 		.list {
 			grid-template-columns: var(--cols-phone);

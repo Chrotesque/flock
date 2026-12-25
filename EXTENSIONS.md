@@ -9,7 +9,7 @@ There is nothing to install from inside the app: extensions are built in, so
 after adding or changing one, build and deploy again (`pnpm dev` shows it at
 once). **Settings → Extensions** then lists it. *Show for me* is each profile's own
 switch; an extension with a part in the worker has a second one, *Runs in the
-background*, which holds for everyone on that flock.
+background*, at the bottom of its own tab, which holds for everyone on that flock.
 
 An extension runs with everything flock itself can do, so only build in code
 you trust.
@@ -43,16 +43,26 @@ Everything but `title` is optional:
 | Field | What it brings |
 | --- | --- |
 | `description` | A sentence for the list in Settings |
-| `background` | What its part in the worker does, a few words; gives it the second switch |
+| `background` | What its part in the worker does, a few words; gives it the second switch, and a tab to hold it |
 | `start` | Runs when flock opens or the extension is switched on for the profile; return a function that undoes it |
 | `Settings` | A component with its settings, on a tab of its own |
 | `tab` | That tab's name; extensions naming the same tab share it |
 | `pages` | Pages, each with a link in the sidebar |
 | `Overlay` | A component shown over every page, for popups |
-| `dashboardScopes` | Buttons beside the Dashboard's brands |
+| `severalBrands` | Lets several brands be ticked in the brand selector on the Dashboard: gives the accounts to add up per brand, and optionally something to draw on each brand's row there |
 | `DashboardSettings` | A component on Settings → Dashboard |
 | `pasteReader` | More keys to read from a pasted flock block |
 | `active` | Lines saying what it is changing right now; kept with each upload in the Log |
+
+A page is not split by brand unless it says so. One that is asks the sidebar's brand
+selector for what it needs as it opens, under a name of its own, and reads the answer:
+
+```ts
+import { brands } from '$lib/stores/brands.svelte';
+
+brands.enter('extension:hello', { mode: 'one' }); // 'one', 'many' or 'none'
+// then brands.current, or brands.picked (ids) with 'many'
+```
 
 A page's `icon` is an SVG path stroked in a 24×24 box, or `logo` a filled one with
 its own viewBox. `order` sets its place in the sidebar, lowest first (100 when left
