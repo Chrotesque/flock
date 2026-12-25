@@ -914,8 +914,9 @@ open the list over the page.
   replaces your profile's settings with another's; *Delete* removes a profile,
   whose browsers are then asked for one again. Copy and Delete take three
   presses.
-- *Extensions:* your own additions to flock, each with a switch that holds for
-  everyone and for the worker. None come with flock; [EXTENSIONS.md](EXTENSIONS.md)
+- *Extensions:* your own additions to flock. *Show for me* is your profile's
+  own; one that also works in the background has a second switch for that, for
+  everyone. None come with flock; [EXTENSIONS.md](EXTENSIONS.md)
   shows how to write one.
 
 **The brand in view** has:

@@ -16,6 +16,7 @@ import {
 	type User,
 	type UserArea
 } from './users';
+import { readOff } from './extensionswitch';
 import { readHidden } from './hiddenvideos';
 import { MOVING, canMove, planMove, readMove, type MoveRequest, type MoveStep } from './brandmove';
 import { newId } from './id';
@@ -414,6 +415,8 @@ async function userArea(area: UserArea, userId: string): Promise<unknown> {
 	const own = (await findSetting(userSettingKey(area, userId)))?.value;
 	// Every personal key, the shared row's where theirs holds none.
 	if (area === 'user_prefs') return personalPart(withPersonal(await getSetting<unknown>('general', {}), own));
+	// `extensions` on its own is the background switches, no profile's.
+	if (area === 'extensions') return { off: readOff(own) };
 	return readHidden(own ?? (await getSetting<unknown>(area, null)));
 }
 

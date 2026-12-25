@@ -7,8 +7,9 @@ them in a repository of their own if you like.
 
 There is nothing to install from inside the app: extensions are built in, so
 after adding or changing one, build and deploy again (`pnpm dev` shows it at
-once). **Settings → Extensions** then lists it with a switch. The switch holds
-for everyone on that flock.
+once). **Settings → Extensions** then lists it. *Show for me* is each profile's own
+switch; an extension with a part in the worker has a second one, *Runs in the
+background*, which holds for everyone on that flock.
 
 An extension runs with everything flock itself can do, so only build in code
 you trust.
@@ -42,7 +43,8 @@ Everything but `title` is optional:
 | Field | What it brings |
 | --- | --- |
 | `description` | A sentence for the list in Settings |
-| `start` | Runs when flock opens or the extension is switched on; return a function that undoes it |
+| `background` | What its part in the worker does, a few words; gives it the second switch |
+| `start` | Runs when flock opens or the extension is switched on for the profile; return a function that undoes it |
 | `Settings` | A component with its settings, on a tab of its own |
 | `tab` | That tab's name; extensions naming the same tab share it |
 | `pages` | Pages, each with a link in the sidebar |
@@ -63,7 +65,8 @@ JSON value under a key of your choosing in the `app_settings` collection.
 ## In the worker
 
 A `.mjs` file in `src/extensions/worker/` runs inside flock's worker. Give it the
-same file name as the page's half and one switch covers both.
+same file name as the page's half, and name what it does in that half's
+`background`: that is what gives it its switch.
 
 ```js
 // src/extensions/worker/hello.mjs
@@ -78,7 +81,7 @@ export default {
 ```
 
 `start` runs once, whether or not the extension is on. Check `active()` before
-every piece of work: it is true while the extension is switched on *and* this
+every piece of work: it is true while *Runs in the background* is on *and* this
 worker is the one doing the publishing. If something has to be finished after
 the extension is switched off, use its two halves, `enabled()` and `publishing()`.
 

@@ -3,14 +3,14 @@
 // `src/extensions/worker/` — a gitignored folder, so whoever builds flock
 // keeps their own — whose default export is `{ name, start(context) }` is
 // started with a long-running worker, and named after its file: that name is
-// the page half's too, and one switch in Settings → Extensions holds for
-// both. With the folder empty or absent this does nothing at all. Run from
+// the page half's too. *Runs in the background* in Settings → Extensions
+// switches it, for everyone; what a profile shows is another switch. With the folder empty or absent this does nothing at all. Run from
 // the checkout, the folder is read at the start (extensions-found.mjs); the
 // bundle has the files built in instead (scripts/bundle-worker.mjs).
 
 import { foundExtensions } from './extensions-found.mjs';
 
-/** The page's switches: `app_settings` / `extensions` = { off: [ids] } (src/lib/extensionswitch.ts). */
+/** The background switches: `app_settings` / `extensions` = { off: [ids] } (src/lib/extensionswitch.ts). */
 export const EXTENSIONS_KEY = 'extensions';
 
 /** How often the switches are read again. */

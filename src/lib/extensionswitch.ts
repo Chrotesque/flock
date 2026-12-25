@@ -1,8 +1,9 @@
 /**
  * Which extensions are switched off (Settings → Extensions), as kept in
- * `app_settings` / `extensions` = { off: [ids] }: shared by everyone on this
- * flock, and read by the worker too (worker/extensions.mjs). What is not
- * named is on, so an extension just added runs without a step in between.
+ * `app_settings` = { off: [ids] }, twice over: `extensions:<profile id>` is
+ * what a profile does not show, and `extensions` the background work switched
+ * off for everyone, which the worker reads (worker/extensions.mjs). What is
+ * not named is on, so an extension just added runs without a step in between.
  */
 
 export const EXTENSIONS_KEY = 'extensions';

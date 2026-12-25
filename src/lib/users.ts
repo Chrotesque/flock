@@ -48,8 +48,8 @@ export const PERSONAL_KEYS = [
 
 export type PersonalKey = (typeof PERSONAL_KEYS)[number];
 
-/** A profile's rows in `app_settings`: their part of the general settings, and the Dashboard's hidden videos. */
-export const USER_AREAS = ['user_prefs', 'dashboard_hidden'] as const;
+/** A profile's rows in `app_settings`: their part of the general settings, the Dashboard's hidden videos, and the extensions switched off. */
+export const USER_AREAS = ['user_prefs', 'dashboard_hidden', 'extensions'] as const;
 
 export type UserArea = (typeof USER_AREAS)[number];
 
@@ -64,7 +64,8 @@ export const PERSONAL_WORDS = [
 	'Extra time zones',
 	'The Jestr integration',
 	'Format tests, and whether the Dashboard tints their videos',
-	'Videos hidden on the Dashboard'
+	'Videos hidden on the Dashboard',
+	'Which extensions show'
 ];
 
 function isObject(value: unknown): value is Record<string, unknown> {

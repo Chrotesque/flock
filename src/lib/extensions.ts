@@ -104,6 +104,13 @@ export interface Extension {
 	/** What it does, a sentence for that list. */
 	description?: string;
 	/**
+	 * What its worker half does, a few words ("Changes titles"). With it the
+	 * list has a second switch: that work runs once for everyone, whoever
+	 * shows the extension. One with a worker half has to name it here, or
+	 * nothing can switch that half off.
+	 */
+	background?: string;
+	/**
 	 * The tab under Settings → Extensions its settings sit on; its title when left
 	 * out. Extensions naming the same tab share it, each under its heading.
 	 */
@@ -154,9 +161,9 @@ export const installedExtensions: InstalledExtension[] = Object.keys(found)
 		return isExtension(mod) ? [{ ...mod, id: extensionId(path) }] : [];
 	});
 
-/** The ones switched on, in the same order; reactive where it is read, like everything below. */
+/** The ones this profile shows, in the same order; reactive where it is read, like everything below. */
 export function activeExtensions(): InstalledExtension[] {
-	return installedExtensions.filter((ext) => extensionSwitches.isOn(ext.id));
+	return installedExtensions.filter((ext) => extensionSwitches.shown.isOn(ext.id));
 }
 
 /** The pages there are right now (`shown`), by `order` and then in extension order; a repeated id keeps the first. */

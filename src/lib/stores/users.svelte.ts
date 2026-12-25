@@ -2,6 +2,7 @@ import { createUser, currentUserId, deviceName, logAction, rememberUser } from '
 import { copyUserSettings, deleteUser, listUsers, subscribeUsers } from '../repo';
 import { userLines, type User } from '../users';
 import { device } from './device.svelte';
+import { extensionSwitches } from './extensions.svelte';
 import { general } from './general.svelte';
 import { hiddenVideos } from './hiddenvideos.svelte';
 
@@ -87,6 +88,7 @@ class UsersStore {
 		device.refresh();
 		void general.load(true);
 		void hiddenVideos.load(true);
+		extensionSwitches.profileChanged();
 	}
 
 	/** This browser uses `user` from now on — at the gate, or switched in Settings. */

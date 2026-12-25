@@ -59,6 +59,7 @@ describe('withPersonal / sharedPart', () => {
 	it('names each user’s rows by area and id', () => {
 		expect(userSettingKey('user_prefs', 'u1')).toBe('user_prefs:u1');
 		expect(userSettingKey('dashboard_hidden', 'u1')).toBe('dashboard_hidden:u1');
+		expect(userSettingKey('extensions', 'u1')).toBe('extensions:u1');
 	});
 });
 
