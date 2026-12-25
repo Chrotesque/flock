@@ -124,8 +124,9 @@
 		/** Every hour at once: the grid is as tall as its 24 rows, with no scrolling inside it. */
 		allHours?: boolean;
 		/**
-		 * After a drop, offers that hour's quarters (:00, :15, :30, :45) beside
-		 * the card; a choice comes back through `ondropitem` with its minute.
+		 * After a drop, or a click on a card or a box's grip, offers that hour's
+		 * quarters (:00, :15, :30, :45) beside it; a choice comes back through
+		 * `ondropitem` or `ondropgroup` with its minute.
 		 */
 		quarters?: boolean;
 		/**
@@ -162,9 +163,15 @@
 		/**
 		 * With `groupOf`, a box of two or more gets a grip that drags the whole
 		 * group: this fires with every id in it and the cell it was dropped on.
-		 * Each keeps its own minutes. A reason back means it was refused.
+		 * Each keeps its own minutes, unless a `minute` was picked from the
+		 * quarters: then all take it. A reason back means it was refused.
 		 */
-		ondropgroup?: (ids: string[], date: string, hour: number) => void | string | Promise<void | string>;
+		ondropgroup?: (
+			ids: string[],
+			date: string,
+			hour: number,
+			minute?: number
+		) => void | string | Promise<void | string>;
 		/**
 		 * A right-click on an item (just it) or on a box's frame or grip (all
 		 * of it), with where it happened; the browser's own menu is held back.
@@ -417,8 +424,15 @@
 
 	function endDrag(event: PointerEvent) {
 		if (!pending || event.pointerId !== pending.pointerId) return;
+		const pressed = pending;
 		const { id, ids, target } = finish(event);
-		if (!id || !target) return;
+		if (!id) {
+			// Never moved: a click, which offers the minutes where it sits.
+			const item = items.find((entry) => entry.id === pressed.id);
+			if (quarters && item) void openPicker(pressed.ids, item.date, hourOf(item.time));
+			return;
+		}
+		if (!target) return;
 		const [iso, hour] = target.split('#');
 		const why = landRefusal(ids, iso, Number(hour));
 		if (why) {
@@ -427,10 +441,10 @@
 		}
 		if (ids.length > 1) {
 			void settle(ids, ondropgroup?.(ids, iso, Number(hour)));
-			return;
+		} else {
+			void settle(ids, ondropitem?.(id, iso, Number(hour)));
 		}
-		void settle(ids, ondropitem?.(id, iso, Number(hour)));
-		if (quarters) void openPicker(id, iso, Number(hour));
+		if (quarters) void openPicker(ids, iso, Number(hour));
 	}
 
 	/** Why any of these may not land in that cell, each at its own minutes; '' when all may. */
@@ -615,36 +629,52 @@
 	/* ---- the quarter-hour picker ----
 	 *
 	 * A drop picks the day and hour; the card lands at once with the minutes
-	 * it had, and a small popover beside it offers the hour's quarters. Esc,
+	 * it had, and a small popover beside it offers the hour's quarters. A
+	 * click on a card or a grip offers them without a move. Esc,
 	 * a press anywhere else or the card scrolling away closes it and keeps
 	 * those minutes. Portalled and fixed like the card's tooltip, and placed
 	 * from the card's own node, so it follows the card as the grid scrolls.
 	 */
 	const QUARTERS = [0, 15, 30, 45];
 
-	let picker = $state<{ id: string; date: string; hour: number } | null>(null);
+	let picker = $state<{ ids: string[]; date: string; hour: number } | null>(null);
 	let pickerEl = $state<HTMLDivElement | null>(null);
 	let pickerAt = $state({ x: 0, y: 0, above: false });
 
+	/** The minute they all have; -1 when they differ, null with nothing to pick for. */
 	let pickedMinute = $derived.by(() => {
 		const open = picker;
 		if (!open) return null;
-		const item = items.find((entry) => entry.id === open.id);
-		return item ? minuteOf(item.time) : null;
+		const minutes = items.filter((entry) => open.ids.includes(entry.id)).map((entry) => minuteOf(entry.time));
+		if (minutes.length === 0) return null;
+		return minutes.every((minute) => minute === minutes[0]) ? minutes[0] : -1;
 	});
 
-	async function openPicker(id: string, date: string, hour: number) {
-		picker = { id, date, hour };
+	/** Why a quarter cannot be picked (too soon, say); '' when it can. */
+	function quarterRefusal(open: { ids: string[]; date: string; hour: number }, minute: number): string {
+		if (!landWhy) return '';
+		for (const item of items) {
+			if (!open.ids.includes(item.id)) continue;
+			const why = landWhy(item, open.date, makeTime(open.hour, minute));
+			if (why) return why;
+		}
+		return '';
+	}
+
+	async function openPicker(ids: string[], date: string, hour: number) {
+		picker = { ids, date, hour };
 		await tick();
 		placePicker();
-		const buttons = pickerEl?.querySelectorAll<HTMLButtonElement>('button');
-		const current = pickerEl?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+		const buttons = pickerEl?.querySelectorAll<HTMLButtonElement>('button:enabled');
+		const current = pickerEl?.querySelector<HTMLButtonElement>('[aria-pressed="true"]:enabled');
 		(current ?? buttons?.[0])?.focus({ preventScroll: true });
 	}
 
 	function placePicker() {
 		if (!picker) return;
-		const node = nodes.get(picker.id);
+		const own = nodes.get(picker.ids[0]);
+		// A group's sits at its box, an item's at the item.
+		const node = picker.ids.length > 1 ? (own?.closest('.bundle') ?? own) : own;
 		const el = scroller;
 		if (!node || !el) {
 			picker = null;
@@ -670,7 +700,13 @@
 	function pickMinute(minute: number) {
 		const open = picker;
 		picker = null;
-		if (open) void settle([open.id], ondropitem?.(open.id, open.date, open.hour, minute));
+		if (!open) return;
+		void settle(
+			open.ids,
+			open.ids.length > 1
+				? ondropgroup?.(open.ids, open.date, open.hour, minute)
+				: ondropitem?.(open.ids[0], open.date, open.hour, minute)
+		);
 	}
 
 	function onWindowKey(event: KeyboardEvent) {
@@ -687,7 +723,7 @@
 	/** Left and right step through the quarters. */
 	function onPickerKey(event: KeyboardEvent) {
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-		const buttons = [...(pickerEl?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+		const buttons = [...(pickerEl?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])];
 		const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
 		const next = at + (event.key === 'ArrowRight' ? 1 : -1);
 		if (next < 0 || next >= buttons.length) return;
@@ -919,7 +955,12 @@
 	});
 </script>
 
-<svelte:window onresize={onScroll} onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
+<svelte:window
+	onresize={onScroll}
+	onscrollcapture={() => picker && placePicker()}
+	onkeydown={onWindowKey}
+	onpointerdown={onWindowPointer}
+/>
 
 <!-- A cell's cards of one group: the box's grip, then each card. -->
 {#snippet bundleCards(items: T[])}
@@ -1164,10 +1205,13 @@
 			use:portal
 		>
 			{#each QUARTERS as minute (minute)}
+				{@const why = quarterRefusal(open, minute)}
 				<button
 					class="quarter"
 					class:on={pickedMinute === minute}
 					aria-pressed={pickedMinute === minute}
+					disabled={Boolean(why)}
+					title={why || undefined}
 					onclick={() => pickMinute(minute)}
 				>
 					{makeTime(open.hour, minute)}
@@ -1989,7 +2033,12 @@
 		transition: background 0.12s, color 0.12s, border-color 0.12s;
 	}
 
-	.quarter:hover,
+	.quarter:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.quarter:not(:disabled):hover,
 	.quarter:focus-visible {
 		background: var(--surface-2);
 		border-color: var(--pink-soft);

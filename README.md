@@ -781,7 +781,8 @@ box of its platforms' icons in its hour, past ones without a fill, and the
 current hour is marked in pink; hover a box to read every post of that upload.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
 to move that platform's post, or a box's grip (its left edge) to move the
-whole upload, to another day or hour at least 15 minutes ahead. In Edit mode
+whole upload, to another day or hour at least 15 minutes ahead. After a drop,
+or on a click on an icon or a grip, pick :00, :15, :30 or :45. In Edit mode
 each box also shows its upload's product name under the icons: the part
 before a colon, and a name typed in capitals in normal capitals. A YouTube
 video or Facebook reel already uploaded moves there too: the worker gives the

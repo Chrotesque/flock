@@ -223,24 +223,30 @@
 	}
 
 	/** One platform's post, dragged by its icon. */
-	function onDropItem(id: string, date: string, hour: number): Promise<string | void> {
-		return move([id], date, hour);
+	function onDropItem(id: string, date: string, hour: number, minute?: number): Promise<string | void> {
+		return move([id], date, hour, minute);
 	}
 
 	/** A whole upload's posts in that hour, dragged by the box's grip. */
-	function onDropGroup(ids: string[], date: string, hour: number): Promise<string | void> {
-		return move(ids, date, hour);
+	function onDropGroup(ids: string[], date: string, hour: number, minute?: number): Promise<string | void> {
+		return move(ids, date, hour, minute);
 	}
 
 	/**
-	 * Moves posts to another day and hour, each keeping its own minutes. A
-	 * refusal comes back as the reason, for the grid to shake them with; none
-	 * moves unless all may.
+	 * One write at a time: minutes picked right after a drop must not reach
+	 * PocketBase before the drop itself.
 	 */
-	async function move(ids: string[], date: string, hour: number): Promise<string | void> {
+	let writing: Promise<unknown> = Promise.resolve();
+
+	/**
+	 * Moves posts to another day and hour, each keeping its own minutes unless
+	 * one was picked. A refusal comes back as the reason, for the grid to shake
+	 * them with; none moves unless all may.
+	 */
+	async function move(ids: string[], date: string, hour: number, minute?: number): Promise<string | void> {
 		const group = ids.map((id) => entries.find((e) => e.id === id)).filter((e): e is Entry => Boolean(e));
 		const moves = group
-			.map((entry) => ({ entry, time: makeTime(hour, minuteOf(entry.time)) }))
+			.map((entry) => ({ entry, time: makeTime(hour, minute ?? minuteOf(entry.time)) }))
 			.filter(({ entry, time }) => date !== entry.date || time !== entry.time)
 			.map(({ entry, time }) => ({ entry, time, at: toInstant(date, time) }));
 		if (moves.length === 0) return;
@@ -260,14 +266,23 @@
 		}
 		moveError = null;
 
+		let last: Promise<unknown> = writing;
 		try {
-			await rescheduleTargets(moves.map(({ entry, at }) => ({ id: entry.id, scheduledAt: at })));
+			const write = writing.then(() =>
+				rescheduleTargets(moves.map(({ entry, at }) => ({ id: entry.id, scheduledAt: at })))
+			);
+			const mine = write.catch(() => {});
+			writing = last = mine;
+			await write;
 		} catch (err) {
 			moves.forEach(({ entry }, i) => Object.assign(entry, previous[i]));
+			// Another move queued behind this one: only PocketBase knows where
+			// the posts end up.
+			if (writing !== last) void writing.then(() => load());
 			if (err instanceof MoveRefused) return err.message;
 			moveError = err instanceof Error ? err.message : String(err);
 			// Anything written before the failure is back from PocketBase.
-			void load();
+			if (writing === last) void load();
 			return 'Not saved.';
 		}
 	}
@@ -435,6 +450,7 @@
 				rolling
 				lead={LEAD}
 				dense
+				quarters
 				rowSpace={3.5}
 				allHours
 				groupOf={(entry) => entry.submission || entry.job}
@@ -564,6 +580,10 @@
 			</p>
 			<ul>
 				<li><strong>One post:</strong> drag a platform's icon to another hour. It keeps its minutes.</li>
+				<li>
+					<strong>The minutes:</strong> pick :00, :15, :30 or :45 beside it after a drop, or click an icon
+					(that post) or the grip (the whole box) to change them where it is.
+				</li>
 				<li>
 					<strong>A whole upload:</strong> drag the grip on its box's left edge; every post in that box
 					goes along.

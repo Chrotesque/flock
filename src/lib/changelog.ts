@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-25T08:39:00+01:00', version: '0.25.3', line: 'Added: Calendar > Minutes' },
 	{ at: '2026-12-17T22:23:00+01:00', version: '0.25.2', line: 'Fixed: TikTok > Stuck Posts' },
 	{ at: '2026-12-17T20:30:00+01:00', version: '0.25.1', line: 'Changed: Format Test > Lists' },
 	{ at: '2026-12-17T19:00:00+01:00', version: '0.25.0', line: 'Added: Format Tests' },
