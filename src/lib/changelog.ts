@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-25T14:35:00+01:00', version: '0.27.2', line: 'Changed: Calendar > Lock' },
+	{ at: '2026-12-25T14:25:00+01:00', version: '0.27.2', line: 'Fixed: Calendar > Release' },
 	{ at: '2026-12-25T10:47:00+01:00', version: '0.27.1', line: 'Changed: Planner > Width' },
 	{ at: '2026-12-25T10:42:00+01:00', version: '0.27.0', line: 'Added: Extensions > Planner' },
 	{ at: '2026-12-25T09:57:00+01:00', version: '0.26.0', line: 'Added: Settings > Extensions' },

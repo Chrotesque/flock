@@ -589,7 +589,8 @@
 					goes along.
 				</li>
 				<li>
-					<strong>Where to:</strong> at least 15 minutes from now; a Facebook reel at most 28 days ahead.
+					<strong>Where to:</strong> at least 5 minutes from now; a Facebook reel at least 15 minutes and at most 28 days
+					ahead. A post stays put in its last 2 minutes, a Facebook reel in its last 15.
 				</li>
 				<li>
 					<strong>YouTube and Facebook</strong> already hold their posts: the worker tells them the new

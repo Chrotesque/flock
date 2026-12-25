@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRequest, requestStep } from './requests.mjs';
+import { readRequest, releasedPatch, requestStep } from './requests.mjs';
 
 const ask = (kind) => ({ kind, requestedAt: '2026-10-15T08:00:00.000Z', by: 'Studio PC' });
 const row = (over = {}) => ({
@@ -89,4 +89,11 @@ test('an edit of a post Instagram or TikTok has is dropped, with why', () => {
 		request: edit,
 		reason: 'Instagram lets flock change nothing on a post once it has it'
 	});
+});
+
+test('a post released early takes the time it went out as its slot', () => {
+	const at = '2026-10-15T08:00:05.000Z';
+	assert.deepEqual(releasedPatch({}, at), { status: 'published', published_at: at, request: null, scheduled_at: at });
+	// Out at its own slot before the worker got to it: the slot is right as it is.
+	assert.deepEqual(releasedPatch({ alreadyOut: true }, at), { status: 'published', published_at: at, request: null });
 });

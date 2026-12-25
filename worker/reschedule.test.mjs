@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { movedHandle, refusedHandle, rescheduleStep, seconds } from './reschedule.mjs';
+import { movedHandle, movedLater, refusedHandle, rescheduleStep, seconds } from './reschedule.mjs';
 
 const now = Date.parse('2026-10-14T20:00:00Z');
 const hours = (n) => new Date(now + n * 3_600_000).toISOString();
@@ -55,9 +55,13 @@ test('an upload from before has its time learnt first, only while it is ahead', 
 });
 
 test('a time the platform cannot take is refused, the post left where it was', () => {
-	const near = rescheduleStep(row({ scheduled_at: new Date(now + 5 * 60_000).toISOString() }), { now });
+	const soon = new Date(now + 5 * 60_000).toISOString();
+	const near = rescheduleStep(row({ platform: 'facebook', scheduled_at: soon }), { now });
 	assert.equal(near.action, 'refuse');
 	assert.match(near.reason, /11 minutes/);
+	assert.equal(rescheduleStep(row({ scheduled_at: soon }), { now }).action, 'move');
+	const gone = rescheduleStep(row({ scheduled_at: new Date(now + 30_000).toISOString() }), { now });
+	assert.match(gone.reason, /1 minute away/);
 	const far = rescheduleStep(row({ platform: 'facebook', scheduled_at: hours(24 * 30) }), { now });
 	assert.equal(far.action, 'refuse');
 	assert.match(far.reason, /29 days/);
@@ -73,4 +77,11 @@ test('a move keeps the new time and clears an old refusal; a refusal says why an
 	assert.deepEqual(movedHandle(before, hours(5)), { kind: 'facebook-reel', videoId: '1', release: hours(5) });
 	const refused = refusedHandle({ release: hours(1) }, 'no', new Date(now));
 	assert.deepEqual(refused, { release: hours(1), moveError: 'no', moveErrorAt: new Date(now).toISOString() });
+});
+
+test('a held post moved later is noticed, whichever form the times come in', () => {
+	assert.equal(movedLater('2026-10-14 18:00:00.000Z', '2026-10-14T21:00:00.000Z'), true);
+	assert.equal(movedLater('2026-10-14 18:00:00.000Z', '2026-10-14T18:00:00.000Z'), false);
+	assert.equal(movedLater('2026-10-14 18:00:00.000Z', ''), false);
+	assert.equal(movedLater('', '2026-10-14T18:00:00.000Z'), false);
 });

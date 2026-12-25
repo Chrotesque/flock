@@ -782,7 +782,8 @@ current hour is marked in pink; hover a box to read every post of that upload,
 with its product name beside the date.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
 to move that platform's post, or a box's grip (its left edge) to move the
-whole upload, to another day or hour at least 15 minutes ahead. After a drop,
+whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it
+goes out, 15 for a Facebook reel. After a drop,
 or on a click on an icon or a grip, pick :00, :15, :30 or :45. In Edit mode
 each box also shows its upload's product name under the icons: the part
 before a colon, and a name typed in capitals in normal capitals. A YouTube

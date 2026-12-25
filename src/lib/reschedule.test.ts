@@ -18,15 +18,17 @@ describe('lockReason', () => {
 	});
 
 	it('locks an Instagram or TikTok post the worker is about to take up, or has', () => {
-		// Instagram's reel is uploaded hours ahead but taken up two minutes before.
-		expect(lockReason(post({ scheduled_at: minutes(2) }), now)).toMatch(/any moment/);
-		expect(lockReason(post({ scheduled_at: minutes(4) }), now)).toBe('');
-		expect(lockReason(post({ platform: 'tiktok', scheduled_at: minutes(0.5) }), now)).toMatch(/any moment/);
+		for (const platform of ['instagram', 'tiktok'] as const) {
+			expect(lockReason(post({ platform, scheduled_at: minutes(1.9) }), now)).toMatch(/any moment/);
+			expect(lockReason(post({ platform, scheduled_at: minutes(2) }), now)).toBe('');
+		}
 		expect(lockReason(post({ status: 'publishing' }), now)).toMatch(/takes it as it is/);
 	});
 
-	it('lets a YouTube video or Facebook reel the platform holds move, until its last 15 minutes', () => {
+	it('lets a YouTube video move until its last 2 minutes, a Facebook reel until its last 15', () => {
 		expect(lockReason(post({ platform: 'youtube', status: 'scheduled' }), now)).toBe('');
+		expect(lockReason(post({ platform: 'youtube', status: 'scheduled', scheduled_at: minutes(2) }), now)).toBe('');
+		expect(lockReason(post({ platform: 'youtube', status: 'scheduled', scheduled_at: minutes(1.9) }), now)).toMatch(/within 2 minutes/);
 		expect(lockReason(post({ platform: 'facebook', status: 'scheduled', scheduled_at: minutes(14) }), now)).toMatch(
 			/within 15 minutes/
 		);
@@ -45,10 +47,12 @@ describe('lockReason', () => {
 });
 
 describe('landReason', () => {
-	it('wants at least 15 minutes ahead', () => {
-		expect(landReason(post(), new Date(now + 14 * 60_000), now)).toMatch(/15 minutes/);
-		expect(landReason(post(), new Date(now - 3_600_000), now)).toMatch(/15 minutes/);
-		expect(landReason(post(), new Date(now + 15 * 60_000), now)).toBe('');
+	it('wants at least 5 minutes ahead, 15 on Facebook', () => {
+		expect(landReason(post(), new Date(now + 4 * 60_000), now)).toMatch(/ 5 minutes/);
+		expect(landReason(post(), new Date(now - 3_600_000), now)).toMatch(/ 5 minutes/);
+		expect(landReason(post(), new Date(now + 5 * 60_000), now)).toBe('');
+		expect(landReason(post({ platform: 'facebook' }), new Date(now + 14 * 60_000), now)).toMatch(/15 minutes/);
+		expect(landReason(post({ platform: 'facebook' }), new Date(now + 15 * 60_000), now)).toBe('');
 	});
 
 	it('keeps a reel Facebook holds within its reach', () => {

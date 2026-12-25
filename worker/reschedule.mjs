@@ -23,8 +23,8 @@
 
 export const SYNC_PLATFORMS = ['youtube', 'facebook'];
 
-/** Nearer than this, a new time is not handed over: Facebook wants 10 minutes, and either may be putting it out. */
-export const SYNC_MIN_MS = 11 * 60_000;
+/** Nearer than this many minutes, a new time is not handed over: Facebook wants 10, YouTube only one still ahead. */
+const SYNC_MIN_MINUTES = { youtube: 1, facebook: 11 };
 
 /** Facebook holds a reel at most 29 days ahead. */
 export const FACEBOOK_MAX_MS = 29 * 24 * 3_600_000;
@@ -36,6 +36,16 @@ export function seconds(value) {
 }
 
 const NAMES = { youtube: 'YouTube', facebook: 'Facebook' };
+
+/**
+ * Whether a post the worker is holding for its minute was given a later time
+ * meanwhile: `held` the slot it was taken up with, `now` the row's since.
+ */
+export function movedLater(held, now) {
+	const from = seconds(held);
+	const to = seconds(now);
+	return Number.isFinite(from) && Number.isFinite(to) && to > from;
+}
 
 export function rescheduleStep(row, { now = Date.now(), held = false } = {}) {
 	if (!SYNC_PLATFORMS.includes(row?.platform) || row.status !== 'scheduled' || held || row.move || row.request) {
@@ -52,8 +62,12 @@ export function rescheduleStep(row, { now = Date.now(), held = false } = {}) {
 	if (Number.isFinite(release) && release * 1000 <= now) {
 		return { action: 'refuse', reason: `${name} has put it out already` };
 	}
-	if (wanted * 1000 - now < SYNC_MIN_MS) {
-		return { action: 'refuse', reason: 'the new time was less than 11 minutes away by the time the worker got to it' };
+	const least = SYNC_MIN_MINUTES[row.platform];
+	if (wanted * 1000 - now < least * 60_000) {
+		return {
+			action: 'refuse',
+			reason: `the new time was less than ${least} minute${least === 1 ? '' : 's'} away by the time the worker got to it`
+		};
 	}
 	if (row.platform === 'facebook' && wanted * 1000 - now > FACEBOOK_MAX_MS) {
 		return { action: 'refuse', reason: 'Facebook holds a reel at most 29 days ahead' };

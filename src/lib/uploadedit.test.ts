@@ -52,7 +52,7 @@ describe('editHold', () => {
 		expect(editHold(post({ status: 'publishing' }), NOW)).toEqual({
 			refused: 'The worker has it ready for its minute; TikTok takes it as it is.'
 		});
-		expect(editHold(post({ platform: 'instagram', scheduled_at: at(0.04) }), NOW)).toEqual({
+		expect(editHold(post({ platform: 'instagram', scheduled_at: at(0.02) }), NOW)).toEqual({
 			refused: 'The worker takes it up for Instagram any moment now.'
 		});
 		expect(editHold(post({ status: 'cancelled' }), NOW)).toEqual({ refused: 'It was cancelled.' });
@@ -130,16 +130,16 @@ describe('planEdit', () => {
 		});
 	});
 
-	it('refuses a time under 15 minutes ahead', () => {
+	it('refuses a time under 5 minutes ahead', () => {
 		const { steps, refused } = planEdit({
 			posts: [post()],
 			baseline: { tiktok: state() },
 			opened,
-			rows: [row({ at: at(0.1) })],
+			rows: [row({ at: at(0.05) })],
 			now: NOW
 		});
 		expect(steps).toEqual([]);
-		expect(refused).toEqual(['TikTok: At least 15 minutes from now.']);
+		expect(refused).toEqual(['TikTok: At least 5 minutes from now.']);
 	});
 
 	it('refuses the whole post when the worker took it up since the edit opened', () => {

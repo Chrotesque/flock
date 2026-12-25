@@ -116,8 +116,8 @@ import { WORKER_VERSION } from './version.mjs';
 import { UPDATE_KEY, cleanUp, downloadBuild, peSubsystem, pickBuild, relaunchScript, setPeSubsystem, swapIn } from './exeupdate.mjs';
 import { afterFailure, decide, mayBeAlive } from './orphans.mjs';
 import { moveStep, requeuePatch } from './moves.mjs';
-import { SYNC_PLATFORMS, movedHandle, refusedHandle, rescheduleStep } from './reschedule.mjs';
-import { requestStep } from './requests.mjs';
+import { SYNC_PLATFORMS, movedHandle, movedLater, refusedHandle, rescheduleStep } from './reschedule.mjs';
+import { releasedPatch, requestStep } from './requests.mjs';
 import { isPaused, pauseFor, pauseState, resume } from './pause.mjs';
 import { readTitleRequest } from './retitle.mjs';
 import { seedHandles, tiktokHandlePass } from './tiktokhandles.mjs';
@@ -356,12 +356,15 @@ async function publishOne(pb, config, platform, target, job, label, claim) {
 		await pb.updateTarget(target.id, { handle: { ...claim, ...handle } });
 	};
 	// Asked by a platform that holds a post until its minute, just before it
-	// goes out: false once the post has been moved to another brand meanwhile.
+	// goes out: false once the post has been moved to another brand or given a
+	// later time meanwhile.
 	// A PocketBase that cannot be read says yes — its outage must not cost
 	// the slot.
+	let later = false;
 	const stillWanted = async () => {
 		const row = await pb.getTarget(target.id).catch(() => null);
-		return !row?.move;
+		if (row && !row.move) later = movedLater(target.scheduled_at, row.scheduled_at);
+		return !row?.move && !later;
 	};
 
 	let result;
@@ -401,6 +404,13 @@ async function publishOne(pb, config, platform, target, job, label, claim) {
 
 	if (result) {
 		await recordResult(pb, platform, target, result, label);
+		return;
+	}
+	// Given a later time while it was held: back in the queue for it, with the
+	// reel uploaded ahead kept — it was never published.
+	if (moved && later) {
+		await pb.updateTarget(target.id, { status: 'pending', handle: claim.prep ? { prep: claim.prep } : null, error: '' });
+		log(`${label} was not posted: it was given a later time while it was held`);
 		return;
 	}
 	// Stopped before posting for a move: back in the queue, where the move
@@ -2064,7 +2074,7 @@ async function requestOne(pb, config, row) {
 	try {
 		if (step.action === 'publish') {
 			const done = await hb.track(`Releasing on ${name}: "${title}"`, () => adapter.releaseNow(config, row), { publishing: true });
-			await pb.updateTarget(row.id, { status: 'published', published_at: nowIso(), request: null });
+			await pb.updateTarget(row.id, releasedPatch(done, nowIso()));
 			log(`${label} is public on ${name} now${done.alreadyOut ? ' (YouTube had put it out already)' : ''} instead of at ${when}`);
 			pb.log(`Released ${name} now`, `${title}: public now instead of at ${when}. ${row.remote_url}`);
 			return;

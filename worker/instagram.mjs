@@ -703,11 +703,11 @@ async function publishHeld({ ig, target, containerId, handle, log, saveHandle, s
 		log(`ready ${Math.round(-wait / 60000)} min past the slot — publishing now`);
 	}
 
-	// Moved to another brand while it was held (moves.mjs): this account
-	// must not post it. The container stays unpublished, and Instagram drops
+	// Moved to another brand (moves.mjs) or given a later time while it was
+	// held: it must not be posted now. The container stays unpublished, and Instagram drops
 	// an unpublished container within a day.
 	if (stillWanted && !(await stillWanted())) {
-		throw Object.assign(new Error('Moved to another account while it was held; not posted here.'), { moved: true });
+		throw Object.assign(new Error('Moved while it was held; not posted now.'), { moved: true });
 	}
 
 	// Instagram can publish the reel and still answer the call with an error,

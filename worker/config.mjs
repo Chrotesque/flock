@@ -130,7 +130,7 @@ export function loadConfig() {
 		// published. The upload itself happens hours before (igprep.mjs), so
 		// this is only the hold before the publish call.
 		instagramLeadSeconds: Number(
-			process.env.FLOCK_INSTAGRAM_LEAD_SECONDS ?? file.instagramLeadSeconds ?? 120
+			process.env.FLOCK_INSTAGRAM_LEAD_SECONDS ?? file.instagramLeadSeconds ?? 60
 		),
 		// Scoring is answered on its own, much faster tick: a person is watching
 		// the button spin, where nobody is watching an upload queue.

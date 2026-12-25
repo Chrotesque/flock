@@ -15,20 +15,27 @@ import type { PlatformId, UploadTarget } from './types';
  * stays where it is: the Calendar shakes it and says why.
  */
 
-/** A new time is at least this far ahead. */
-export const MOVE_MARGIN_MS = 15 * 60_000;
+/**
+ * A post stays put from this long before its slot. The margin is flock's own:
+ * the page only asks, and the worker needs a tick (15 s) to carry a move out.
+ * Facebook's is longer, since a change that near a reel's time is untested.
+ */
+const lockMs = (platform: PlatformId) => (platform === 'facebook' ? 15 : 2) * 60_000;
+
+/** A new time is at least this many minutes ahead; Facebook itself wants ten. */
+const landMinutes = (platform: PlatformId) => (platform === 'facebook' ? 15 : 5);
 
 /** The platforms that hold a time themselves once uploaded; the worker tells them of a move. */
 export const SYNCED: readonly PlatformId[] = ['youtube', 'facebook'];
 
 /**
- * How long before its slot the worker takes up a post it holds itself
- * (worker: Instagram's two-minute lead, TikTok none), plus a minute: from
- * then on a new time would not reach it. An Instagram reel is uploaded
- * hours earlier (worker/igprep.mjs) but stays pending until then, so a move
- * or an edit still reaches it — an edit by uploading it again.
+ * The platforms whose posts the worker holds itself until their minute. It
+ * takes them up after the lock (Instagram a minute before its slot, TikTok at
+ * it), so a move or an edit made in time always reaches them. An Instagram
+ * reel is uploaded hours earlier (worker/igprep.mjs) but stays pending until
+ * then — an edit has it uploaded again.
  */
-const TAKEN_UP_MS: Partial<Record<PlatformId, number>> = { instagram: 3 * 60_000, tiktok: 60_000 };
+const FLOCK_HELD: readonly PlatformId[] = ['instagram', 'tiktok'];
 
 /** How far ahead the worker hands a reel to Facebook; Facebook's own limit is 29 days. */
 const FACEBOOK_MAX_MS = 28 * 24 * 3_600_000;
@@ -76,12 +83,11 @@ export function lockReason(post: MovablePost, now = Date.now()): string {
 		case 'scheduled':
 			if (!SYNCED.includes(post.platform)) return `${name} has it.`;
 			if (held(post).released) return `${name} has put it out already.`;
-			if (!(slot - now >= MOVE_MARGIN_MS)) return `${name} puts it out within 15 minutes.`;
+			if (!(slot - now >= lockMs(post.platform))) return `${name} puts it out within ${lockMs(post.platform) / 60_000} minutes.`;
 			return '';
 		default: {
 			if (!(slot > now)) return 'Its time has passed; the worker is sending it.';
-			const taken = TAKEN_UP_MS[post.platform];
-			if (taken && slot - now <= taken) return `The worker takes it up for ${name} any moment now.`;
+			if (FLOCK_HELD.includes(post.platform) && slot - now < lockMs(post.platform)) return `The worker takes it up for ${name} any moment now.`;
 			return '';
 		}
 	}
@@ -90,7 +96,8 @@ export function lockReason(post: MovablePost, now = Date.now()): string {
 /** Why a post cannot go to `at`; '' when it can. */
 export function landReason(post: MovablePost, at: Date, now = Date.now()): string {
 	const when = at.getTime();
-	if (!(when - now >= MOVE_MARGIN_MS)) return 'At least 15 minutes from now.';
+	const ahead = landMinutes(post.platform);
+	if (!(when - now >= ahead * 60_000)) return `At least ${ahead} minutes from now.`;
 	if (post.platform === 'facebook' && post.status === 'scheduled' && when - now > FACEBOOK_MAX_MS) {
 		return 'Facebook holds a reel at most 28 days ahead.';
 	}

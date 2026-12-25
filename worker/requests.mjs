@@ -73,3 +73,12 @@ function editStep(row, request, name) {
 	if (!remoteId) return { action: 'drop', request, reason: `its ${name} link names no video` };
 	return { action: 'retext', request, remoteId };
 }
+
+/**
+ * What a post YouTube was told to put out now is written down as. Its slot
+ * becomes the time it went out, since the Calendar places a post by its slot;
+ * one YouTube had put out already went out at its own slot and keeps it.
+ */
+export function releasedPatch(done, at) {
+	return { status: 'published', published_at: at, request: null, ...(done?.alreadyOut ? {} : { scheduled_at: at }) };
+}
