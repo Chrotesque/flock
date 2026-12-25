@@ -53,12 +53,12 @@
 	{#if brand}
 		<span class="brand">{brand}</span>
 	{/if}
+	{#if product}
+		<span class="product">{product}</span>
+	{/if}
 </div>
-{#if product}
-	<p class="product">{product}</p>
-{/if}
 {#if submission > 1}
-	<p class="product">One submission with {submission - 1} other upload{submission === 2 ? '' : 's'}</p>
+	<p class="submission">One submission with {submission - 1} other upload{submission === 2 ? '' : 's'}</p>
 {/if}
 
 {#each posts as post (post.id)}
@@ -95,18 +95,29 @@
 	.top {
 		display: flex;
 		align-items: baseline;
-		justify-content: space-between;
 		gap: 10px;
 		margin-bottom: 2px;
 	}
 
 	.when {
+		flex: none;
 		font-size: 11px;
 		font-weight: 650;
 		color: var(--text-dim);
 	}
 
+	/* Right of the date; a long name wraps there. */
 	.product {
+		margin-left: auto;
+		min-width: 0;
+		text-align: right;
+		overflow-wrap: anywhere;
+		font-size: 12px;
+		font-weight: 620;
+		color: var(--text);
+	}
+
+	.submission {
 		margin: 0 0 4px;
 		font-size: 12px;
 		font-weight: 620;
@@ -114,6 +125,7 @@
 	}
 
 	.brand {
+		flex: none;
 		font-size: 11px;
 		font-weight: 600;
 		color: var(--text-faint);

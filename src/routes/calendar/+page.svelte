@@ -518,7 +518,7 @@
 			.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at) || PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
 			.map((entry) => ({ ...entry, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry) }))}
 		brand={labelBrands ? brandOf(first) : ''}
-		product={editing ? productLabel(first.product) : ''}
+		product={productLabel(first.product)}
 		submission={submissionSize(first)}
 	/>
 {/snippet}
