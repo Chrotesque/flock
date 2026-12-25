@@ -35,6 +35,7 @@ export const DEFAULT_GENERAL: GeneralSettings = {
 	projectFolders: [],
 	complianceBranding: true,
 	brandSelector: 'top',
+	calendarProducts: false,
 	showTodo: true,
 	todoBrands: null,
 	timeZones: [],
@@ -98,6 +99,7 @@ class GeneralStore {
 				projectFolders: readFolders(stored.projectFolders),
 				complianceBranding: stored.complianceBranding ?? true,
 				brandSelector: stored.brandSelector === 'low' ? 'low' : 'top',
+				calendarProducts: stored.calendarProducts === true,
 				showTodo: stored.showTodo !== false,
 				todoBrands: readTodoBrands(stored.todoBrands),
 				timeZones: Array.isArray(stored.timeZones) ? stored.timeZones : [],
@@ -175,6 +177,10 @@ class GeneralStore {
 				'settings',
 				`Turned compliance branding ${after.complianceBranding ? 'on' : 'off'}`
 			);
+		}
+
+		if (before.calendarProducts !== after.calendarProducts) {
+			logAction('settings', after.calendarProducts ? 'Shows product names in the Calendar all the time' : 'Shows product names in the Calendar only in edit mode');
 		}
 
 		if (before.brandSelector !== after.brandSelector) {
@@ -354,6 +360,12 @@ class GeneralStore {
 
 	setComplianceBranding(on: boolean) {
 		this.value.complianceBranding = on;
+		this.queueSave();
+		this.#queueLog();
+	}
+
+	setCalendarProducts(on: boolean) {
+		this.value.calendarProducts = on;
 		this.queueSave();
 		this.#queueLog();
 	}

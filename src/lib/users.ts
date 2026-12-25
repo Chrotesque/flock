@@ -42,6 +42,7 @@ export const PERSONAL_KEYS = [
 	'dashboardColumns',
 	'dashboardBoxes',
 	'brandSelector',
+	'calendarProducts',
 	'formatTests',
 	'showFormatTests'
 ] as const;

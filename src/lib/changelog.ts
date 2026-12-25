@@ -21,6 +21,12 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-25T17:24:00+01:00', version: '0.27.5', line: 'Added: Planner > Optimize' },
+	{ at: '2026-12-25T17:23:00+01:00', version: '0.27.5', line: 'Added: Planner > Reschedule' },
+	{ at: '2026-12-25T17:22:00+01:00', version: '0.27.5', line: 'Changed: Planner > Toolbar' },
+	{ at: '2026-12-25T17:21:00+01:00', version: '0.27.5', line: 'Added: Calendar > Products' },
+	{ at: '2026-12-25T17:20:00+01:00', version: '0.27.5', line: 'Changed: Dashboard > Months' },
+	{ at: '2026-12-25T17:19:00+01:00', version: '0.27.5', line: 'Changed: Calendar > Grips' },
 	{ at: '2026-12-25T16:52:00+01:00', version: '0.27.4', line: 'Added: Sidebar > Brand Menu' },
 	{ at: '2026-12-25T16:51:00+01:00', version: '0.27.4', line: 'Added: Dashboard > Own Page' },
 	{ at: '2026-12-25T16:50:00+01:00', version: '0.27.4', line: 'Changed: Background Switch' },

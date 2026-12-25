@@ -668,8 +668,8 @@ uploading, and asks for a second click when an upload being composed would
 be lost.
 
 **Dashboard** is the page flock opens on. For the brand picked in the sidebar it
-shows what follows. The small chart on a brand's row in the *Brand* menu opens
-its **month over month**:
+shows what follows. *Month over month*, right of the filter, opens the brand's
+**months** (with several brands in view, one at a time):
 views, likes and comments in each whole month of the last year against the
 month before, all platforms together and each below, with the month still
 running on top, judged by what its days so far come to over the whole month —
@@ -784,12 +784,13 @@ box of its platforms' icons in its hour, past ones without a fill, and the
 current hour is marked in pink; hover a box to read every post of that upload,
 with its product name beside the date.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
-to move that platform's post, or a box's grip (its left edge) to move the
-whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it
+to move that platform's post, or a box's grip (its left edge; none on an upload that is
+already out) to move the whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it
 goes out, 15 for a Facebook reel. After a drop,
 or on a click on an icon or a grip, pick :00, :15, :30 or :45. In Edit mode
 each box also shows its upload's product name under the icons: the part
-before a colon, and a name typed in capitals in normal capitals. A YouTube
+before a colon, and a name typed in capitals in normal capitals. Settings →
+*Other* shows it all the time. A YouTube
 video or Facebook reel already uploaded moves there too: the worker gives the
 platform the new time within seconds. Right-click any post of an upload to
 release all of it at once or delete it, or tick the platforms to release or
@@ -910,7 +911,8 @@ open the list over the page.
   order in the preview, or move them one place at a time below it, and untick
   any you do not want. The thumbnail and the title always lead.
 - *Other:* YouTube's official branding, whether the *To finish* Indicator
-  shows (each of its states is drawn there with what it means), and extra time
+  shows (each of its states is drawn there with what it means), whether the
+  Calendar always shows product names, and extra time
   zones for the calendar.
 - *Profiles:* *Switch* puts this browser on another profile. *Copy to me*
   replaces your profile's settings with another's; *Delete* removes a profile,

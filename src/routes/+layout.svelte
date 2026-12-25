@@ -24,7 +24,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { extensionSwitches } from '$lib/stores/extensions.svelte';
-	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions } from '$lib/extensions';
+	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions, type ExtensionPage } from '$lib/extensions';
 	import { CELEBRATE_MARK, CELEBRATE_PLACE, TODO_MARKS } from '$lib/todoicon';
 	import { wobble } from '$lib/wobble';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
@@ -246,6 +246,13 @@
 		const wanted = page.url.searchParams.get('page');
 		return localPages.some((p) => p.id === wanted) ? wanted === id : localPages[0]?.id === id;
 	}
+
+	/** The view of a local page that is open, if one of its smaller links names it. */
+	function localView(local: ExtensionPage): string | undefined {
+		if (!isLocalActive(local.id)) return undefined;
+		const wanted = page.url.searchParams.get('view');
+		return local.links?.find((l) => l.view && l.view === wanted)?.view;
+	}
 </script>
 
 <!-- The website's copy with no server named yet asks for one, and starts nothing else. -->
@@ -288,7 +295,7 @@
 						<a
 							href="{base}/extensions?page={encodeURIComponent(local.id)}"
 							class="navlink"
-							class:active={isLocalActive(local.id)}
+							class:active={isLocalActive(local.id) && !localView(local)}
 						>
 							{#if local.logo}
 								<svg viewBox={local.logo.viewBox} width="18" height="18" aria-hidden="true">
@@ -310,6 +317,21 @@
 								<em>{local.hint ?? 'Extension'}</em>
 							</span>
 						</a>
+						{#if local.links?.length}
+							<div class="sublinks">
+								{#each local.links as link (link.label)}
+									{#if link.href}
+										<a href={link.href} target="_blank" rel="noopener noreferrer" title={link.title}>{link.label} ↗</a>
+									{:else}
+										<a
+											href="{base}/extensions?page={encodeURIComponent(local.id)}&view={encodeURIComponent(link.view ?? '')}"
+											class:active={localView(local) === link.view}
+											title={link.title}>{link.label}</a
+										>
+									{/if}
+								{/each}
+							</div>
+						{/if}
 					{/each}
 				</nav>
 			{/if}
@@ -1307,6 +1329,32 @@
 		color: var(--purple);
 	}
 
+	/* A page's smaller links, level with its name. */
+	.sublinks {
+		display: grid;
+		gap: 2px;
+		margin: 0 0 4px 28px;
+	}
+
+	.sublinks a {
+		padding: 5px 12px;
+		border-radius: var(--radius-sm);
+		font-size: 12.5px;
+		text-decoration: none;
+		color: var(--text-dim);
+	}
+
+	.sublinks a:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.sublinks a.active {
+		background: rgba(168, 85, 247, 0.12);
+		box-shadow: inset 0 0 0 1px rgba(168, 85, 247, 0.4);
+		color: var(--text);
+	}
+
 	.text {
 		font-size: 13.5px;
 		font-weight: 560;
@@ -1369,6 +1417,11 @@
 		}
 		.divider {
 			display: none;
+		}
+		.sublinks {
+			grid-auto-flow: column;
+			align-items: center;
+			margin: 0;
 		}
 		.text em {
 			display: none;

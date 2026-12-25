@@ -13,6 +13,7 @@
 	import { base } from '$app/paths';
 	import { MoveRefused, isMoving, landReason, lockReason, moveRefusal } from '$lib/reschedule';
 	import { isPlatformId, PLATFORMS, PLATFORM_IDS } from '$lib/platforms';
+	import { general } from '$lib/stores/general.svelte';
 	import { productLabel } from '$lib/product';
 	import { addDays, dayStart, isoDate, makeTime, minuteOf } from '$lib/format';
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
@@ -69,7 +70,7 @@
 		 */
 		brand: string;
 		brandName: string;
-		/** The upload's product name as stored; shown under its box while editing (productLabel); '' for none. */
+		/** The upload's product name as stored; shown under its box while editing, or always (Settings → Other; productLabel); '' for none. */
 		product: string;
 		/** The job's submission; '' for none. */
 		submission: string;
@@ -442,7 +443,7 @@
 				spanOf={(entry) => entry.submission}
 				past={(entry) => entry.past}
 				groupTip={uploadTip}
-				groupLabel={editing ? (items) => productLabel(items[0]?.product ?? '') : undefined}
+				groupLabel={editing || general.value.calendarProducts ? (items) => productLabel(items[0]?.product ?? '') : undefined}
 				card={cardFor}
 				center={actions}
 				start={editing ? editBannerStart : undefined}
@@ -566,7 +567,9 @@
 					<strong>Locked:</strong> a post that is out, uploading or about to go out shakes when picked up
 					and says why.
 				</li>
-				<li>An upload with a product name shows it under its box while editing.</li>
+				{#if !general.value.calendarProducts}
+					<li>An upload with a product name shows it under its box while editing; Settings → Other shows it always.</li>
+				{/if}
 			</ul>
 		</div>
 	</div>

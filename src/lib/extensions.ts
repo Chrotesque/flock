@@ -21,6 +21,16 @@ import { extensionSwitches } from './stores/extensions.svelte';
 export const EXTENSION_ICON =
 	'M4 7h3a1 1 0 0 0 1-1V5a2 2 0 0 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 0 1 0 4h-1a1 1 0 0 0-1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a2 2 0 0 0-4 0v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a2 2 0 0 0 0-4H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1';
 
+/** A smaller link under a page's own in the sidebar. */
+export interface ExtensionPageLink {
+	label: string;
+	title?: string;
+	/** Another view of the page: added to its address as `&view=<view>`, which the page reads. */
+	view?: string;
+	/** Or an address outside flock, opened in a new tab. */
+	href?: string;
+}
+
 export interface ExtensionPage {
 	/** In the address, `/extensions?page=<id>`; unique across extensions. */
 	id: string;
@@ -34,6 +44,8 @@ export interface ExtensionPage {
 	logo?: { viewBox: string; path: string };
 	/** Its place among the extension pages, lowest first; 100 when left out, and equal ones in extension order. */
 	order?: number;
+	/** Smaller links under it, in this order. */
+	links?: ExtensionPageLink[];
 	/** The page itself, rendered in the content area. */
 	Page: Component;
 	/** Whether its link and page are there now, read reactively; always when left out. */

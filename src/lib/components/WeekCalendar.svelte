@@ -89,7 +89,7 @@
 		groupTip?: Snippet<[T[]]>;
 		/**
 		 * With `groupOf`, a line under a box's icons — the Calendar's product
-		 * name while editing; '' for none. The box grows to hold it, and a line
+		 * name; '' for none. The box grows to hold it, and a line
 		 * too long for it ends in "…".
 		 */
 		groupLabel?: (items: T[]) => string;
@@ -962,9 +962,9 @@
 	onpointerdown={onWindowPointer}
 />
 
-<!-- A cell's cards of one group: the box's grip, then each card. -->
+<!-- A cell's cards of one group: the box's grip — none once any of it is past, so it can never move whole — then each card. -->
 {#snippet bundleCards(items: T[])}
-	{#if groupOf && ondropgroup && items.length > 1}
+	{#if groupOf && ondropgroup && items.length > 1 && !items.some((item) => past?.(item))}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<span
 			class="grip"

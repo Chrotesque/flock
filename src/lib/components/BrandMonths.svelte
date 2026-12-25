@@ -34,14 +34,18 @@
 	} from '$lib/brandmonths';
 
 	/**
-	 * One brand's month over month, opened from its button's right-click on the
-	 * Dashboard: views, likes and comments in each whole month of the last year
+	 * One brand's month over month, opened from the button on the Dashboard's
+	 * bar: views, likes and comments in each whole month of the last year
 	 * against the month before (brandmonths.ts), every platform together and
 	 * each one under it, as "vs usual" draws them, with the month still running
 	 * on top at its pace so far; or, in the graph view (the default), each
 	 * metric as a line (MonthsGraph). Both over the months of the timeframe.
 	 */
-	let { brand: brandId, onclose }: { brand: string; onclose: () => void } = $props();
+	let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
+
+	// One brand at a time, each its own channel; with several in view, chips pick which.
+	let picked = $state('');
+	const brandId = $derived(ids.includes(picked) ? picked : (ids[0] ?? ''));
 
 	let open = $state(true);
 	$effect(() => {
@@ -207,6 +211,13 @@
 		width="900px"
 		maxHeight="min(94vh, 1000px)"
 	>
+		{#if ids.length > 1}
+			<div class="who" role="radiogroup" aria-label="Brand">
+				{#each brands.ordered.filter((b) => ids.includes(b.id)) as b (b.id)}
+					<button role="radio" aria-checked={b.id === brandId} class:active={b.id === brandId} onclick={() => (picked = b.id)}>{b.name}</button>
+				{/each}
+			</div>
+		{/if}
 		<div class="bar">
 			<div class="views" role="tablist" aria-label="Show as">
 				{#each VIEWS as [id, name] (id)}
@@ -299,6 +310,31 @@
 </div>
 
 <style>
+	.who {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: 12px;
+	}
+
+	.who button {
+		padding: 4px 13px;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		font-size: 12px;
+		color: var(--text-dim);
+	}
+
+	.who button:hover {
+		color: var(--text);
+	}
+
+	.who button.active {
+		border-color: var(--pink);
+		background: var(--accent-grad-soft);
+		color: var(--text);
+	}
+
 	.bar {
 		display: flex;
 		flex-wrap: wrap;

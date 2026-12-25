@@ -430,7 +430,7 @@
 	// may be ticked in the selector; while they are, its groups (`scope`)
 	// replace the one brand in view.
 	const several = $derived(extensionSeveralBrands());
-	$effect.pre(() => brands.enter('dashboard', { mode: several ? 'many' : 'one', tools: brandTools }));
+	$effect.pre(() => brands.enter('dashboard', { mode: several ? 'many' : 'one', tools: several?.Tool ? brandTools : undefined }));
 	const scope = $derived(
 		several && brands.several ? { label: several.label, groups: () => several.groups(brands.picked) } : undefined
 	);
@@ -1350,8 +1350,8 @@
 		if (!deadThumbs.has(url)) deadThumbs = new Set([...deadThumbs, url]);
 	}
 
-	/** The brand whose month over month is open (BrandMonths), from its row in the brand selector. */
-	let brandPanel = $state<string | null>(null);
+	/** Whether month over month is open (BrandMonths), for the brands in view. */
+	let monthsOpen = $state(false);
 	let fullRows = $state<Record<string, VideoStats | 'loading' | 'failed'>>({});
 
 	function fullRow(post: Post): VideoStats | null {
@@ -2184,19 +2184,9 @@
 	{/if}
 {/snippet}
 
-<!-- On each brand's row in the selector (BrandPicker): its month over month, and what the extension adds. -->
+<!-- On each brand's row in the selector (BrandPicker): what the extension adds. -->
 {#snippet brandTools(brand: Brand)}
 	{#if several?.Tool}<several.Tool brand={brand.id} />{/if}
-	<button
-		class="months"
-		title="{brand.name}: month over month"
-		aria-label="{brand.name}: month over month"
-		onclick={() => (brandPanel = brand.id)}
-	>
-		<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-			<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-		</svg>
-	</button>
 {/snippet}
 
 <div class="page">
@@ -2204,11 +2194,15 @@
 	<h1 class="hidden">Dashboard</h1>
 	<div class="toolbar">
 		<DashFilter bind:filter {counts} overridden={ratioView} />
-		{#if brands.multiple}
-			{#if phone.current}<BrandPicker compact />{/if}
-			{#if brandPanel}
-				<BrandMonths brand={brandPanel} onclose={() => (brandPanel = null)} />
-			{/if}
+		<button class="monthsbtn" title="Month over month" aria-label="Month over month" onclick={() => (monthsOpen = true)}>
+			<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+				<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+			</svg>
+			{#if !phone.current}Month over month{/if}
+		</button>
+		{#if phone.current}<BrandPicker compact />{/if}
+		{#if monthsOpen}
+			<BrandMonths ids={brands.picked} onclose={() => (monthsOpen = false)} />
 		{/if}
 		{#if editing}
 			<!-- Edit mode in a line, between the brands and Ratio View. -->
@@ -2917,19 +2911,26 @@
 		z-index: 5;
 	}
 
-	/* On a brand's row in the selector: opens its month over month. */
-	.months {
+	/* As tall as the filter beside it. */
+	.monthsbtn {
 		flex: none;
-		display: grid;
-		place-items: center;
-		width: 30px;
-		height: 32px;
-		padding: 0;
-		color: var(--text-faint);
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding: 0 13px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--bg-elev);
+		font-size: 12.5px;
+		font-weight: 560;
+		color: var(--text-dim);
+		transition: border-color 0.14s, color 0.14s;
 	}
 
-	.months:hover {
-		color: var(--pink-soft);
+	.monthsbtn:hover {
+		border-color: var(--pink-soft);
+		color: var(--text);
 	}
 
 	.aside {
@@ -5061,6 +5062,12 @@
 			flex-wrap: nowrap;
 			gap: 8px;
 			margin-bottom: 10px;
+		}
+		.monthsbtn {
+			justify-content: center;
+			width: 34px;
+			height: 34px;
+			padding: 0;
 		}
 		.ratiobox,
 		.edit,

@@ -515,6 +515,16 @@
 								hidden for your profile; the tests and the videos in them are kept.
 							</p>
 
+							<Checkbox
+								checked={general.value.calendarProducts}
+								label="Always show product names in the Calendar"
+								onchange={(next) => general.setCalendarProducts(next)}
+							/>
+							<p class="otherhint">
+								The product name under each upload's box, which otherwise shows only in edit mode. For your
+								profile.
+							</p>
+
 							<TimeZoneList />
 						</div>
 					{:else if active === 'dashboard'}
