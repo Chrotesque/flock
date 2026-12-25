@@ -30,6 +30,10 @@ export interface ExtensionPage {
 	hint?: string;
 	/** An SVG path in a 24×24 box, stroked like the other links' icons. */
 	icon?: string;
+	/** A filled mark in place of `icon`, a brand's logo say: its path and the viewBox that is drawn in. */
+	logo?: { viewBox: string; path: string };
+	/** Its place among the extension pages, lowest first; 100 when left out, and equal ones in extension order. */
+	order?: number;
 	/** The page itself, rendered in the content area. */
 	Page: Component;
 	/** Whether its link and page are there now, read reactively; always when left out. */
@@ -155,12 +159,13 @@ export function activeExtensions(): InstalledExtension[] {
 	return installedExtensions.filter((ext) => extensionSwitches.isOn(ext.id));
 }
 
-/** The pages there are right now (`shown`), in extension order; a repeated id keeps the first. */
+/** The pages there are right now (`shown`), by `order` and then in extension order; a repeated id keeps the first. */
 export function shownExtensionPages(): ExtensionPage[] {
 	return activeExtensions()
 		.flatMap((ext) => ext.pages ?? [])
 		.filter((p, i, all) => Boolean(p?.id && p.label && p.Page) && all.findIndex((q) => q.id === p.id) === i)
-		.filter((p) => p.shown?.() ?? true);
+		.filter((p) => p.shown?.() ?? true)
+		.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 }
 
 /**

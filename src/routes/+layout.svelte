@@ -309,24 +309,32 @@
 				{/each}
 			</nav>
 
-			<!-- Pages the extensions bring (extensions.ts). -->
+			<!-- Pages the extensions bring (extensions.ts), under a dashed line
+			     naming them; neither is there while no extension brings one. -->
 			{#if localPages.length > 0}
 				<nav class="local" aria-label="Extension pages">
+					<p class="divider"><span>Extensions</span></p>
 					{#each localPages as local (local.id)}
 						<a
 							href="{base}/extensions?page={encodeURIComponent(local.id)}"
 							class="navlink"
 							class:active={isLocalActive(local.id)}
 						>
-							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-								<path
-									d={local.icon ?? EXTENSION_ICON}
-									stroke="currentColor"
-									stroke-width="1.7"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								/>
-							</svg>
+							{#if local.logo}
+								<svg viewBox={local.logo.viewBox} width="18" height="18" aria-hidden="true">
+									<path d={local.logo.path} fill="currentColor" fill-rule="evenodd" />
+								</svg>
+							{:else}
+								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+									<path
+										d={local.icon ?? EXTENSION_ICON}
+										stroke="currentColor"
+										stroke-width="1.7"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/>
+								</svg>
+							{/if}
 							<span class="text">
 								{local.label}
 								<em>{local.hint ?? 'Extension'}</em>
@@ -1302,11 +1310,26 @@
 		color: var(--pink);
 	}
 
-	/* Extension pages: set apart from the main links by a dashed line, in
-	   the extensions' purple rather than the selection pink. */
+	/* Extension pages: set apart from the main links by a dashed line with
+	   their name in it, in the extensions' purple rather than the selection
+	   pink. */
 	.local {
-		margin-top: 10px;
-		padding-top: 10px;
+		margin-top: 8px;
+	}
+
+	.divider {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin: 0 0 4px;
+		font-size: 11px;
+		color: var(--text-faint);
+	}
+
+	.divider::before,
+	.divider::after {
+		content: '';
+		flex: 1;
 		border-top: 1px dashed rgba(168, 85, 247, 0.4);
 	}
 
@@ -1381,8 +1404,10 @@
 		.local {
 			margin: 0;
 			padding: 0 0 0 10px;
-			border-top: none;
 			border-left: 1px dashed rgba(168, 85, 247, 0.4);
+		}
+		.divider {
+			display: none;
 		}
 		.text em {
 			display: none;
