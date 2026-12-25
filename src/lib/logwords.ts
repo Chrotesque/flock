@@ -10,8 +10,8 @@ export interface ActionWord {
 	count: number;
 }
 
-/** Prefixes that are the word themselves, not the subject of the line. */
-const TAGS = new Set(['devtest']);
+/** Prefixes that are the word themselves, not the subject of the line; DevTest is what Extensions was called before 0.26.0. */
+const TAGS = new Set(['extension', 'devtest']);
 
 /**
  * Capitalised words and a colon before a lower-case phrase name the brand a

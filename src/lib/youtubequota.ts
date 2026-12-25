@@ -138,7 +138,7 @@ export function stopWords(stop: ReturnType<typeof stopToday>, quota: QuotaToday,
 }
 
 /* ---- How often the stats are read, and what a day costs at that pace ----
- * For Settings → DevTest → YouTube, which sets the worker's pace
+ * For Settings → Extensions → YouTube, which sets the worker's pace
  * (`app_settings` / `stats_pace`, worker/stats.mjs `refreshPace`). */
 
 // As worker/stats.mjs reads: a channel's newest videos are listed again

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jestrOn as jestrEnabled } from '$lib/devtest';
+	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import { tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade, fly } from 'svelte/transition';

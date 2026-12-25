@@ -296,7 +296,7 @@ describe('readFlockPaste: schedule', () => {
 	});
 });
 
-describe('keys a local module reads', () => {
+describe('keys an extension reads', () => {
 	const block = JSON.stringify({ flock: 1, tiktok: { caption: 'Hi', extra: 'x', other: 2 }, youtube: { title: 'T', extra: 1 } });
 
 	it('are ignored, and noted, when no module reads them', () => {

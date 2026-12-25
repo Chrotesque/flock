@@ -14,10 +14,12 @@ export function extensionFiles(dir) {
 		.sort();
 }
 
-/** The folder's modules' default exports, in name order. */
+/** The folder's modules in name order: each its id (the file's name) and its default export. */
 export async function foundExtensions() {
-	const dir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'local-devtest', 'worker');
+	const dir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'extensions', 'worker');
 	const found = [];
-	for (const name of extensionFiles(dir)) found.push((await import(pathToFileURL(join(dir, name)).href)).default);
+	for (const name of extensionFiles(dir)) {
+		found.push({ id: name.split('.')[0], extension: (await import(pathToFileURL(join(dir, name)).href)).default });
+	}
 	return found;
 }

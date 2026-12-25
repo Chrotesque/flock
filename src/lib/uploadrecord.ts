@@ -34,7 +34,7 @@ export interface UploadRecord {
 	facebookCover?: { name: string; size: number } | null;
 	/** TikTok's cover image, put into the video at the start or the end (its options' coverImageAt). */
 	tiktokCover?: { name: string; size: number } | null;
-	/** local-devtest modules changing anything at the time (devtest.ts). */
+	/** What extensions were changing at the time (extensions.ts); the key is their old name, as stored. */
 	devtest: string[];
 	targets: RecordTarget[];
 	/**

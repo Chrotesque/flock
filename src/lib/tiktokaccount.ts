@@ -27,7 +27,7 @@ const time = (iso: string | undefined) => Date.parse(String(iso ?? '').replace('
 
 /**
  * An account named only by its open id — a local scope's group
- * (devtest.ts) — with its handle from the `accounts` rows, so it matches as
+ * (extensions.ts) — with its handle from the `accounts` rows, so it matches as
  * the brand in view does. Without that, every number read under another app
  * key's id went missing from Combined (20 Oct 2026: all of TikTok's).
  */

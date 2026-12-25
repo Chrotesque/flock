@@ -21,7 +21,8 @@ describe('firstWord', () => {
 		expect(firstWord('Paper Moon: kept its accounts as chosen ones')).toBe('kept');
 	});
 
-	it('keeps the DevTest tag as the word', () => {
+	it('keeps the Extension tag, and its old name, as the word', () => {
+		expect(firstWord('Extension: the combined view adds up Owls Nest, Paper Moon')).toBe('Extension');
 		expect(firstWord('DevTest: the combined view adds up Owls Nest, Paper Moon')).toBe('DevTest');
 		expect(firstWord('DevTest: Jestr Partner shows Owls Nest')).toBe('DevTest');
 	});

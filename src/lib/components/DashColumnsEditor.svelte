@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jestrOn as jestrEnabled } from '$lib/devtest';
+	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import Checkbox from './Checkbox.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import {

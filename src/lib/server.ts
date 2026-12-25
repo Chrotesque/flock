@@ -14,7 +14,7 @@ export const SERVER_KEY = 'flock.server';
 export const LAST_SERVER_KEY = 'flock.server.last';
 
 /** What a server serves under its address: flock's pages, the admin and the API. */
-const SERVED_PATHS = /\/(?:upload|calendar|log|settings|devtest|analytics|_|api)(?:\/.*)?$/;
+const SERVED_PATHS = /\/(?:upload|calendar|log|settings|extensions|devtest|analytics|_|api)(?:\/.*)?$/;
 
 /**
  * An address as typed, made into the base flock talks to: https added when no

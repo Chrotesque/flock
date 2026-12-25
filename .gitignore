@@ -31,5 +31,6 @@ site/*.zip
 site/app/
 /.site-build/
 
-# local-devtest: this machine's own test extensions (see src/lib/devtest.ts)
+# Your own extensions (EXTENSIONS.md); src/local-devtest/ is where they lived before 0.26.0
+src/extensions/
 src/local-devtest/

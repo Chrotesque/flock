@@ -336,7 +336,7 @@ export interface Release {
 	job: string;
 	/** How its posts were matched: the same flock upload, or posted close together; '' for one post. */
 	matched: 'job' | 'time' | '';
-	/** The group it was built in, while several are shown together (devtest.ts' dashboard scopes). */
+	/** The group it was built in, while several are shown together (extensions.ts' dashboard scopes). */
 	group?: string;
 	/** That group's colour, if it has one. */
 	tint?: string;

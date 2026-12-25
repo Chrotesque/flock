@@ -1,4 +1,4 @@
-import { jestrOn as jestrEnabled } from '../devtest';
+import { jestrOn as jestrEnabled } from '../extensions';
 import { getSetting, loadTodoReels, loadTodoStats, loadTodoUploads, setSetting, subscribeTodoTargets } from '../repo';
 import { deviceName, logAction } from '../log';
 import { device } from './device.svelte';

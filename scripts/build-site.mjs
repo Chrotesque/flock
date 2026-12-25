@@ -5,7 +5,7 @@
 //
 // The copy is built from the files git would commit — tracked ones and new
 // ones not ignored — copied into .site-build/, so nothing ignored can reach a
-// public website: not src/local-devtest/ (this machine's own pages), not
+// public website: not src/extensions/ (this machine's own pages), not
 // .env, not a worker config. It has no server address built in: with
 // VITE_FLOCK_SITE=1 the page asks the browser for one (src/lib/server.ts) and
 // lives under /app/ (svelte.config.js). The result replaces site/app/, and
@@ -39,7 +39,7 @@ const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '-
 	.filter(Boolean);
 const files = [...new Set(listed)].filter((file) => !file.startsWith('site/') && existsSync(join(root, file)));
 const private_ = files.filter(
-	(file) => file.startsWith('src/local-devtest/') || /(^|\/)\.env$/.test(file) || file.endsWith('.worker-config.json')
+	(file) => /^src\/(extensions|local-devtest)\//.test(file) || /(^|\/)\.env$/.test(file) || file.endsWith('.worker-config.json')
 );
 if (private_.length) fail(`Refusing to build: these are private, yet git would commit them:\n  ${private_.join('\n  ')}`);
 

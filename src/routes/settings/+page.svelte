@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jestrOn as jestrEnabled } from '$lib/devtest';
+	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import PlatformIcon from '$lib/components/PlatformIcon.svelte';
@@ -27,7 +27,8 @@
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
 	import TodoIcon from '$lib/components/TodoIcon.svelte';
 	import { VERSION } from '$lib/version';
-	import { DEVTEST_ICON, devtestActive, devtestDashboardSettings, devtestModules, devtestTabs } from '$lib/devtest';
+	import { EXTENSION_ICON, activeExtensions, extensionDashboardSettings, extensionsActive, extensionTabs, installedExtensions } from '$lib/extensions';
+	import ExtensionList from '$lib/components/ExtensionList.svelte';
 	import type {
 		FilterRule,
 		OptionValues,
@@ -43,7 +44,7 @@
 	// Fresh, so an account the worker has just listed can be chosen at once.
 	accounts.load(true);
 
-	type Section = 'general' | 'brands' | 'templates' | 'dashboard' | 'other' | 'users' | 'devtest' | PlatformId;
+	type Section = 'general' | 'brands' | 'templates' | 'dashboard' | 'other' | 'users' | 'extensions' | PlatformId;
 
 	// Two people, for the Profiles section.
 	const USERS_ICON =
@@ -53,29 +54,34 @@
 	const COLUMNS_ICON ='M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM4 9.5h16M9.5 9.5V20M14.5 9.5V20';
 	const shownCount = $derived(shownColumns(general.value.dashboardColumns, { jestr: jestrEnabled(general.value.jestrIntegration) }).length);
 
-	// The DevTest section lists only while a local-devtest module has settings;
-	// one bringing just a page (a sidebar link) has nothing to show here.
-	const devtestSettings = devtestModules.filter((mod) => mod.Settings);
-
-	// DevTest is tabs of its own, one per module's `tab` (devtest.ts), the one
-	// last open remembered per browser; `?section=devtest&tab=<label>` opens one.
-	const DEVTEST_TAB_KEY = 'flock.settings.devtestTab';
-	const knownTab = (label: string | null) => (label && devtestTabs.some((t) => t.label === label) ? label : '');
-	let devtestTab = $state(
+	// Extensions: the list of them first, then a tab per `tab` (extensions.ts)
+	// of those switched on, the one last open remembered per browser;
+	// `?section=extensions&tab=<label>` opens one.
+	const EXTENSION_TAB_KEY = 'flock.settings.extensionTab';
+	let extensionTab = $state(
 		(() => {
 			try {
-				return knownTab(localStorage.getItem(DEVTEST_TAB_KEY));
+				return localStorage.getItem(EXTENSION_TAB_KEY) ?? '';
 			} catch {
 				return '';
 			}
 		})()
 	);
-	const shownDevtestTab = $derived(devtestTabs.find((t) => t.label === devtestTab) ?? devtestTabs[0]);
+	const tabsOfExtensions = $derived(extensionTabs());
+	/** The tab open; none is the list itself. */
+	const openExtensionTab = $derived(tabsOfExtensions.find((t) => t.label === extensionTab));
+	const extensionsLine = $derived.by(() => {
+		const all = installedExtensions.length;
+		const on = activeExtensions().length;
+		if (all === 0) return 'None installed';
+		const count = on === all ? `${all} installed` : `${on} of ${all} on`;
+		return extensionsActive().length > 0 ? `${count} · making changes` : count;
+	});
 
-	function pickDevtestTab(label: string) {
-		devtestTab = label;
+	function pickExtensionTab(label: string) {
+		extensionTab = label;
 		try {
-			localStorage.setItem(DEVTEST_TAB_KEY, label);
+			localStorage.setItem(EXTENSION_TAB_KEY, label);
 		} catch {
 			// a private window: remembered for this visit only
 		}
@@ -154,10 +160,10 @@
 				section === 'brands' ||
 				section === 'dashboard' ||
 				section === 'users' ||
-				(section === 'devtest' && devtestSettings.length > 0)
+				section === 'extensions'
 			) {
 				active = section;
-				if (section === 'devtest' && knownTab(wantTab)) devtestTab = knownTab(wantTab);
+				if (section === 'extensions' && wantTab) extensionTab = wantTab;
 				if (section === 'dashboard') dashTab = wantTab === 'boxes' ? 'boxes' : 'columns';
 				return;
 			}
@@ -302,29 +308,27 @@
 								</span>
 							</button>
 						</li>
-						{#if devtestSettings.length > 0}
-							<li class:active={active === 'devtest'}>
-								<button class="pick" onclick={() => (active = 'devtest')}>
-									<span class="ic">
-										<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
-											<path
-												d={DEVTEST_ICON}
-												stroke="currentColor"
-												stroke-width="1.6"
-												stroke-linecap="round"
-												stroke-linejoin="round"
-											/>
-										</svg>
+						<li class:active={active === 'extensions'}>
+							<button class="pick" onclick={() => (active = 'extensions')}>
+								<span class="ic">
+									<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+										<path
+											d={EXTENSION_ICON}
+											stroke="currentColor"
+											stroke-width="1.6"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+								</span>
+								<span class="who">
+									<span class="name">Extensions</span>
+									<span class="sub">
+										{extensionsLine}
 									</span>
-									<span class="who">
-										<span class="name">DevTest</span>
-										<span class="sub">
-											{devtestActive().length > 0 ? 'overriding' : 'nothing overridden'} · local only
-										</span>
-									</span>
-								</button>
-							</li>
-						{/if}
+								</span>
+							</button>
+						</li>
 					</ul>
 
 					<!--
@@ -562,9 +566,9 @@
 							{:else}
 								<DashColumnsEditor />
 							{/if}
-							{#each devtestDashboardSettings as mod (mod.title)}
-								<section class="devtestmod dashlocal">
-									<h3>{mod.title} <span class="localtag">local only</span></h3>
+							{#each extensionDashboardSettings() as mod (mod.id)}
+								<section class="extension dashlocal">
+									<h3>{mod.title} <span class="localtag">extension</span></h3>
 									{#if mod.DashboardSettings}
 										<mod.DashboardSettings />
 									{/if}
@@ -587,13 +591,13 @@
 						</header>
 
 						<UserSettings />
-					{:else if active === 'devtest'}
+					{:else if active === 'extensions'}
 						<header class="panelhead">
 							<div class="ident">
 								<span class="ic big">
 									<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
 										<path
-											d={DEVTEST_ICON}
+											d={EXTENSION_ICON}
 											stroke="currentColor"
 											stroke-width="1.6"
 											stroke-linecap="round"
@@ -602,38 +606,48 @@
 									</svg>
 								</span>
 								<div>
-									<h2>DevTest</h2>
+									<h2>Extensions</h2>
 									<p>
-										Test extensions built in from the <code>src/local-devtest/</code> folder of
-										the machine that deployed flock. They are not part of flock's repository.
+										Additions that change flock or add to it, built in from the
+										<code>src/extensions/</code> folder of whoever built this flock.
 									</p>
 								</div>
 							</div>
 						</header>
 
-						{#if devtestTabs.length > 1}
-							<div class="tabs" role="tablist" aria-label="DevTest">
-								{#each devtestTabs as t (t.label)}
+						{#if tabsOfExtensions.length > 0}
+							<div class="tabs" role="tablist" aria-label="Extensions">
+								<button
+									role="tab"
+									aria-selected={!openExtensionTab}
+									class:active={!openExtensionTab}
+									onclick={() => pickExtensionTab('')}>Installed</button
+								>
+								{#each tabsOfExtensions as t (t.label)}
 									<button
 										role="tab"
-										aria-selected={shownDevtestTab?.label === t.label}
-										class:active={shownDevtestTab?.label === t.label}
-										onclick={() => pickDevtestTab(t.label)}>{t.label}</button
+										aria-selected={openExtensionTab === t}
+										class:active={openExtensionTab === t}
+										onclick={() => pickExtensionTab(t.label)}>{t.label}</button
 									>
 								{/each}
 							</div>
 						{/if}
 
 						<div class="otherbody">
-							{#each shownDevtestTab?.modules ?? [] as mod (mod.title)}
-								<section class="devtestmod">
-									<!-- A tab of one module needs no heading: the tab names it. -->
-									{#if (shownDevtestTab?.modules.length ?? 0) > 1}<h3>{mod.title}</h3>{/if}
-									{#if mod.Settings}
-										<mod.Settings />
-									{/if}
-								</section>
-							{/each}
+							{#if openExtensionTab}
+								{#each openExtensionTab.modules as mod (mod.id)}
+									<section class="extension">
+										<!-- A tab of one extension needs no heading: the tab names it. -->
+										{#if openExtensionTab.modules.length > 1}<h3>{mod.title}</h3>{/if}
+										{#if mod.Settings}
+											<mod.Settings />
+										{/if}
+									</section>
+								{/each}
+							{:else}
+								<ExtensionList onopen={pickExtensionTab} />
+							{/if}
 						</div>
 					{:else if active === 'brands'}
 						<header class="panelhead">
@@ -941,25 +955,25 @@
 		line-height: 1.5;
 	}
 
-	.devtestmod h3 {
+	.extension h3 {
 		margin: 0 0 12px;
 	}
 
-	.devtestmod + .devtestmod {
+	.extension + .extension {
 		margin-top: 22px;
 		padding-top: 18px;
 		border-top: 1px solid var(--border);
 	}
 
-	/* A local module's part of the Dashboard section: set apart from flock's
-	   own by a dashed line in DevTest's purple, like the sidebar's local pages. */
-	.devtestmod.dashlocal {
+	/* An extension's part of the Dashboard section: set apart from flock's
+	   own by a dashed line in purple, like their pages in the sidebar. */
+	.extension.dashlocal {
 		margin-top: 26px;
 		padding-top: 20px;
 		border-top: 1px dashed rgba(168, 85, 247, 0.4);
 	}
 
-	.devtestmod.dashlocal + .devtestmod.dashlocal {
+	.extension.dashlocal + .extension.dashlocal {
 		margin-top: 22px;
 		padding-top: 18px;
 		border-top: 1px solid var(--border);

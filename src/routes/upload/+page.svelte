@@ -38,7 +38,7 @@
 	import { allowanceWarning, postAllowance, youtubeGrantWarnings } from '$lib/accounts';
 	import { facebookProblems } from '$lib/facebook';
 	import { sizeProblems } from '$lib/filesize';
-	import { devtestActive } from '$lib/devtest';
+	import { extensionsActive } from '$lib/extensions';
 	import { VERSION } from '$lib/version';
 	import { formatBytes, isoDate } from '$lib/format';
 	import { imageFits, type ImagePlatform } from '$lib/coverimage';
@@ -319,7 +319,7 @@
 			cover: cover ? { name: cover.name, size: cover.size } : null,
 			facebookCover: facebookCover ? { name: facebookCover.name, size: facebookCover.size } : null,
 			tiktokCover: tiktokCover ? { name: tiktokCover.name, size: tiktokCover.size } : null,
-			devtest: devtestActive(),
+			devtest: extensionsActive(),
 			targets,
 			timing: timingOfTargets(targets)
 		};

@@ -23,8 +23,9 @@
 	import { folderName } from '$lib/folders';
 	import { readFlockPaste } from '$lib/flockpaste';
 	import { goto } from '$app/navigation';
-	import { onMount } from 'svelte';
-	import { DEVTEST_ICON, devtestOverlays, devtestPasteKeys, shownDevtestPages, startDevtest } from '$lib/devtest';
+	import { onMount, untrack } from 'svelte';
+	import { extensionSwitches } from '$lib/stores/extensions.svelte';
+	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions } from '$lib/extensions';
 	import { CELEBRATE_MARK, CELEBRATE_PLACE, TODO_MARKS } from '$lib/todoicon';
 	import { wobble } from '$lib/wobble';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
@@ -46,7 +47,7 @@
 		const stopTodo = videoTodo.start();
 		const stopAttention = attention.start();
 		const stopCelebrations = celebrations.start();
-		const stopDevtest = startDevtest();
+		const stopSwitches = extensionSwitches.start();
 		const stopUpdate = appUpdate.start();
 		return () => {
 			stopUsers();
@@ -55,7 +56,8 @@
 			stopTodo();
 			stopAttention();
 			stopCelebrations();
-			stopDevtest();
+			stopSwitches();
+			syncExtensions([]);
 		};
 	});
 
@@ -123,7 +125,7 @@
 	 */
 	function onPaste(event: ClipboardEvent) {
 		if (NEEDS_SERVER) return;
-		const result = readFlockPaste(event.clipboardData?.getData('text/plain') ?? '', Date.now(), devtestPasteKeys);
+		const result = readFlockPaste(event.clipboardData?.getData('text/plain') ?? '', Date.now(), extensionPasteKeys);
 		if (!result) return;
 		event.preventDefault();
 		paste.offer(result);
@@ -236,12 +238,19 @@
 		dashboard.toggle(link.top + link.height / 2 - top);
 	}
 
-	// A local module's pages that are switched on (devtest.ts `shown`).
-	const localPages = $derived(shownDevtestPages());
+	// Extensions run while switched on (Settings → Extensions).
+	$effect(() => {
+		if (NEEDS_SERVER) return;
+		const on = activeExtensions();
+		untrack(() => syncExtensions(on));
+	});
+
+	// The extensions' pages there are right now (extensions.ts `shown`).
+	const localPages = $derived(shownExtensionPages());
 
 	/** A local page's link: its own id in the address, or the first with none. */
 	function isLocalActive(id: string): boolean {
-		if (!isActive('/devtest')) return false;
+		if (!isActive('/extensions')) return false;
 		const wanted = page.url.searchParams.get('page');
 		return localPages.some((p) => p.id === wanted) ? wanted === id : localPages[0]?.id === id;
 	}
@@ -300,19 +309,18 @@
 				{/each}
 			</nav>
 
-			<!-- Pages a local-devtest module brings (devtest.ts): not in flock's
-			     repository, so a build without the folder has none of these. -->
+			<!-- Pages the extensions bring (extensions.ts). -->
 			{#if localPages.length > 0}
-				<nav class="local" aria-label="Local pages">
+				<nav class="local" aria-label="Extension pages">
 					{#each localPages as local (local.id)}
 						<a
-							href="{base}/devtest?page={encodeURIComponent(local.id)}"
+							href="{base}/extensions?page={encodeURIComponent(local.id)}"
 							class="navlink"
 							class:active={isLocalActive(local.id)}
 						>
 							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
 								<path
-									d={local.icon ?? DEVTEST_ICON}
+									d={local.icon ?? EXTENSION_ICON}
 									stroke="currentColor"
 									stroke-width="1.7"
 									stroke-linecap="round"
@@ -321,7 +329,7 @@
 							</svg>
 							<span class="text">
 								{local.label}
-								<em>{local.hint ?? 'Local only'}</em>
+								<em>{local.hint ?? 'Extension'}</em>
 							</span>
 						</a>
 					{/each}
@@ -533,10 +541,10 @@
 		</div>
 	</div>
 	<PasteNotice />
-	<!-- A local module's popups (devtest.ts `Overlay`), once a profile is picked. -->
+	<!-- An extension's popups (extensions.ts `Overlay`), once a profile is picked. -->
 	{#if device.ready}
-		{#each devtestOverlays as Overlay, i (i)}
-			<Overlay />
+		{#each extensionOverlays() as ext (ext.id)}
+			<ext.Overlay />
 		{/each}
 	{/if}
 {/if}
@@ -1294,8 +1302,8 @@
 		color: var(--pink);
 	}
 
-	/* Local pages: set apart from the main links by a dashed line, in
-	   DevTest's purple rather than the selection pink, like its sidebar line. */
+	/* Extension pages: set apart from the main links by a dashed line, in
+	   the extensions' purple rather than the selection pink. */
 	.local {
 		margin-top: 10px;
 		padding-top: 10px;

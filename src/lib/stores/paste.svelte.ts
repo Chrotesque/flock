@@ -6,7 +6,7 @@ import { formatTests } from './formattests.svelte';
 import { testByName } from '../formattest';
 import { loadPlaylists, requestLocalImage } from '../repo';
 import { closestBrand, filledSummary, matchBrand, type FlockPaste, type PasteResult } from '../flockpaste';
-import { devtestApplyPaste } from '../devtest';
+import { extensionApplyPaste } from '../extensions';
 import { IMAGE_LIMITS, IMAGE_PLATFORMS, acceptedTypes, largestAccepted } from '../coverimage';
 import { formatBytes } from '../format';
 import { matchPlaylists, withPlaylists } from '../playlists';
@@ -160,9 +160,9 @@ class PasteStore {
 			if (test && general.value.formatTests) draft.formatTest = test.id;
 			else if (!test) notes.push(`${brands.current?.name ?? 'This brand'} has no running format test called "${paste.formatTest}".`);
 		}
-		// Keys a local module reads (devtest.ts), straight after, before its
+		// Keys an extension reads (extensions.ts), straight after, before its
 		// own effects can fill the same choices from elsewhere.
-		if (paste.claimed) notes.push(...devtestApplyPaste(paste.claimed, { resumed: false }));
+		if (paste.claimed) notes.push(...extensionApplyPaste(paste.claimed, { resumed: false }));
 
 		const youtube = paste.platforms.youtube;
 		if (youtube?.playlists?.length) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jestrOn as jestrEnabled } from '$lib/devtest';
+	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import { onMount, tick } from 'svelte';
 	import { base } from '$app/paths';
 	import PlatformIcon from './PlatformIcon.svelte';
@@ -16,7 +16,7 @@
 	import { brands } from '$lib/stores/brands.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { dashData } from '$lib/stores/dashdata.svelte';
-	import { devtestDashboardScopes } from '$lib/devtest';
+	import { extensionScopes } from '$lib/extensions';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
@@ -424,8 +424,8 @@
 	const myTargets = $derived(
 		brands.multiple ? dashData.targets.filter((t) => t.brand === brands.currentId) : dashData.targets
 	);
-	// A local module's scope (devtest.ts) replaces the brand in view while chosen.
-	const scope = $derived(devtestDashboardScopes.find((s) => s.active()));
+	// An extension's scope (extensions.ts) replaces the brand in view while chosen.
+	const scope = $derived(extensionScopes().find((s) => s.active()));
 	const sets = $derived(
 		scope
 			? scope.groups().map((g) => {
@@ -1017,8 +1017,8 @@
 	/** The brand picker of a phone, one button for the chips: a scope's value is `scope:` and its label. */
 	function pickBrand(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
-		const chosen = value.startsWith('scope:') ? devtestDashboardScopes.find((s) => `scope:${s.label}` === value) : null;
-		for (const s of devtestDashboardScopes) if (s !== chosen) s.release();
+		const chosen = value.startsWith('scope:') ? extensionScopes().find((s) => `scope:${s.label}` === value) : null;
+		for (const s of extensionScopes()) if (s !== chosen) s.release();
 		if (chosen) chosen.select();
 		else brands.select(value);
 	}
@@ -2196,7 +2196,7 @@
 		<DashFilter bind:filter {counts} overridden={ratioView} />
 		{#if brands.multiple}
 			<div class="brands" role="radiogroup" aria-label="Brand in view">
-				{#each devtestDashboardScopes as s (s.label)}
+				{#each extensionScopes() as s (s.label)}
 					<button
 						class="brandchip"
 						class:on={s === scope}
@@ -2204,7 +2204,7 @@
 						aria-checked={s === scope}
 						title={s.title}
 						onclick={() => {
-							for (const other of devtestDashboardScopes) if (other !== s) other.release();
+							for (const other of extensionScopes()) if (other !== s) other.release();
 							s.select();
 						}}>{s.label}</button
 					>
@@ -2219,7 +2219,7 @@
 						class:tinted={Boolean(scope && sets.find((set) => set.label === brand.name)?.colour)}
 						title="Right-click for {brand.name}'s month over month"
 						onclick={() => {
-							for (const s of devtestDashboardScopes) s.release();
+							for (const s of extensionScopes()) s.release();
 							brands.select(brand.id);
 						}}
 						oncontextmenu={(e) => {
@@ -2243,7 +2243,7 @@
 			<label class="brandpick">
 				<span class="hidden">Brand in view</span>
 				<select value={scope ? `scope:${scope.label}` : brands.currentId} onchange={pickBrand}>
-					{#each devtestDashboardScopes as s (s.label)}
+					{#each extensionScopes() as s (s.label)}
 						<option value="scope:{s.label}">{s.label}</option>
 					{/each}
 					{#each brands.ordered as brand (brand.id)}
@@ -4118,7 +4118,7 @@
 		color: var(--text-faint);
 	}
 
-	/* A group's colour (a local scope's, see devtest.ts) washes its rows. */
+	/* A group's colour (a local scope's, see extensions.ts) washes its rows. */
 	.item.tinted > .line > .row {
 		background: color-mix(in srgb, var(--tint) 13%, transparent);
 	}

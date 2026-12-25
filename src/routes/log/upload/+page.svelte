@@ -411,7 +411,7 @@
 
 		{#if record.devtest.length > 0}
 			<div class="devtest">
-				<strong>DevTest was changing things when this was confirmed</strong>
+				<strong>Extensions were changing things when this was confirmed</strong>
 				{#each record.devtest as line (line)}<span>{line}</span>{/each}
 			</div>
 		{/if}

@@ -1,14 +1,15 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { devtestPages, shownDevtestPages } from '$lib/devtest';
+	import { activeExtensions, shownExtensionPages } from '$lib/extensions';
 
 	/**
-	 * A page a local-devtest module brings (devtest.ts), picked by `?page=`;
+	 * A page an extension brings (extensions.ts), picked by `?page=`;
 	 * with none named, or one this build does not have or has switched off,
 	 * the first switched on. A build without the folder has no link here and
 	 * shows only the note below.
 	 */
-	const pages = $derived(shownDevtestPages());
+	const pages = $derived(shownExtensionPages());
 	let current = $derived(pages.find((p) => p.id === page.url.searchParams.get('page')) ?? pages[0]);
 </script>
 
@@ -17,13 +18,13 @@
 {:else}
 	<div class="page">
 		<header class="head">
-			<h1>DevTest</h1>
-			{#if devtestPages.length > 0}
-				<p>No local page is switched on right now; the module that brings it says when it shows.</p>
+			<h1>Extensions</h1>
+			{#if activeExtensions().some((ext) => ext.pages?.length)}
+				<p>No extension shows a page right now. <a href="{base}/settings?section=extensions">Settings → Extensions</a> has their switches.</p>
 			{:else}
 				<p>
-					No local pages in this build. They come from the <code>src/local-devtest/</code> folder of
-					the machine that deployed flock, which is not part of flock's repository.
+					No extension that brings a page is installed or switched on.
+					<a href="{base}/settings?section=extensions">Settings → Extensions</a> lists what there is.
 				</p>
 			{/if}
 		</header>
@@ -50,8 +51,7 @@
 		color: var(--text-dim);
 	}
 
-	code {
-		font-family: var(--mono);
-		font-size: 11.5px;
+	.head a {
+		color: var(--pink-soft);
 	}
 </style>

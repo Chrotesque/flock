@@ -20,8 +20,8 @@ function appVersion() {
 }
 
 // Where the local worker extensions live (worker/extensions.mjs): the
-// gitignored folder of the page's DevTest modules.
-const LOCAL_EXTENSIONS = join(root, 'src', 'local-devtest', 'worker');
+// gitignored folder of the page's extensions.
+const LOCAL_EXTENSIONS = join(root, 'src', 'extensions', 'worker');
 
 /**
  * Builds the local worker extensions in. Run from the checkout,
@@ -41,7 +41,7 @@ const localExtensions = {
 						.sort()
 				: [];
 			const lines = files.map((name, i) => `import m${i} from ${JSON.stringify('./' + name)};`);
-			lines.push(`export async function foundExtensions() { return [${files.map((_, i) => `m${i}`).join(', ')}]; }`);
+			lines.push(`export async function foundExtensions() { return [${files.map((name, i) => `{ id: ${JSON.stringify(name.split('.')[0])}, extension: m${i} }`).join(', ')}]; }`);
 			return { contents: lines.join('\n'), loader: 'js', resolveDir: LOCAL_EXTENSIONS };
 		});
 	}

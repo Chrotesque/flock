@@ -65,7 +65,7 @@ export interface FlockPaste {
 	platforms: Partial<Record<PlatformId, PastedPlatform>>;
 	/** What was ignored or looks wrong, in words for the person who pasted. */
 	notes: string[];
-	/** The values of keys a local module reads (`keysFor`; devtest.ts), per platform; absent with none. */
+	/** The values of keys an extension reads (`keysFor`; extensions.ts), per platform; absent with none. */
 	claimed?: Partial<Record<PlatformId, Record<string, unknown>>>;
 }
 

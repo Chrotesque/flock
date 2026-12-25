@@ -1,0 +1,88 @@
+# Extensions
+
+An extension changes flock or adds to it without touching flock's own code. It
+is a file you put in `src/extensions/` of the checkout you build flock from. Git
+ignores that folder, so your extensions stay yours and survive a `git pull`; keep
+them in a repository of their own if you like.
+
+There is nothing to install from inside the app: extensions are built in, so
+after adding or changing one, build and deploy again (`pnpm dev` shows it at
+once). **Settings → Extensions** then lists it with a switch. The switch holds
+for everyone on that flock.
+
+An extension runs with everything flock itself can do, so only build in code
+you trust.
+
+## On the page
+
+Every `.ts` file directly in `src/extensions/` whose default export has a `title`
+is an extension. Its id is the file's name up to the first dot. Helper files
+without a default export, `.svelte` files and `*.test.ts` are left alone.
+
+```ts
+// src/extensions/hello.ts
+import type { Extension } from '$lib/extensions';
+import HelloPage from './HelloPage.svelte';
+
+const extension: Extension = {
+	title: 'Hello',
+	description: 'A page that says hello.',
+	start() {
+		const timer = setInterval(() => console.log('hello'), 60_000);
+		return () => clearInterval(timer);
+	},
+	pages: [{ id: 'hello', label: 'Hello', hint: 'Says hello', Page: HelloPage }]
+};
+
+export default extension;
+```
+
+Everything but `title` is optional:
+
+| Field | What it brings |
+| --- | --- |
+| `description` | A sentence for the list in Settings |
+| `start` | Runs when flock opens or the extension is switched on; return a function that undoes it |
+| `Settings` | A component with its settings, on a tab of its own |
+| `tab` | That tab's name; extensions naming the same tab share it |
+| `pages` | Pages, each with a link in the sidebar |
+| `Overlay` | A component shown over every page, for popups |
+| `dashboardScopes` | Buttons beside the Dashboard's brands |
+| `DashboardSettings` | A component on Settings → Dashboard |
+| `pasteReader` | More keys to read from a pasted flock block |
+| `active` | Lines saying what it is changing right now; kept with each upload in the Log |
+
+The types, with every detail, are in [`src/lib/extensions.ts`](src/lib/extensions.ts).
+For stored settings, `getSetting` and `setSetting` in `src/lib/repo.ts` keep a
+JSON value under a key of your choosing in the `app_settings` collection.
+
+## In the worker
+
+A `.mjs` file in `src/extensions/worker/` runs inside flock's worker. Give it the
+same file name as the page's half and one switch covers both.
+
+```js
+// src/extensions/worker/hello.mjs
+export default {
+	name: 'hello',
+	start({ pb, config, configDir, log, active }) {
+		setInterval(() => {
+			if (active()) log('hello');
+		}, 60_000);
+	}
+};
+```
+
+`start` runs once, whether or not the extension is on. Check `active()` before
+every piece of work: it is true while the extension is switched on *and* this
+worker is the one doing the publishing. If something has to be finished after
+the extension is switched off, use its two halves, `enabled()` and `publishing()`.
+
+Rebuild or redeploy the worker after a change (`pnpm build:worker` or
+`pnpm deploy:worker`).
+
+## Rules that still hold
+
+The platforms' rules apply to extensions too. TikTok, for one, wants the
+audience, the interactions and the content disclosure chosen by hand for every
+post, with nothing filled in beforehand.

@@ -25,7 +25,7 @@ import type { PlatformId, UploadJob, UploadTarget } from '../types';
  * record sent — else what it holds, after the rules), its options, its time,
  * the pictures, and the upload's own video kept in the shared slot. TikTok's
  * hand-picked choices are left unmade, as for a project, so they are picked
- * again — or filled by a local module that fills unmade ones (devtest.ts).
+ * again — or filled by an extension that fills unmade ones (extensions.ts).
  * A post that cannot change any more opens locked, with why.
  */
 /** TikTok's hand-picked choices that are on/off switches (tiktok.ts). */

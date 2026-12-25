@@ -20,6 +20,7 @@
 import { forgetToken } from './google.mjs';
 import { youtubeChannels, youtubeToken } from './youtube.mjs';
 import { fetchOrExplain } from './net.mjs';
+import { EXTENSIONS_KEY, switchedOff } from './extensions.mjs';
 import { creditWords, followerStep } from './followers.mjs';
 import { analyticsPass } from './ytanalytics.mjs';
 import { droppedOut, noteGone } from './gone.mjs';
@@ -129,11 +130,13 @@ const perChannel = new Map();
 // it is said once rather than every tick.
 let passError = '';
 
-// How often a channel is read can be set on the page (Settings → DevTest →
+// How often a channel is read can be set on the page (Settings → Extensions →
 // YouTube, `app_settings` / `stats_pace` = { seconds }); without it the
-// config's `statsSeconds` holds. Re-read once a minute, so a change takes
+// config's `statsSeconds` holds — as it does while that extension is switched
+// off (extensions.mjs). Re-read once a minute, so a change takes
 // hold within one. The budget stops still stand whatever it says.
 const PACE_KEY = 'stats_pace';
+const PACE_EXTENSION = 'youtube';
 const PACE_TTL_MS = 60_000;
 /** The fastest and slowest pace the page may set: seconds between two reads. */
 export const PACE_MIN_SECONDS = 5;
@@ -162,7 +165,9 @@ export async function refreshPace(pb, config, log) {
 	pace.at = Date.now();
 	let seconds = 0;
 	try {
-		seconds = readPace((await pb.getSetting(PACE_KEY))?.value);
+		seconds = switchedOff((await pb.getSetting(EXTENSIONS_KEY))?.value).includes(PACE_EXTENSION)
+			? 0
+			: readPace((await pb.getSetting(PACE_KEY))?.value);
 	} catch {
 		return; // PocketBase away: keep what holds
 	}
@@ -173,7 +178,7 @@ export async function refreshPace(pb, config, log) {
 	if (now !== was) {
 		log(
 			`stats: reading a channel every ${now} s now (was ${was} s)` +
-				(seconds ? ' — set on the page' : " — the page's setting is gone, the config's holds")
+				(seconds ? ' — set on the page' : " — the page's setting is gone or its extension is off, the config's holds")
 		);
 	}
 }
