@@ -1337,11 +1337,29 @@
 	}
 
 	.sublinks a {
+		display: flex;
+		align-items: center;
+		gap: 9px;
 		padding: 5px 12px;
 		border-radius: var(--radius-sm);
 		font-size: 12.5px;
 		text-decoration: none;
 		color: var(--text-dim);
+	}
+
+	/* A dot in front, so they read as links. */
+	.sublinks a::before {
+		content: '';
+		flex: none;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--text-faint);
+	}
+
+	.sublinks a:hover::before,
+	.sublinks a.active::before {
+		background: var(--purple);
 	}
 
 	.sublinks a:hover {
