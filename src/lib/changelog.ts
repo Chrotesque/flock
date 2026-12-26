@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-26T16:41:37+01:00', version: '0.28.2', line: 'Added: Upload > Paid Promo' },
+	{ at: '2026-12-26T16:41:37+01:00', version: '0.28.2', line: 'Added: YouTube > Covers' },
 	{ at: '2026-12-26T16:33:06+01:00', version: '0.28.1', line: 'Added: Upload > Paid Label' },
 	{ at: '2026-12-26T16:33:06+01:00', version: '0.28.1', line: 'Added: Dashboard > Storage' },
 	{ at: '2026-12-26T16:08:53+01:00', version: '0.28.0', line: 'Added: Upload > Trial Reels' },

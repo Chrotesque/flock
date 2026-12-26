@@ -181,23 +181,26 @@ function keptVideo(job: UploadJob): KeptVideo {
 
 /**
  * The upload's pictures back in the draft: one for every platform while
- * Instagram's and Facebook's are the same picture, else each its own.
+ * Instagram's and the one YouTube and Facebook share are the same picture,
+ * else each its own.
  * TikTok's was made from one of them, so it is not loaded on its own unless
  * it is the only one.
  */
 async function loadImages(job: UploadJob) {
-	const [instagram, facebook, tiktok] = await Promise.all([
+	const [instagram, facebook, youtube, tiktok] = await Promise.all([
 		job.cover ? loadJobImage(job, job.cover).catch(() => null) : null,
 		job.facebook_cover ? loadJobImage(job, job.facebook_cover).catch(() => null) : null,
-		job.tiktok_cover && !job.cover && !job.facebook_cover ? loadJobImage(job, job.tiktok_cover).catch(() => null) : null
+		job.thumbnail && !job.facebook_cover ? loadJobImage(job, job.thumbnail).catch(() => null) : null,
+		job.tiktok_cover && !job.cover && !job.facebook_cover && !job.thumbnail ? loadJobImage(job, job.tiktok_cover).catch(() => null) : null
 	]);
-	const linked = !(instagram && facebook) || instagram.size === facebook.size;
+	const shared = facebook ?? youtube;
+	const linked = !(instagram && shared) || instagram.size === shared.size;
 	draft.imagesLinked = linked;
 	if (linked) {
-		draft.thumbnail = instagram ?? facebook ?? tiktok;
+		draft.thumbnail = instagram ?? shared ?? tiktok;
 	} else {
 		draft.cover = instagram;
-		draft.thumbnail = facebook;
+		draft.thumbnail = shared;
 	}
 }
 

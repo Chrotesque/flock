@@ -12,8 +12,8 @@
  * - `now`     flock holds it after all: its time becomes now
  * - `forget`  flock holds it after all, for a delete: the row goes
  * - `retext`  an edit of a video YouTube or a reel Facebook holds or has put
- *             out (uploadedit.ts): YouTube's title, description, tags and
- *             playlists, Facebook's caption and cover, changed there
+ *             out (uploadedit.ts): YouTube's title, description, tags,
+ *             playlists, paid promotion and cover, Facebook's caption and cover, changed there
  * - `apply`   an edit, flock holding the post after all: its row takes it
  * - `wait`    being published right now: asked again on the next tick
  * - `drop`    nothing flock can do: the request is cleared, with why

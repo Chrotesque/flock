@@ -132,6 +132,28 @@ describe('readFlockPaste: what a block fills', () => {
 		expect(paste.notes[0]).toContain('hashtags');
 	});
 
+	it("ticks or unticks YouTube's paid promotion, and leaves it alone when not named", () => {
+		expect(read(block({ youtube: { title: 'T', paidPromotion: true } })).platforms.youtube?.paidPromotion).toBe(true);
+		expect(read(block({ youtube: { title: 'T', paidPromotion: false } })).platforms.youtube?.paidPromotion).toBe(false);
+		expect(read(block({ youtube: { title: 'T' } })).platforms.youtube).not.toHaveProperty('paidPromotion');
+		const odd = read(block({ youtube: { paidPromotion: 'yes' } }));
+		expect(odd.platforms.youtube).not.toHaveProperty('paidPromotion');
+		expect(odd.notes[0]).toContain('true or false');
+		const other = read(block({ tiktok: { caption: 'x', paidPromotion: true } }));
+		expect(other.notes[0]).toContain('ignored "paidPromotion"');
+	});
+
+	it("ticks Instagram's Paid partnership label, each tick on its own platform only", () => {
+		const on = read(block({ instagram: { caption: 'x', paidPartnership: true } }));
+		expect(on.platforms.instagram).toEqual({ description: 'x', paidPartnership: true });
+		expect(on.notes).toEqual([]);
+		expect(filledSummary('instagram', on.platforms.instagram!)).toBe('caption, paid partnership label');
+		expect(read(block({ instagram: { paidPartnership: false } })).platforms.instagram?.paidPartnership).toBe(false);
+		const swapped = read(block({ instagram: { paidPromotion: true }, youtube: { paidPartnership: true } }));
+		expect(swapped.platforms).toEqual({ instagram: {}, youtube: {} });
+		expect(swapped.notes).toHaveLength(2);
+	});
+
 	it('takes a playlist for YouTube only', () => {
 		const paste = read(block({ youtube: { playlist: 'Shorts' }, instagram: { playlist: 'x' } }));
 		expect(paste.platforms.youtube?.playlists).toEqual(['Shorts']);

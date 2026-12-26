@@ -11,7 +11,8 @@ import { accessToken, forgetToken, grantedScope } from './google.mjs';
 import { pickAccount } from './accounts.mjs';
 import { youtubeVideoId } from './moves.mjs';
 import { sameTitle, snippetPatch } from './retitle.mjs';
-import { describeNetworkError, fetchOrExplain } from './net.mjs';
+import { describeNetworkError, fetchOrExplain, isNetworkError } from './net.mjs';
+import { withCoverRetries } from './coverretry.mjs';
 import { charge, countUpload, unitCost } from './quota.mjs';
 import { taskProgress } from './taskscope.mjs';
 
@@ -65,7 +66,7 @@ const PRIVACY = { Public: 'public', Unlisted: 'unlisted', Private: 'private' };
 const LICENSE = { 'Standard YouTube License': 'youtube', 'Creative Commons': 'creativeCommon' };
 
 // Any of these lets a grant edit a video after upload: add it to a playlist,
-// or set paid promotion, which videos.insert does not reliably take.
+// or change its text or paid promotion.
 // youtube.upload alone cannot; `pnpm worker:auth --with-playlists` adds
 // `youtube`.
 const EDIT_SCOPES = [
@@ -107,10 +108,8 @@ export function isoSeconds(value) {
 const SHORT_MAX_SECONDS = 180;
 
 /**
- * Whether the upload is a Short, whose cover YouTube takes only in Studio
- * (thumbnails.set changes just the 16:9 thumbnail; found 11 Oct 2026): true,
- * false, or null when its length is not known — which the caller counts as
- * a possible Short, as the SPA does.
+ * Whether the upload is a Short: true, false, or null when its length is
+ * not known.
  */
 export function isShortVideo(seconds) {
 	if (!(Number(seconds) > 0)) return null;
@@ -173,8 +172,8 @@ function buildResource(target, options, release) {
 	if (videoLanguage) snippet.defaultAudioLanguage = videoLanguage;
 
 	const resource = { snippet, status };
-	// Only when ticked: an untouched upload sends exactly the request it always
-	// has, and the first ticked one is what proves the part is accepted.
+	// Only when ticked: left out, YouTube counts the video as undeclared
+	// rather than as free of paid promotion (since 16 Nov 2026).
 	if (options.paidPromotion) {
 		resource.paidProductPlacementDetails = { hasPaidProductPlacement: true };
 	}
@@ -503,10 +502,10 @@ async function addToPlaylists(token, videoId, names, log) {
 }
 
 /**
- * Puts the chosen image on the video. Non-fatal, like the playlist add: the
- * video is already up, and YouTube picks a frame itself if this fails.
- * thumbnails.set costs 50 units, takes up to 2 MB, and only works on a channel
- * YouTube has verified — custom thumbnails are a per-channel feature.
+ * Puts the chosen image on the video: a longer video's thumbnail and, since
+ * Nov 2026, a Short's 9:16 cover. thumbnails.set costs 50 units, and only
+ * works on a channel YouTube has verified — custom thumbnails are a
+ * per-channel feature.
  */
 async function setThumbnail(token, videoId, job, pb, log) {
 	const image = await pb.openThumbnail(job);
@@ -530,6 +529,47 @@ async function setThumbnail(token, videoId, job, pb, log) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The cover, tried for up to five minutes while the network or YouTube's
+ * side fails (coverretry.mjs). Never throws: the video is already up, and
+ * YouTube picks a frame itself without one. `{ error }` when it gave up.
+ */
+function setCover(getToken, videoId, job, pb, log) {
+	return withCoverRetries(async () => setThumbnail(await getToken(), videoId, job, pb, log), {
+		retryable: (err) => isNetworkError(err) || err?.status === 429 || err?.status >= 500,
+		log
+	});
+}
+
+/** Why the cover was refused, in one line. */
+function coverRefusal(err) {
+	return err?.status === 403
+		? 'YouTube refused it. Custom thumbnails need a verified channel (youtube.com/verify).'
+		: String(err?.message ?? err).split('\n')[0];
+}
+
+/** Paid promotion as a videos.list answer reports it. */
+export function paidPromotionOf(body) {
+	return body?.items?.[0]?.paidProductPlacementDetails?.hasPaidProductPlacement === true;
+}
+
+/**
+ * Whether YouTube has paid promotion on a video, asked up to three times 5 s
+ * apart since its reads lag its writes; null when it could not be asked.
+ */
+async function readPaidPromotion(token, videoId, log) {
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			if (paidPromotionOf(await api(token, `/videos?part=paidProductPlacementDetails&id=${videoId}`))) return true;
+		} catch (err) {
+			log(`paid promotion could not be read back: ${err.message.split('\n')[0]}`);
+			return null;
+		}
+		if (attempt >= 3) return false;
+		await sleep(5_000);
+	}
+}
 
 /**
  * Waits until YouTube has processed the video and made its own thumbnails,
@@ -885,7 +925,7 @@ async function removeFromPlaylists(token, videoId, names, log) {
  * holds them already — then the playlists it joins or leaves. What could not
  * be done with the playlists comes back with the snippet YouTube answered.
  */
-export async function editYouTube(config, row, edit, { log = () => {} } = {}) {
+export async function editYouTube(config, row, edit, { pb = null, job = null, log = () => {} } = {}) {
 	const { channelId, videoId } = postVideo(row);
 	const { token } = await editingToken(config, channelId, 'editing');
 	const read = await api(token, `/videos?part=snippet&id=${encodeURIComponent(videoId)}`, { kind: 'edit' });
@@ -908,7 +948,29 @@ export async function editYouTube(config, row, edit, { log = () => {} } = {}) {
 	const { add, remove } = playlistChanges(edit.before?.options, edit.options);
 	const notAdded = add.length > 0 ? await addToPlaylists(token, videoId, add, log) : [];
 	const notLeft = remove.length > 0 ? await removeFromPlaylists(token, videoId, remove, log) : [];
-	const notes = [...notAdded.map((n) => `not added to playlist "${n}"`), ...notLeft.map((n) => `still in playlist "${n}"`)];
+	const said = [];
+	const paid = edit.options?.paidPromotion === true;
+	if (paid !== (edit.before?.options?.paidPromotion === true)) {
+		// The text is changed already, so a refusal here is a note, not a failure.
+		try {
+			await api(token, '/videos?part=paidProductPlacementDetails', {
+				kind: 'edit',
+				method: 'PUT',
+				body: JSON.stringify({ id: videoId, paidProductPlacementDetails: { hasPaidProductPlacement: paid } })
+			});
+		} catch (err) {
+			log(`paid promotion not changed: ${err.message}`);
+			said.push(`paid promotion is still ${paid ? 'off' : 'on'}`);
+		}
+	}
+	if (edit.cover) {
+		if (!job?.thumbnail) said.push('its new cover is gone from the upload');
+		else {
+			const { error } = await setCover(async () => token, videoId, job, pb, log);
+			if (error) said.push(`the cover is still the old one (${coverRefusal(error)})`);
+		}
+	}
+	const notes = [...said, ...notAdded.map((n) => `not added to playlist "${n}"`), ...notLeft.map((n) => `still in playlist "${n}"`)];
 	return { snippet: answered, textChanged: answered !== snippet, notAdded, notLeft, notes };
 }
 
@@ -1012,15 +1074,6 @@ export async function publishToYouTube({ target, job, pb, config, log, saveHandl
 	// for the release names it, with the video's Studio page.
 	const todo = [];
 
-	// Paid promotion went with the insert, and the API reads it back as on —
-	// but on 11 Oct 2026 viewers never got the notice until it was ticked in
-	// Studio. So it is always a Studio step; the request stays in case
-	// YouTube starts honouring it.
-	if (options.paidPromotion) {
-		log("paid promotion sent, but YouTube's API does not apply it — tick it in Studio");
-		todo.push('paid promotion');
-	}
-
 	// A long upload (and the wait below) can outlast the hour an access token
 	// lives. A failed refresh must not fail the publish: the video is up, and
 	// a failed row would be uploaded again.
@@ -1046,26 +1099,26 @@ export async function publishToYouTube({ target, job, pb, config, log, saveHandl
 	}
 
 	if (job.thumbnail) {
+		// YouTube wants the processing done first: a cover set before it might
+		// not reach the Short.
 		const { seconds } = await waitForProcessing(freshToken, videoId, log);
-		token = await freshToken();
-		try {
-			await setThumbnail(token, videoId, job, pb, log);
-			if (isShortVideo(seconds) !== false) {
-				log(
-					`${seconds ? 'a Short' : 'length unknown, so possibly a Short'}: its cover is set in Studio — ` +
-						'the image above only becomes the 16:9 thumbnail'
-				);
-				todo.push('Shorts cover');
-			}
-		} catch (err) {
-			log(
-				err.status === 403
-					? 'thumbnail skipped: YouTube refused it. Custom thumbnails need a verified ' +
-							'channel (youtube.com/verify). The video is up without it.'
-					: `thumbnail failed (video is still up): ${err.message}`
-			);
-			todo.push('thumbnail');
+		const what = isShortVideo(seconds) ? 'Shorts cover' : 'thumbnail';
+		const { error } = await setCover(freshToken, videoId, job, pb, log);
+		if (error) {
+			log(`${what} not set (video is still up): ${coverRefusal(error)}`);
+			todo.push(what);
 		}
+		token = await freshToken();
+	}
+
+	// Paid promotion went with the insert, whose answer leaves it out, so it
+	// is read back: only a video YouTube reports it on shows viewers the notice.
+	if (options.paidPromotion) {
+		const on = await readPaidPromotion(token, videoId, log);
+		if (on === false) {
+			log('YouTube did not keep paid promotion — tick it in Studio');
+			todo.push('paid promotion');
+		} else if (on) log('paid promotion is on');
 	}
 
 	return { videoId, url, scheduled: release.scheduled, privacyStatus: got, locked, todo, todoUrl: studioUrl(videoId) };

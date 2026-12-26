@@ -9,6 +9,7 @@ import {
 	processingState,
 	publicPatch,
 	scopeCanEdit,
+	paidPromotionOf,
 	snippetHolds,
 	statusPatch,
 	studioUrl
@@ -152,4 +153,11 @@ test('an edit joins the playlists newly named and leaves those dropped, case asi
 	});
 	assert.deepEqual(playlistChanges({ playlist: 'Birds' }, { playlists: ['Birds'] }), { add: [], remove: [] });
 	assert.deepEqual(playlistChanges(undefined, { playlists: ['Birds'] }), { add: ['Birds'], remove: [] });
+});
+
+test('paid promotion counts as on only when YouTube reports it', () => {
+	assert.equal(paidPromotionOf({ items: [{ paidProductPlacementDetails: { hasPaidProductPlacement: true } }] }), true);
+	assert.equal(paidPromotionOf({ items: [{ paidProductPlacementDetails: { hasPaidProductPlacement: false } }] }), false);
+	assert.equal(paidPromotionOf({ items: [{}] }), false);
+	assert.equal(paidPromotionOf(null), false);
 });

@@ -316,6 +316,25 @@ describe('todoLines', () => {
 		expect(todoLines([], [queued], fresh, { jestr: false })[0].paid).toBeNull();
 	});
 
+	it('lists no Studio step YouTube reports as done, and drops the line with both', () => {
+		const read = (paid: boolean, cover: boolean) =>
+			stat('soon', '2026-10-11 15:06:56.000Z', {
+				data: {
+					paidProductPlacementDetails: { hasPaidProductPlacement: paid },
+					...(cover ? { snippet: { thumbnails: { shortsAspectRatio: { url: 'sar.jpg' } } } } : {})
+				}
+			});
+		const left = (row: StatsRow) => todoLines([row], uploads, fresh, { jestr: false }).find((l) => l.id === 'soon')?.studio;
+		expect(left(read(true, false))).toEqual(['Shorts cover']);
+		expect(left(read(false, true))).toEqual(['paid promotion']);
+		expect(left(read(true, true))).toBeUndefined();
+	});
+
+	it('trusts the tick until the video is read', () => {
+		const sent = { ...upload('new', '2026-10-11 16:00:00.000Z'), options: { paidPromotion: true } };
+		expect(todoLines([], [sent], fresh, { jestr: false })[0].studio).toEqual(['thumbnail']);
+	});
+
 	it('carries the thumbnail and whether it is a Short, once the video is read', () => {
 		const read = stat('soon', '2026-10-11 15:06:56.000Z', {
 			data: { snippet: { thumbnails: { medium: { url: 'https://i.ytimg.com/vi/soon/mqdefault.jpg' } } } }

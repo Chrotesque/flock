@@ -155,7 +155,7 @@ export interface UploadJob {
 	title: string;
 	description: string;
 	video: string;
-	/** Optional custom thumbnail for YouTube, capped at YouTube's own 2 MB. */
+	/** Optional custom cover for YouTube, up to 10 MB. */
 	thumbnail?: string;
 	/** Optional custom cover for the Instagram reel, capped at Instagram's own 8 MB. */
 	cover?: string;

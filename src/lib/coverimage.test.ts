@@ -76,7 +76,7 @@ describe('which picture each platform gets', () => {
 
 	it('is the one picture while linked', () => {
 		expect(imageSlot('tiktok', true, all)).toBe('thumbnail');
-		expect(imageGroups(all, true)).toEqual([{ slot: 'thumbnail', platforms: ['instagram', 'tiktok', 'facebook'] }]);
+		expect(imageGroups(all, true)).toEqual([{ slot: 'thumbnail', platforms: ['youtube', 'instagram', 'tiktok', 'facebook'] }]);
 	});
 
 	it("unlinked, gives TikTok Instagram's picture, or Facebook's without Instagram", () => {
@@ -85,14 +85,15 @@ describe('which picture each platform gets', () => {
 		expect(imageSlot('tiktok', false, all)).toBe('cover');
 		expect(imageSlot('tiktok', false, ['tiktok', 'facebook'])).toBe('thumbnail');
 		expect(imageGroups(all, false)).toEqual([
-			{ slot: 'cover', platforms: ['instagram', 'tiktok'] },
-			{ slot: 'thumbnail', platforms: ['facebook'] }
+			{ slot: 'thumbnail', platforms: ['youtube', 'facebook'] },
+			{ slot: 'cover', platforms: ['instagram', 'tiktok'] }
 		]);
 	});
 
-	it('leaves out the platforms that take no picture', () => {
-		expect(imageGroups(['youtube'], true)).toEqual([]);
-		expect(imageGroups(['youtube', 'tiktok'], true)).toEqual([{ slot: 'thumbnail', platforms: ['tiktok'] }]);
+	it('gives YouTube the picture too, alone or with TikTok taking it', () => {
+		expect(imageGroups(['youtube'], true)).toEqual([{ slot: 'thumbnail', platforms: ['youtube'] }]);
+		expect(imageGroups(['youtube', 'tiktok'], false)).toEqual([{ slot: 'thumbnail', platforms: ['youtube', 'tiktok'] }]);
+		expect(imageProblem({ type: 'image/png', size: 9 * MB }, 'youtube')).toBe('');
 	});
 });
 
@@ -105,6 +106,9 @@ describe("TikTok's Cover box note", () => {
 		);
 		expect(tiktokImageNote(['instagram', 'tiktok', 'facebook'], false, jpg)).toBe("Uses Instagram's cover: cover.jpg.");
 		expect(tiktokImageNote(['tiktok', 'facebook'], false, jpg)).toBe("Uses Facebook's cover: cover.jpg.");
+		expect(tiktokImageNote(['youtube', 'instagram', 'tiktok', 'facebook'], true, jpg)).toBe(
+			'Uses the cover picked for YouTube, Instagram and Facebook: cover.jpg.'
+		);
 		expect(tiktokImageNote(['tiktok'], true, jpg)).toBe('Uses the cover image: cover.jpg.');
 	});
 

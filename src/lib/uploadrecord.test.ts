@@ -26,6 +26,7 @@ const record: UploadRecord = {
 	others: [{ name: 'cut.mp4', platforms: ['tiktok'] }],
 	destination: { label: 'Archive', path: '\\\\nas\\archive' },
 	cover: null,
+	youtubeCover: { name: 'cover.jpg', size: 2048 },
 	facebookCover: { name: 'cover.jpg', size: 2048 },
 	tiktokCover: { name: 'cover.jpg', size: 2048 },
 	devtest: [],

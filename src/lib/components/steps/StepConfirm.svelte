@@ -42,6 +42,7 @@
 	import { CAMPAIGN_OPTION } from '$lib/jestrcampaign';
 	import { TRIAL_OPTION, isTrial, trialWords } from '$lib/trialreel';
 	import { hasPaidLabel } from '$lib/paidpartnership';
+	import { hasPaidPromotion } from '$lib/studio';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import { playlistsOf } from '$lib/playlists';
 	import type { PlanRow } from '$lib/plan';
@@ -357,7 +358,7 @@
 				{ key: 'image', label: 'Cover', noun: 'cover', platforms: imagePlatforms, file: draft.thumbnail }
 			];
 		}
-		// Unlinked: Instagram's and Facebook's pictures, TikTok on one of them.
+		// Unlinked: Instagram's picture and YouTube's and Facebook's, TikTok on one of them.
 		return imageGroups(imagePlatforms, false).map((group) => ({
 			key: `image-${group.slot}`,
 			label: 'Cover',
@@ -723,7 +724,7 @@
 							<span class="dot">·</span>{titles.length > 1 ? 'playlists' : 'playlist'}: {titles.join(', ')}
 						{/if}
 						<!-- TikTok's disclosure has its own label line above, in TikTok's words. -->
-						{#if row.platform === 'youtube' && row.options.paidPromotion}
+						{#if row.platform === 'youtube' && hasPaidPromotion(row.options)}
 							<span class="dot">·</span>paid promotion
 						{/if}
 						{#if row.platform === 'instagram' && isTrial(row.options)}

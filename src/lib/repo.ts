@@ -526,7 +526,7 @@ export interface CreateJobInput {
 	 */
 	file: File | null;
 	source: { path: string; name: string; size: number; local?: boolean } | null;
-	/** Optional custom thumbnail. Only YouTube does anything with it. */
+	/** Optional custom cover for YouTube: a Short's 9:16 cover, a longer video's thumbnail. */
 	thumbnail: File | null;
 	/** Optional custom cover for Instagram's reel. */
 	cover: File | null;
@@ -1094,7 +1094,7 @@ export function subscribeTargets(onChange: () => void): () => void {
 
 /**
  * flock's YouTube uploads since the list began: those YouTube has, each with
- * its thumbnail and paid promotion to set in Studio, and those still on their
+ * what is left to set in Studio, and those still on their
  * way (no link yet).
  */
 export async function loadTodoUploads(since: string): Promise<UploadRow[]> {
@@ -1947,7 +1947,7 @@ export async function applyEdit(jobId: string, steps: EditStep[], added: TargetP
  */
 export async function updateJobImages(
 	jobId: string,
-	images: Partial<Record<'cover' | 'facebook_cover' | 'tiktok_cover', File | null>>
+	images: Partial<Record<'thumbnail' | 'cover' | 'facebook_cover' | 'tiktok_cover', File | null>>
 ): Promise<void> {
 	assertDeviceNamed();
 	if (Object.keys(images).length === 0) return;

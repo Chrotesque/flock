@@ -212,9 +212,10 @@
 	});
 
 	let playerOpen = $state(false);
-	// The reel covers as sent: Instagram's, and Facebook's since 0.16.2.
+	// The covers as sent: Instagram's, Facebook's since 0.16.2, YouTube's since 0.28.2.
 	let covers = $derived.by(() => {
 		const list = [
+			{ who: 'YouTube', file: job?.thumbnail ?? '', sent: record?.youtubeCover ?? null },
 			{ who: 'Instagram', file: job?.cover ?? '', sent: record?.cover ?? null },
 			{ who: 'Facebook', file: job?.facebook_cover ?? '', sent: record?.facebookCover ?? null }
 		];

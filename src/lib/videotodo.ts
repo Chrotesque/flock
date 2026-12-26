@@ -1,5 +1,5 @@
 import { kindOf, type VideoKind } from './videokind';
-import { studioTasks, studioUrl, videoIdOf } from './studio';
+import { hasPaidPromotion, studioTasks, studioUrl, videoIdOf } from './studio';
 import { LABEL_MISSING, hasPaidLabel } from './paidpartnership';
 
 /**
@@ -8,7 +8,8 @@ import { LABEL_MISSING, hasPaidLabel } from './paidpartnership';
  * page in Studio.
  *
  * - Studio: every flock upload YouTube has, for its thumbnail (a Short's
- *   cover) and paid promotion, which flock does not set (studio.ts).
+ *   cover) and paid promotion, each until YouTube reports it (studio.ts):
+ *   what flock sent and YouTube took is not listed.
  *   Opening it through the icon counts as done.
  * - Instagram: the same upload's reel, for its Paid partnership label,
  *   which is added in the Instagram app unless the upload was ticked for it
@@ -20,8 +21,8 @@ import { LABEL_MISSING, hasPaidLabel } from './paidpartnership';
  * Beside that, each line says whether YouTube reports paid promotion on
  * the video (`paid`), from the stats row: tested on 12 Oct 2026 with an
  * untouched private upload, which read false until it was ticked in Studio
- * and true on the next read. It only informs — the click is still the
- * record — since "not ticked" is also right for a video without any.
+ * and true on the next read. Reported, the step is done; "not ticked" is
+ * also right for a video without any, so there the click is the record.
  * - Jestr, only with the Jestr extension on (extensions.ts `jestrOn`): every video gone public
  *   on a connected channel — through flock or not — until its Jestr button
  *   says it is linked on jestr.gg. Jestr has no API (checked 11 Oct 2026: no
@@ -110,7 +111,8 @@ export interface StatsRow {
 		snippet?: {
 			channelId?: string;
 			channelTitle?: string;
-			thumbnails?: { medium?: { url?: string }; maxres?: { url?: string } };
+			/** `shortsAspectRatio` is there only for a Short with a custom cover. */
+			thumbnails?: { medium?: { url?: string }; maxres?: { url?: string }; shortsAspectRatio?: { url?: string } };
 		};
 		status?: { publishAt?: string };
 		liveStreamingDetails?: Record<string, unknown>;
@@ -119,7 +121,7 @@ export interface StatsRow {
 }
 
 export const STATS_FIELDS =
-	'video_id,title,published_at,duration,privacy,data.snippet.channelId,data.snippet.channelTitle,data.status.publishAt,data.liveStreamingDetails,data.paidProductPlacementDetails.hasPaidProductPlacement,data.snippet.thumbnails.medium.url,data.snippet.thumbnails.maxres.url';
+	'video_id,title,published_at,duration,privacy,data.snippet.channelId,data.snippet.channelTitle,data.status.publishAt,data.liveStreamingDetails,data.paidProductPlacementDetails.hasPaidProductPlacement,data.snippet.thumbnails.medium.url,data.snippet.thumbnails.maxres.url,data.snippet.thumbnails.shortsAspectRatio.url';
 
 /** A flock YouTube upload (`upload_targets` row) with only what the list reads. */
 export interface UploadRow {
@@ -133,9 +135,10 @@ export interface UploadRow {
 	/** `pending` (queued) and `publishing` (uploading) are the waiting ones. */
 	status?: string;
 	created?: string;
+	options?: { paidPromotion?: boolean };
 }
 
-export const UPLOAD_FIELDS = 'id,job,account,title,remote_url,status,created';
+export const UPLOAD_FIELDS = 'id,job,account,title,remote_url,status,created,options.paidPromotion';
 
 /** A flock Instagram reel (`upload_targets` row) with only what the list reads. */
 export interface TodoReelRow {
@@ -474,7 +477,11 @@ export function todoLines(
 		const step = reel ? instagramStep(reel, state) : null;
 		if (step) lineFor(id, at, upload.title, upload.account).instagram = step;
 		if (state.studio.includes(id)) continue;
-		lineFor(id, at, upload.title, upload.account).studio = studioTasks(stat?.duration);
+		lineFor(id, at, upload.title, upload.account).studio = studioTasks(stat?.duration, {
+			cover: Boolean(stat?.data?.snippet?.thumbnails?.shortsAspectRatio?.url),
+			// Before the video is read, what flock sent; then what YouTube reports.
+			paid: stat ? stat.data?.paidProductPlacementDetails?.hasPaidProductPlacement === true : hasPaidPromotion(upload.options)
+		});
 	}
 
 	if (options.jestr) {

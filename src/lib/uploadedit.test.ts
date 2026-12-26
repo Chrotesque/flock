@@ -208,7 +208,7 @@ describe('planEdit', () => {
 				now: NOW
 			});
 			expect(visibility.refused).toEqual([
-				'YouTube: YouTube has the video already, so only its title, description, tags and playlists can change — not Visibility.'
+				'YouTube: YouTube has the video already, so only its title, description, tags, playlists, paid promotion and cover can change — not Visibility.'
 			]);
 			const now = planEdit({ posts: [yt], baseline: { youtube: base }, opened: ['youtube'], rows: [ytRow({ immediate: true })], now: NOW });
 			expect(now.refused).toEqual(["YouTube: YouTube holds it for its time — release it from the Calendar's menu instead."]);

@@ -290,6 +290,7 @@
 		group: Group,
 		everyGroup: Group[],
 		cover: File | null,
+		youtubeCover: File | null,
 		facebookCover: File | null,
 		tiktokCover: File | null
 	): UploadRecord {
@@ -349,6 +350,7 @@
 				})),
 			destination: destination ? { label: destination.label, path: destination.path } : null,
 			cover: cover ? { name: cover.name, size: cover.size } : null,
+			youtubeCover: youtubeCover ? { name: youtubeCover.name, size: youtubeCover.size } : null,
 			facebookCover: facebookCover ? { name: facebookCover.name, size: facebookCover.size } : null,
 			tiktokCover: tiktokCover ? { name: tiktokCover.name, size: tiktokCover.size } : null,
 			devtest: extensionsActive(),
@@ -387,14 +389,13 @@
 	}
 
 	/**
-	 * The reel covers for a video's posts, each only for a platform on it
-	 * that it fits — the picker has already said when it does not. YouTube
-	 * gets no thumbnail any more (coverimage.ts).
+	 * The covers for a video's posts, each only for a platform on it that it
+	 * fits — the picker has already said when it does not.
 	 */
 	function coversFor(platforms: PlatformId[]) {
 		const coverFor = (platform: ImagePlatform) =>
 			platforms.includes(platform) && imageFits(draft.imageFor(platform), platform) ? draft.imageFor(platform) : null;
-		return { cover: coverFor('instagram'), facebookCover: coverFor('facebook'), tiktokCover: coverFor('tiktok') };
+		return { cover: coverFor('instagram'), youtubeCover: coverFor('youtube'), facebookCover: coverFor('facebook'), tiktokCover: coverFor('tiktok') };
 	}
 
 	/** A post as its row is written. */
@@ -436,14 +437,14 @@
 			transfer: Boolean(file),
 			local: Boolean(nasFile?.local)
 		};
-		const { cover, facebookCover, tiktokCover } = coversFor(group.platforms);
+		const { cover, youtubeCover, facebookCover, tiktokCover } = coversFor(group.platforms);
 		const job = await createJob(
 			{
 				title: label.title,
 				description: label.description,
 				file,
 				source: nasFile,
-				thumbnail: null,
+				thumbnail: youtubeCover,
 				cover,
 				facebookCover,
 				tiktokCover,
@@ -453,7 +454,7 @@
 				product: draft.product.trim(),
 				formatTest: general.value.formatTests && formatTests.byId(draft.formatTest)?.status === 'active' ? draft.formatTest : '',
 				targets: group.rows.map(targetPlan),
-				record: $state.snapshot(recordFor(group, everyGroup, cover, facebookCover, tiktokCover)) as UploadRecord
+				record: $state.snapshot(recordFor(group, everyGroup, cover, youtubeCover, facebookCover, tiktokCover)) as UploadRecord
 			},
 			onProgress
 		);
@@ -523,6 +524,7 @@
 		if (!kept) return { fields, changed };
 		const covers = coversFor(kept.platforms);
 		const map = [
+			['youtube', 'thumbnail', covers.youtubeCover],
 			['instagram', 'cover', covers.cover],
 			['facebook', 'facebook_cover', covers.facebookCover],
 			['tiktok', 'tiktok_cover', covers.tiktokCover]
@@ -623,8 +625,8 @@
 
 	/** A group's record, its covers as they go out. */
 	function recordOf(group: Group, everyGroup: Group[]): UploadRecord {
-		const { cover, facebookCover, tiktokCover } = coversFor(group.platforms);
-		return $state.snapshot(recordFor(group, everyGroup, cover, facebookCover, tiktokCover)) as UploadRecord;
+		const { cover, youtubeCover, facebookCover, tiktokCover } = coversFor(group.platforms);
+		return $state.snapshot(recordFor(group, everyGroup, cover, youtubeCover, facebookCover, tiktokCover)) as UploadRecord;
 	}
 
 	async function confirm() {

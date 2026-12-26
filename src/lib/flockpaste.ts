@@ -15,8 +15,8 @@ import type { Brand, PlatformId } from './types';
  *     "brand": "Paper Moon",
  *     "product": "Lantern Keep: The Long Night",
  *     "thumbnail": "C:/Users/me/Pictures/thumb.png",
- *     "youtube":   { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "schedule": "2026-10-13 18:00" },
- *     "instagram": { "caption": "…", "schedule": "2026-10-13 19:30" },
+ *     "youtube":   { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "paidPromotion": true, "schedule": "2026-10-13 18:00" },
+ *     "instagram": { "caption": "…", "paidPartnership": true, "schedule": "2026-10-13 19:30" },
  *     "tiktok":    { "caption": "…", "schedule": "now" }
  *   }
  *
@@ -26,9 +26,11 @@ import type { Brand, PlatformId } from './types';
  * `product` is what the video is about (the game), for the whole upload: it
  * fills the Details step's Product name box. `formatTest` names one of the
  * brand's running format tests (formattest.ts) the upload is part of.
+ * YouTube's `paidPromotion` and Instagram's `paidPartnership` tick (true) or
+ * untick (false) that platform's box; left out, the box stays as it is.
  *
  * Only text and what is written alongside it travel this way. TikTok's
- * audience, comments, Duet, Stitch and disclosure, and paid promotion, are
+ * audience, comments, Duet, Stitch and disclosure are
  * never read from a block: TikTok's guidelines want each picked by hand on
  * every post, and a pre-fill is the default they forbid.
  */
@@ -44,6 +46,10 @@ export interface PastedPlatform {
 	tags?: string[];
 	/** YouTube's playlists, by title; empty for none. */
 	playlists?: string[];
+	/** YouTube's paid promotion, ticked or not. */
+	paidPromotion?: boolean;
+	/** Instagram's Paid partnership label, ticked or not. */
+	paidPartnership?: boolean;
 	/** The release slot in local time, or 'now' to go out the moment the worker sees it. */
 	schedule?: Slot | 'now';
 }
@@ -192,6 +198,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const TOP_KEYS = new Set(['flock', 'brand', 'product', 'thumbnail', 'formattest', 'format_test']);
 const PLATFORM_KEYS = new Set(['title', 'description', 'caption', 'tags', 'playlist', 'playlists', 'schedule']);
+/** The one tick a platform has of its own, true or false. */
+const TICKS: Partial<Record<PlatformId, 'paidPromotion' | 'paidPartnership'>> = {
+	youtube: 'paidPromotion',
+	instagram: 'paidPartnership'
+};
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -288,6 +299,7 @@ function readPlatform(
 	const out: PastedPlatform = {};
 
 	for (const key of Object.keys(value)) {
+		if (key === TICKS[id]) continue;
 		if (!PLATFORM_KEYS.has(key) && !claimed.includes(key)) notes.push(`${def.label}: ignored "${key}".`);
 	}
 
@@ -329,6 +341,13 @@ function readPlatform(
 			);
 			out.playlists = cleanPlaylists(given.filter((v): v is string => typeof v === 'string'));
 		} else notes.push(`${def.label} has no playlists.`);
+	}
+
+	const tick = TICKS[id];
+	if (tick && value[tick] !== undefined) {
+		const on = value[tick];
+		if (typeof on === 'boolean') out[tick] = on;
+		else notes.push(`${def.label}: ignored "${tick}" — it is true or false.`);
 	}
 
 	if (value.schedule !== undefined) {
@@ -420,6 +439,8 @@ export function filledSummary(id: PlatformId, entry: PastedPlatform): string {
 		const n = entry.playlists.length;
 		parts.push(n === 0 ? 'no playlist' : n === 1 ? 'playlist' : `${n} playlists`);
 	}
+	if (entry.paidPromotion !== undefined) parts.push(entry.paidPromotion ? 'paid promotion' : 'no paid promotion');
+	if (entry.paidPartnership !== undefined) parts.push(entry.paidPartnership ? 'paid partnership label' : 'no paid partnership label');
 	if (entry.schedule) parts.push(entry.schedule === 'now' ? 'out on pickup' : formatSchedule(entry.schedule.date, entry.schedule.time));
 	return parts.join(', ') || 'ticked, nothing to fill';
 }

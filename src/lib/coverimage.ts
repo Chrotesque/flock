@@ -1,37 +1,41 @@
 import type { PlatformId } from './types';
 
 /**
- * The cover image: the reel covers of Instagram and Facebook, the platforms
- * whose APIs take a picture. Facebook joined in v0.16.2, once a test reel
- * showed its cover on the Page's Reels tab (14 Oct 2026). YouTube's
- * thumbnail was dropped in v0.11.7 (the user's call): `thumbnails.set` only
- * ever changed a Short's 16:9 thumbnail, never the cover the Shorts feed
- * shows (studio.ts). TikTok's Direct Post API takes only a cover *time*
+ * The cover image: the covers of Instagram, Facebook and YouTube, the
+ * platforms whose APIs take a picture. Facebook joined in v0.16.2, once a test reel
+ * showed its cover on the Page's Reels tab (14 Oct 2026). YouTube was
+ * out from v0.11.7 to v0.28.1, while `thumbnails.set` changed only a Short's
+ * 16:9 thumbnail; since Nov 2026 it sets the 9:16 cover too (studio.ts). TikTok's Direct Post API takes only a cover *time*
  * (`video_cover_timestamp_ms`, checked 11 Oct 2026), so since v0.16.44 its
  * image is put into the video itself — held 0.2 s at the end (the default)
  * or the beginning, the cover time pointed at it (worker/tiktokcover.mjs).
  * TikTok has no picker of its own since v0.16.45 (the user's call): it
- * takes the picture picked for Instagram or Facebook (`imageSlot`), and its
+ * takes the picture picked for one of the others (`imageSlot`), and its
  * Cover box only says where in the video it goes. The image is checked against every platform it would go to, and one it
  * does not fit uses its frame instead — said beside the picker, never
  * decided silently at confirm.
  */
-export type ImagePlatform = 'instagram' | 'facebook' | 'tiktok';
+export type ImagePlatform = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
 
-export const IMAGE_PLATFORMS: readonly ImagePlatform[] = ['instagram', 'facebook', 'tiktok'];
+export const IMAGE_PLATFORMS: readonly ImagePlatform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 
 /** The platforms the Cover box picks a picture for; TikTok takes one of theirs. */
-export const PICKED_PLATFORMS: readonly ImagePlatform[] = ['instagram', 'facebook'];
+export const PICKED_PLATFORMS: readonly ImagePlatform[] = ['youtube', 'instagram', 'facebook'];
 
-const NAMES: Record<ImagePlatform, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
+const NAMES: Record<ImagePlatform, string> = {
+	youtube: 'YouTube',
+	instagram: 'Instagram',
+	facebook: 'Facebook',
+	tiktok: 'TikTok'
+};
 
 /** The draft's two pictures: `thumbnail` (the name pastes and saved drafts use) and `cover`. */
 export type ImageSlot = 'thumbnail' | 'cover';
 
 /**
  * Which picture a platform gets. Linked, all get `thumbnail`; unlinked,
- * Instagram gets `cover` and Facebook keeps `thumbnail`, and TikTok takes
- * Instagram's when Instagram is in the upload, else Facebook's.
+ * Instagram gets `cover`, YouTube and Facebook share `thumbnail`, and TikTok
+ * takes Instagram's when Instagram is in the upload, else theirs.
  */
 export function imageSlot(platform: ImagePlatform, linked: boolean, active: readonly PlatformId[]): ImageSlot {
 	if (linked) return 'thumbnail';
@@ -67,9 +71,9 @@ export function tiktokImageNote(
 	const picked = PICKED_PLATFORMS.filter((p) => active.includes(p)).map((p) => NAMES[p]);
 	if (file) {
 		const from = !linked
-			? `${NAMES[active.includes('instagram') ? 'instagram' : 'facebook']}'s cover`
+			? `${active.includes('instagram') ? NAMES.instagram : picked.join(' and ')}'s cover`
 			: picked.length > 0
-				? `the cover picked for ${picked.join(' and ')}`
+				? `the cover picked for ${listed(picked, 'and')}`
 				: 'the cover image';
 		const problem = imageProblem(file, 'tiktok');
 		return problem
@@ -77,10 +81,15 @@ export function tiktokImageNote(
 			: `Uses ${from}: ${file.name}.`;
 	}
 	if (picked.length > 0) {
-		return `No cover image yet: pick one while writing for ${picked.join(' or ')}. Without one, TikTok uses its cover frame.`;
+		return `No cover image yet: pick one while writing for ${listed(picked, 'or')}. Without one, TikTok uses its cover frame.`;
 	}
 	// Names no other platform: the upload may be TikTok's alone.
 	return 'No cover image in this upload, so TikTok uses its cover frame.';
+}
+
+/** "A", "A and B", "A, B and C". */
+function listed(names: string[], word: 'and' | 'or'): string {
+	return names.length < 3 ? names.join(` ${word} `) : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`;
 }
 
 interface Limit {
@@ -92,6 +101,14 @@ interface Limit {
 }
 
 export const IMAGE_LIMITS: Record<ImagePlatform, Limit> = {
+	// thumbnails.set takes up to 50 MB since Sep 2026; the cap is flock's own,
+	// the job's `thumbnail` field.
+	youtube: {
+		bytes: 10 * 1024 * 1024,
+		types: ['image/jpeg', 'image/png'],
+		formats: 'JPEG or PNG',
+		fallback: 'shows a frame it picks'
+	},
 	instagram: {
 		bytes: 8 * 1024 * 1024,
 		types: ['image/jpeg', 'image/png'],

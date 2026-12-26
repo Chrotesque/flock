@@ -1,6 +1,7 @@
 import { PLATFORMS } from './platforms';
 import { actionPlan, readRequest, type ActionPost } from './postactions';
 import { landReason, lockReason, SYNCED } from './reschedule';
+import { PAID_PROMOTION_OPTION } from './studio';
 import { optionName } from './uploadrecord';
 import type { OptionValues, PlatformId, UploadTarget } from './types';
 
@@ -13,8 +14,8 @@ import type { OptionValues, PlatformId, UploadTarget } from './types';
  * yet taken up, or failed with nothing on the platform — is the page's to
  * rewrite: text, options, time, cover, even the video. A YouTube video or
  * Facebook reel the platform already holds for its time is the worker's
- * (worker/requests.mjs): YouTube's title, description, tags and playlists,
- * Facebook's caption and cover change through their APIs, the time through
+ * (worker/requests.mjs): YouTube's title, description, tags, playlists,
+ * paid promotion and cover, Facebook's caption and cover change through their APIs, the time through
  * the move the Calendar already makes, nothing else; another video goes up
  * as a new upload, the old one deleted there. Anything out already, being
  * sent, or about to be, is left as it is: it opens locked, with why.
@@ -107,15 +108,16 @@ export function changedAnything(changes: EditChanges): boolean {
 
 /**
  * The option keys YouTube lets a video it holds change through the API:
- * the tags (the list sent, and the boxes it was put together from) and the
- * playlists. Visibility, category, languages and the rest went in with the
+ * the tags (the list sent, and the boxes it was put together from), the
+ * playlists and paid promotion. Visibility, category, languages and the rest went in with the
  * upload and stay.
  */
 export const YOUTUBE_EDITABLE: readonly string[] = [
 	'tags',
 	...(PLATFORMS.youtube.tagBudget?.keys ?? []),
 	'playlists',
-	'playlist'
+	'playlist',
+	PAID_PROMOTION_OPTION
 ];
 
 /**
@@ -124,7 +126,7 @@ export const YOUTUBE_EDITABLE: readonly string[] = [
  * caption and a new cover; it has no options to change.
  */
 const WORKER_EDITABLE: Partial<Record<PlatformId, { keys: readonly string[]; words: string }>> = {
-	youtube: { keys: YOUTUBE_EDITABLE, words: 'its title, description, tags and playlists' },
+	youtube: { keys: YOUTUBE_EDITABLE, words: 'its title, description, tags, playlists, paid promotion and cover' },
 	facebook: { keys: [], words: 'its caption and cover' }
 };
 

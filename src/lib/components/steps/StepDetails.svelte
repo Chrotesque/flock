@@ -74,6 +74,7 @@
 	import { portal } from '$lib/portal';
 	import { TRIALS_SETTING, SHARE_SETTING, isTrial, trialWords, withTrial } from '$lib/trialreel';
 	import { hasPaidLabel, withPaidLabel } from '$lib/paidpartnership';
+	import { hasPaidPromotion, withPaidPromotion } from '$lib/studio';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import type { PlatformId, PlaylistIndex, TextTemplate } from '$lib/types';
 
@@ -139,18 +140,18 @@
 		if (composing === 'instagram') void storageUsage.load();
 	});
 	let tiktokActive = $derived(draft.activePlatforms.includes('tiktok'));
-	// The image box is the cover of Instagram's and Facebook's reels. TikTok
+	// The image box is the cover of YouTube, Instagram and Facebook. TikTok
 	// takes one of their pictures — put into its video by the worker since
 	// v0.16.44 — and has no picker of its own since v0.16.45 (the user's
 	// call), so its box only says where in the video the picture goes
-	// (coverimage.ts). YouTube's thumbnail was dropped in v0.11.7.
+	// (coverimage.ts).
 	let imagePlatforms = $derived(draft.activePlatforms.filter(isImagePlatform));
 	let imageComposing = $derived(composing && isImagePlatform(composing) ? composing : null);
 	let showImageBox = $derived(imagePlatforms.length > 0 && imageComposing !== null);
 	let tiktokImageBox = $derived(imageComposing === 'tiktok');
 	// The picture the box in view picks: linked, one for both; unlinked, the
 	// platform in view's own. TikTok takes one of them too (Instagram's, else
-	// Facebook's), but its box is its own, so the picker boxes leave it out
+	// the other), but its box is its own, so the picker boxes leave it out
 	// (v0.16.46, the user's call).
 	let imageGroup = $derived(
 		imageGroups(draft.activePlatforms, draft.imagesLinked).find(
@@ -168,12 +169,14 @@
 	let imageBoxDone = $derived(
 		imageBoxFile !== null && imageBoxPlatforms.every((p) => imageFits(imageBoxFile, p))
 	);
-	// Only Instagram and Facebook have pictures to link; with one of them
-	// ticked the switch shows only for a draft that was unlinked.
-	let pickedCount = $derived(
-		draft.activePlatforms.filter((p) => isImagePlatform(p) && PICKED_PLATFORMS.includes(p)).length
+	// Unlinked, Instagram has its own picture and YouTube and Facebook share
+	// the other, so there is something to link only with Instagram and one of
+	// them ticked — or for a draft that was unlinked.
+	let linkable = $derived(
+		draft.activePlatforms.includes('instagram') &&
+			draft.activePlatforms.some((p) => p !== 'instagram' && isImagePlatform(p) && PICKED_PLATFORMS.includes(p))
 	);
-	let showLinkSwitch = $derived(!tiktokImageBox && (pickedCount > 1 || !draft.imagesLinked));
+	let showLinkSwitch = $derived(!tiktokImageBox && (linkable || !draft.imagesLinked));
 	// The boxes follow the pill being composed, like the playlist box: the
 	// TikTok box shows only while TikTok is.
 	let showTiktokBox = $derived(tiktokActive && composing === 'tiktok');
@@ -210,8 +213,7 @@
 	// be a saved default, and a default of "yes" would mislabel every other
 	// video. TikTok's commercial-content disclosure, its Content Disclosure
 	// Setting — inside the TikTok box, in TikTok's words, since v0.11.8.
-	// YouTube's paid-promotion flag never reached viewers through the API
-	// (studio.ts), so that is ticked in Studio by hand.
+	// YouTube's paid promotion has a box of its own (studio.ts).
 	let paidPromotion = $derived(Boolean(draft.overrides.tiktok?.discloseContent));
 
 	function setPaidPromotion(on: boolean) {
@@ -825,8 +827,8 @@
 		aria-checked={draft.imagesLinked}
 		aria-label="Same image for every platform that takes one"
 		title={draft.imagesLinked
-			? 'One image for every platform that takes one. Switch off to give each its own.'
-			: 'Each platform gets its own image. Switch on to use one for all.'}
+			? 'One image for every platform that takes one. Switch off to give Instagram its own.'
+			: 'Instagram has its own image; the others share one. Switch on to use one for all.'}
 		onclick={() => draft.linkImages(!draft.imagesLinked)}
 	>
 		<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
@@ -1420,6 +1422,19 @@
 					{#if storageUsage.missing}
 						<p class="boxnote warn">{storageUsage.missing}</p>
 					{/if}
+				{/if}
+			</FoldBox>
+		{/if}
+
+		{#if composing === 'youtube'}
+			<FoldBox label="Paid Promotion" platforms={['youtube']}>
+				<Checkbox
+					checked={hasPaidPromotion(draft.overrides.youtube)}
+					label="Includes paid promotion"
+					onchange={(next) => (draft.overrides = withPaidPromotion(draft.overrides, next))}
+				/>
+				{#if hasPaidPromotion(draft.overrides.youtube)}
+					<p class="boxnote">YouTube shows viewers “Includes paid promotion” when the video starts.</p>
 				{/if}
 			</FoldBox>
 		{/if}

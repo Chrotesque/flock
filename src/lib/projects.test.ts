@@ -30,12 +30,12 @@ function row(patch: Partial<ProjectRow>): ProjectRow {
 }
 
 describe('withoutHandPicked', () => {
-	it('drops what TikTok wants picked by hand, and paid promotion', () => {
+	it("drops what TikTok wants picked by hand, and keeps YouTube's paid promotion", () => {
 		const out = withoutHandPicked({
 			tiktok: { privacy: 'Public', allowComments: true, coverFrame: 2 },
 			youtube: { paidPromotion: true, tagsOther: ['a'] }
 		});
-		expect(out.overrides).toEqual({ tiktok: { coverFrame: 2 }, youtube: { tagsOther: ['a'] } });
+		expect(out.overrides).toEqual({ tiktok: { coverFrame: 2 }, youtube: { paidPromotion: true, tagsOther: ['a'] } });
 		expect(out.dropped).toBe(true);
 	});
 
@@ -84,7 +84,7 @@ describe('readSavedDraft', () => {
 			formatTest: '',
 			texts: { youtube: { title: 'T', description: 'D' } },
 			selected: { youtube: true },
-			overrides: { youtube: { tagsOther: ['a', 'b'] } },
+			overrides: { youtube: { tagsOther: ['a', 'b'], paidPromotion: true } },
 			schedule: { youtube: { date: '2026-10-12', time: '08:00' } },
 			immediate: { tiktok: true },
 			profile: { youtube: 'pr1' },

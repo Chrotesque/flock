@@ -107,13 +107,13 @@ const collections = [
 			// The video itself, parked on the NAS so publishing no longer needs
 			// this PC to be online.
 			{ type: 'file', name: 'video', maxSelect: 1, maxSize: 5368709120 },
-			// A custom thumbnail for YouTube. The 2 MB cap is YouTube's own for
-			// thumbnails.set, so anything that fits here can be set there.
+			// YouTube's cover (thumbnails.set, which takes up to 50 MB since Sep
+			// 2026): a Short's 9:16 cover, a longer video's thumbnail.
 			{
 				type: 'file',
 				name: 'thumbnail',
 				maxSelect: 1,
-				maxSize: 2097152,
+				maxSize: 10485760,
 				mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 			},
 			// A custom cover for the Instagram reel, portrait where the thumbnail

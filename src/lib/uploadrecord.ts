@@ -32,6 +32,7 @@ export interface UploadRecord {
 	/** Instagram's cover image, as sent with this job. */
 	cover: { name: string; size: number } | null;
 	/** Facebook's cover image, as sent with this job (since 0.16.2; absent before). */
+	youtubeCover?: { name: string; size: number } | null;
 	facebookCover?: { name: string; size: number } | null;
 	/** TikTok's cover image, put into the video at the start or the end (its options' coverImageAt). */
 	tiktokCover?: { name: string; size: number } | null;
@@ -154,6 +155,7 @@ export function readUploadRecord(raw: unknown): UploadRecord | null {
 	const source = str(video.source);
 	const destination = obj(r.destination);
 	const cover = obj(r.cover);
+	const youtubeCover = obj(r.youtubeCover);
 	const facebookCover = obj(r.facebookCover);
 	const tiktokCover = obj(r.tiktokCover);
 	return {
@@ -178,6 +180,7 @@ export function readUploadRecord(raw: unknown): UploadRecord | null {
 		}),
 		destination: r.destination ? { label: str(destination.label), path: str(destination.path) } : null,
 		cover: r.cover ? { name: str(cover.name), size: num(cover.size) } : null,
+		youtubeCover: r.youtubeCover ? { name: str(youtubeCover.name), size: num(youtubeCover.size) } : null,
 		facebookCover: r.facebookCover ? { name: str(facebookCover.name), size: num(facebookCover.size) } : null,
 		tiktokCover: r.tiktokCover ? { name: str(tiktokCover.name), size: num(tiktokCover.size) } : null,
 		devtest: strings(r.devtest),
@@ -216,6 +219,7 @@ export function recordFromJob(job: UploadJob, targets: UploadTarget[]): UploadRe
 		others: [],
 		destination: job.destination_path ? { label: job.destination_label, path: job.destination_path } : null,
 		cover: job.cover ? { name: job.cover, size: 0 } : null,
+		youtubeCover: job.thumbnail ? { name: job.thumbnail, size: 0 } : null,
 		facebookCover: job.facebook_cover ? { name: job.facebook_cover, size: 0 } : null,
 		tiktokCover: job.tiktok_cover ? { name: job.tiktok_cover, size: 0 } : null,
 		devtest: [],

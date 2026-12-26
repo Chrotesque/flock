@@ -59,14 +59,12 @@ export interface SavedDraft {
 
 /**
  * What TikTok's Content Sharing Guidelines want chosen by hand on every
- * post — the audience, comments, Duet, Stitch and the disclosure — and the
- * paid-promotion tick that writes TikTok's disclosure too. Never kept in a
+ * post: the audience, comments, Duet, Stitch and the disclosure. Never kept in a
  * saved draft, for the reason a flock block never fills them: whatever the
  * page puts there without a click is the default the guidelines forbid.
  */
 export const HAND_PICKED: Partial<Record<PlatformId, readonly string[]>> = {
-	tiktok: ['privacy', 'allowComments', 'allowDuet', 'allowStitch', 'discloseContent', 'brandOrganic', 'brandContent', 'disclosure'],
-	youtube: ['paidPromotion']
+	tiktok: ['privacy', 'allowComments', 'allowDuet', 'allowStitch', 'discloseContent', 'brandOrganic', 'brandContent', 'disclosure']
 };
 
 /** The overrides without the hand-picked choices, and whether any were there. */

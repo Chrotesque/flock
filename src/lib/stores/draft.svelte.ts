@@ -6,6 +6,8 @@ import { PASTE_TAG_BOX, type FlockPaste, type PastedPlatform } from '../flockpas
 import { withPlaylists } from '../playlists';
 import { SAVED_VERSION, withoutHandPicked, type SavedDraft } from '../projects';
 import { imageSlot, type ImagePlatform } from '../coverimage';
+import { withPaidPromotion } from '../studio';
+import { withPaidLabel } from '../paidpartnership';
 import { clashing } from '../takenhours';
 import { settings } from './settings.svelte';
 import { accounts } from './accounts.svelte';
@@ -201,14 +203,13 @@ class DraftStore {
 	split = $state<PlatformId[]>(loadSplit());
 
 	/**
-	 * The custom image: the reel cover for Instagram and Facebook (see
+	 * The custom image: the cover for YouTube, Instagram and Facebook (see
 	 * coverimage.ts), still named `thumbnail` because the paste format and
 	 * saved drafts call it so. Optional; without one each uses a frame.
-	 * TikTok has no picture of its own: it takes Instagram's or Facebook's
-	 * (`imageSlot`). YouTube's thumbnail was dropped in v0.11.7.
+	 * TikTok has no picture of its own: it takes one of theirs (`imageSlot`).
 	 *
 	 * Linked (the default), all of them get `thumbnail`. Unlinked, Instagram
-	 * gets `cover` and Facebook keeps `thumbnail`.
+	 * gets `cover`; YouTube and Facebook keep `thumbnail`.
 	 */
 	thumbnail = $state<File | null>(null);
 	cover = $state<File | null>(null);
@@ -601,6 +602,12 @@ class DraftStore {
 			if (Object.keys(options).length > 0 || entry.playlists !== undefined) {
 				const merged = { ...(this.overrides[id] ?? {}), ...options };
 				this.overrides[id] = entry.playlists !== undefined ? withPlaylists(merged, entry.playlists) : merged;
+			}
+			if (id === 'youtube' && entry.paidPromotion !== undefined) {
+				this.overrides = withPaidPromotion(this.overrides, entry.paidPromotion);
+			}
+			if (id === 'instagram' && entry.paidPartnership !== undefined) {
+				this.overrides = withPaidLabel(this.overrides, entry.paidPartnership);
 			}
 			if (entry.schedule === 'now') {
 				this.immediate[id] = true;

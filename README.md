@@ -156,8 +156,9 @@ Good to know:
   days late. A channel connected before flock asked for Analytics (0.16.40)
   keeps flock's own subscriber estimate and shows no YouTube skip rate until it
   is connected again.
-- **Thumbnails and paid promotion are set in YouTube Studio**, not by flock;
-  *To finish* in the sidebar links each video's page there.
+- **Covers need a verified channel** (youtube.com/verify). An upload with a cover
+  waits for YouTube to finish processing before the cover is set. What YouTube did
+  not take, *To finish* in the sidebar lists with a link to the video in Studio.
 - **Stats cost API quota.** The Dashboard's YouTube numbers come from the
   newest 50 videos, read every 30 seconds, and each channel's subscriber count,
   read every 10 minutes: under half of the 10,000 units a day. Uploads have
@@ -236,7 +237,7 @@ Limits:
   visible to the account alone.
 - **Videos:** MP4, MOV or WebM, under 4 GB.
 - **Cover:** TikTok takes no cover image, only a moment in the video. When the
-  upload has a *Cover* image (picked while writing for Instagram or Facebook),
+  upload has a *Cover* image (picked while writing for another platform),
   the worker holds it for 0.2 s at the end of the TikTok video (or the
   beginning) and makes that moment the cover; this needs ffmpeg
   and ffprobe where the worker runs (on the PATH, beside the config, or named
@@ -577,12 +578,13 @@ At the top of the boxes on the right, *Product name* takes what the video is
 about, such as the game's name, for the whole upload. It is optional. The
 boxes below it follow the platform you are writing for:
 
-- **Instagram and Facebook:** an optional *Cover* image (JPEG or PNG, up to
-  8 MB for Instagram and 10 MB for Facebook). One image serves both; the switch
-  in the box's corner gives each its own. TikTok takes the same image
-  (Instagram's, when the two have their own); its *Cover Time* box only asks
+- **YouTube, Instagram and Facebook:** an optional *Cover* image (JPEG or PNG, up
+  to 8 MB for Instagram and 10 MB for the others). One image serves all; the switch
+  in the box's corner gives Instagram its own. TikTok takes the same image
+  (Instagram's, when it has its own); its *Cover Time* box only asks
   where in the video it goes, *Beginning* or *End* (the default).
-- **YouTube:** playlists, from the channel's own. Click the field, tick as
+- **YouTube:** *Paid Promotion*, which shows viewers "Includes paid promotion",
+  and playlists, from the channel's own. Click the field, tick as
   many as you like, then *Done*; each shows as a tag with an × to take it off.
 - **TikTok:** the *Post to TikTok* box. *Send: As a post* (the default) or
   *As a draft*: a draft is only the video, put in the TikTok inbox at its slot;
@@ -640,8 +642,8 @@ Text written elsewhere, in a chat with an assistant say, goes in with one
   "brand": "My brand",
   "product": "The game: its subtitle",
   "thumbnail": "C:/Users/me/Pictures/cover.png",
-  "youtube": { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "schedule": "2026-10-13 18:00" },
-  "instagram": { "caption": "…", "schedule": "2026-10-13 19:30" },
+  "youtube": { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "paidPromotion": true, "schedule": "2026-10-13 18:00" },
+  "instagram": { "caption": "…", "paidPartnership": true, "schedule": "2026-10-13 19:30" },
   "tiktok": { "caption": "…", "schedule": "now" }
 }
 ```
@@ -657,7 +659,9 @@ is for, suggesting the closest one.
   the channel has no playlist for is named in the note.
 - **`schedule`** is local time, or `"now"`. It fills the Schedule step, where
   you can still change it.
-- **`thumbnail`** is the cover image for Instagram, Facebook and TikTok, read
+- **`paidPromotion`** (YouTube) and **`paidPartnership`** (Instagram) tick that
+  platform's box, `false` unticks it; left out, the box stays as it is.
+- **`thumbnail`** is the cover image for every platform, read
   by the worker from its own disk (JPEG or PNG, up to 8 MB).
 - **Never filled:** TikTok's audience, interaction and disclosure choices.
   Those are picked by hand on every post.
@@ -844,8 +848,8 @@ in — each post's text as typed, its options, time and cover, and the video
 already stored — and confirming there saves over it; Review lists what saving
 will change first. A post flock still holds (Instagram and TikTok until just
 before their time) changes completely, a different video included. A YouTube
-video already uploaded takes a new title, description, tags and playlists,
-and a Facebook reel a new caption and cover, from the worker; given another
+video already uploaded takes a new title, description, tags, playlists, paid
+promotion and cover, and a Facebook reel a new caption and cover, from the worker; given another
 video, either is deleted there and uploaded again. A post that is out, or about to go out, opens locked and
 says why. TikTok's audience and the other choices it wants made by hand are
 picked again.
@@ -913,7 +917,8 @@ open the list over the page.
   video), whether YouTube reports paid promotion (green $ ticked, red not) and,
   beside it, whether the reel's Paid partnership label was sent by flock or
   marked done here (Instagram does not report it), and
-  what is left by hand: the YouTube mark for Studio and, when the upload has
+  what is left by hand: the YouTube mark for Studio (a cover or paid promotion
+  YouTube does not report on the video) and, when the upload has
   an Instagram reel, the Instagram mark for its Paid partnership label (added
   in the Instagram app, unless it was ticked on the upload) — each a yellow dot while open, a check once
   done, a grey ring while the reel is not out yet. *Open in Studio* opens the

@@ -3,11 +3,12 @@ import {
 	STUDIO_COVER,
 	STUDIO_PAID,
 	STUDIO_THUMBNAIL,
+	hasPaidPromotion,
 	isShortLength,
-	studioNotes,
 	studioTasks,
 	studioUrl,
-	videoIdOf
+	videoIdOf,
+	withPaidPromotion
 } from './studio';
 
 describe('studioUrl and videoIdOf', () => {
@@ -34,26 +35,25 @@ describe('isShortLength', () => {
 });
 
 describe('studioTasks', () => {
-	it('always leaves the cover and paid promotion for a Short', () => {
+	it('leaves the cover and paid promotion while YouTube reports neither', () => {
 		expect(studioTasks(30)).toEqual([STUDIO_COVER, STUDIO_PAID]);
-	});
-
-	it('the thumbnail and paid promotion for a long video, or one of unknown length', () => {
 		expect(studioTasks(600)).toEqual([STUDIO_THUMBNAIL, STUDIO_PAID]);
 		expect(studioTasks(undefined)).toEqual([STUDIO_THUMBNAIL, STUDIO_PAID]);
 	});
+
+	it('leaves only what YouTube does not report', () => {
+		expect(studioTasks(30, { paid: true })).toEqual([STUDIO_COVER]);
+		expect(studioTasks(30, { cover: true })).toEqual([STUDIO_PAID]);
+		expect(studioTasks(30, { cover: true, paid: true })).toEqual([]);
+	});
 });
 
-describe('studioNotes', () => {
-	it('says what to do in Studio before upload', () => {
-		const notes = studioNotes(true, true, 30);
-		expect(notes).toHaveLength(2);
-		expect(notes[0]).toMatch(/^Tick paid promotion in YouTube Studio/);
-		expect(notes[1]).toMatch(/^Set the Short's cover in Studio/);
-	});
-
-	it('hedges when the length is not known, and is quiet for a long video', () => {
-		expect(studioNotes(false, true, 0)[0]).toMatch(/^If this is a Short/);
-		expect(studioNotes(false, true, 600)).toEqual([]);
+describe('the paid promotion tick', () => {
+	it('is on the YouTube post while ticked and gone once unticked', () => {
+		const on = withPaidPromotion({ youtube: { category: 'Gaming' } }, true);
+		expect(on.youtube).toEqual({ category: 'Gaming', paidPromotion: true });
+		expect(hasPaidPromotion(on.youtube)).toBe(true);
+		expect(withPaidPromotion(on, false).youtube).toEqual({ category: 'Gaming' });
+		expect(hasPaidPromotion(undefined)).toBe(false);
 	});
 });
