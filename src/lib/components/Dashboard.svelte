@@ -9,6 +9,11 @@
 	import DashFilter from './DashFilter.svelte';
 	import ViewsCurve from './ViewsCurve.svelte';
 	import RenameDialog from './RenameDialog.svelte';
+	import RowMenu from './RowMenu.svelte';
+	import CommentDialog from './CommentDialog.svelte';
+	import CommentIcon from './CommentIcon.svelte';
+	import { commentKeys } from '$lib/videocomments';
+	import { videoComments } from '$lib/stores/videocomments.svelte';
 	import ReplaceDialog from './ReplaceDialog.svelte';
 	import { replacingPost } from '$lib/replacepost';
 	import BrandMonths from './BrandMonths.svelte';
@@ -350,6 +355,8 @@
 		const stopMarks = jestrCampaigns.subscribe();
 		void hiddenVideos.load().catch(() => {});
 		const stopHidden = hiddenVideos.subscribe();
+		void videoComments.load().catch(() => {});
+		const stopComments = videoComments.subscribe();
 		void gonePosts.load().catch(() => {});
 		const stopGone = gonePosts.subscribe();
 		void formatTests.load();
@@ -375,6 +382,7 @@
 			stopStats();
 			stopMarks();
 			stopHidden();
+			stopComments();
 			stopGone();
 			stopTests();
 			stopBoxes();
@@ -1091,6 +1099,7 @@
 		if (editing) {
 			editing = false;
 			renaming = null;
+			commenting = null;
 			lastHidden = null;
 			disarmEdit();
 			return;
@@ -1105,12 +1114,41 @@
 		editTimer = setTimeout(() => (editArmed = false), 2000);
 	}
 
-	/** The video being renamed, and what each of its platforms offers — taken when its pencil was pressed. */
+	/** The video being renamed, and what each of its platforms offers — taken when Rename was picked. */
 	let renaming = $state<{ release: Release; choices: RenameChoice[] } | null>(null);
 	const newestRenames = $derived(newestByPost(titleRequests.rows));
 
 	function openRename(r: Release) {
 		renaming = { release: r, choices: renameChoices(r, videos, reels) };
+	}
+
+	/** The video being commented on. */
+	let commenting = $state<{ title: string; keys: string[] } | null>(null);
+
+	/** A row's right-click menu (RowMenu), by the row's key so it follows Edit mode and live changes. */
+	let rowMenu = $state<{ key: string; x: number; y: number } | null>(null);
+	const menuRow = $derived(rowMenu ? rows.find((row) => row.release.key === rowMenu!.key) : undefined);
+
+	function openMenu(event: MouseEvent, r: Release) {
+		// A phone has no Edit mode.
+		if (phone.current) return;
+		event.preventDefault();
+		rowMenu = { key: r.key, x: event.clientX, y: event.clientY };
+	}
+
+	function menuItems(row: Row) {
+		const r = row.release;
+		const keys = commentKeys(r);
+		return [
+			{ label: 'Rename…', act: () => openRename(r) },
+			{
+				label: r.hidden ? 'Show again' : 'Hide',
+				off: r.gone ? 'Gone from its platform' : '',
+				title: eyeTitle(row),
+				act: () => void toggleHidden(row)
+			},
+			{ label: videoComments.of(keys) ? 'Edit comment…' : 'Comment…', act: () => (commenting = { title: r.title, keys }) }
+		];
 	}
 
 	function renameNote(r: Release) {
@@ -1129,7 +1167,7 @@
 	}
 
 	/*
-	 * Hiding (hiddenvideos.ts): the eye hides a row's posts on the platforms
+	 * Hiding (hiddenvideos.ts): the menu's Hide hides a row's posts on the platforms
 	 * in view — every post in the combined view, so the whole video; with
 	 * one platform chosen only that platform's, which is how a test reel
 	 * paired by time with a real Short comes off it. The row goes unless the
@@ -1952,6 +1990,14 @@
 	{/if}
 {/snippet}
 
+<!-- A commented video's mark; the text on hover, and whole in the opened row. -->
+{#snippet commentMark(r: Release)}
+	{@const comment = videoComments.of(commentKeys(r))}
+	{#if comment}
+		<span class="cmark" role="img" aria-label="Comment: {comment.text}" title={comment.text}><CommentIcon size={15} /></span>
+	{/if}
+{/snippet}
+
 {#snippet rowCell(col: ColumnId, row: Row)}
 	{@const r = row.release}
 	{#if col === 'thumb'}
@@ -1974,6 +2020,7 @@
 						>{:else}{part.text}{/if}{/each}{:else}{r.title}{/if}</span
 			>
 			<span class="vmeta">
+				{#if !columns.includes('jestr')}{@render commentMark(r)}{/if}
 				{#if note.waiting.length > 0}
 					<span
 						class="rnote wait"
@@ -2021,11 +2068,14 @@
 			class:on={campaign}
 			title={campaign ? 'A Jestr campaign video' : marking && !markable(r) ? 'Facebook only: not a Jestr submission' : ''}
 		>
-			{#if campaign || (marking && markable(r))}
+			{@render commentMark(r)}
+			{#if marking && markable(r)}
 				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 					<rect x="1.5" y="1.5" width="13" height="13" rx="3.5" class="box" />
 					{#if campaign}<path d="M4.5 8.2 7 10.6l4.6-5" class="tick" />{/if}
 				</svg>
+			{:else if campaign}
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.8 8.6 6.3 12 13.2 4.4" class="tick" /></svg>
 			{/if}
 		</span>
 	{:else if col === 'followers'}
@@ -2209,7 +2259,7 @@
 			<p class="editbar" role="status">
 				<strong>EDIT MODE ACTIVE</strong> —
 				{#if marksJestr}Jestr Campaign assignments per row;{/if}
-				Rearrange and remove Stat boxes (create new in Settings)
+				Right-click a row to rename, hide or comment; Rearrange and remove Stat boxes (create new in Settings)
 				{#if lastHidden}
 					<span class="undo">Hid “{lastHidden.title}” <button onclick={undoHide}>Undo</button></span>
 				{/if}
@@ -2391,6 +2441,7 @@
 				class="btn icon edit"
 				class:armed={editArmed}
 				class:on={editing}
+				class:called={Boolean(menuRow)}
 				aria-pressed={editing}
 				aria-label={editing ? 'Stop editing' : editArmed ? 'Press again to edit' : 'Edit'}
 				onclick={onEditClick}
@@ -2399,7 +2450,7 @@
 					? 'Stop editing'
 					: editArmed
 						? 'Press again to edit'
-						: `Rename or hide videos${marksJestr ? ', mark Jestr campaigns' : ''} (press twice)`}
+						: `Rename, hide or comment on videos with a right-click${marksJestr ? ', mark Jestr campaigns' : ''} (press twice)`}
 			>
 				{#if editing}
 					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect class="fill" x="3.5" y="3.5" width="9" height="9" rx="1.5" /></svg>
@@ -2597,11 +2648,12 @@
 				style:--ftint={rowTest(r) ? colourHex(rowTest(r)!.colour) : undefined}
 				data-key={r.key}
 			>
-				<!-- The pencil and the eye sit over the row, not in it: a button cannot hold another. -->
+				<!-- The swap button sits over the row, not in it: a button cannot hold another. -->
 				<div class="line" class:swappable={editing && replacingPost(r)}>
 					<button
 						class="row"
 						onclick={() => toggle(r)}
+						oncontextmenu={(event) => openMenu(event, r)}
 						aria-expanded={marking ? undefined : openKey === r.key}
 						aria-pressed={marking && markable(r) ? campaign : undefined}
 						aria-disabled={marking && !markable(r) ? true : undefined}
@@ -2618,6 +2670,7 @@
 												>{:else}{part.text}{/if}{/each}{:else}{r.title}{/if}</span
 									>{/if}</span
 							>
+							{#if phone.current}{@render commentMark(r)}{/if}
 						</span>
 						<span
 							class="mdate cell"
@@ -2628,11 +2681,6 @@
 						{#each columns as col (col)}{@render (ratioView ? ratioCell : rowCell)(col, row)}{/each}
 					</button>
 					{#if editing}
-						<button class="rename" onclick={() => openRename(r)} title="Rename this video" aria-label="Rename “{r.title}”">
-							<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-								<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
-							</svg>
-						</button>
 						{#if replacingPost(r)}
 							<button
 								class="swap"
@@ -2645,27 +2693,13 @@
 								</svg>
 							</button>
 						{/if}
-						<button
-							class="eye"
-							class:shut={r.hidden}
-							onclick={() => toggleHidden(row)}
-							title={eyeTitle(row)}
-							aria-label={r.hidden ? `Show “${r.title}” again` : `Hide “${r.title}”`}
-						>
-							<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-								{#if r.hidden}
-									<path d="M2 6.6s2.2 3.4 6 3.4 6-3.4 6-3.4M4.1 9.3 3 10.9M8 10v1.9M11.9 9.3l1.1 1.6" />
-								{:else}
-									<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8z" />
-									<circle cx="8" cy="8" r="2.1" />
-								{/if}
-							</svg>
-						</button>
 					{/if}
 				</div>
 
 				{#if openKey === r.key}
+					{@const comment = videoComments.of(commentKeys(r))}
 					<div class="details">
+						{#if comment}<p class="ctext"><CommentIcon size={15} /><span>{comment.text}</span></p>{/if}
 						<div class="lead">
 							<NasPlayer
 								job={r.job}
@@ -2870,6 +2904,23 @@
 
 {#if replacing}
 	<ReplaceDialog post={replacing.post} title={replacing.title} releases={releases.filter((x) => x.group === replacing?.group)} onclose={() => (replacing = null)} />
+{/if}
+
+{#if rowMenu && menuRow}
+	{#key rowMenu}
+		<RowMenu
+			title={menuRow.release.title}
+			items={menuItems(menuRow)}
+			{editing}
+			x={rowMenu.x}
+			y={rowMenu.y}
+			close={() => (rowMenu = null)}
+		/>
+	{/key}
+{/if}
+
+{#if commenting}
+	<CommentDialog title={commenting.title} keys={commenting.keys} onclose={() => (commenting = null)} />
 {/if}
 
 {#if renaming}
@@ -3587,7 +3638,7 @@
 	/* One grid for the whole list, which every row takes up as a subgrid, so a
 	   column sized to its content is as wide as its widest cell in any row. */
 	.list {
-		/* The thumbnail's column, which the pencil in Edit mode sits beside. */
+		/* The thumbnail's column, which the swap button in Edit mode sits beside. */
 		--thumbcol: 64px;
 		display: grid;
 		/* Built from the layout (dashcolumns.ts): "vs usual" holds four platforms' marks. */
@@ -3628,9 +3679,47 @@
 	}
 
 	.jcell {
+		position: relative;
 		display: flex;
+		align-items: center;
 		justify-content: center;
 		text-align: center;
+	}
+
+	/* Left of the tick, which keeps the column's middle. */
+	.jcell .cmark {
+		position: absolute;
+		right: calc(50% + 11px);
+	}
+
+	.cmark {
+		display: inline-flex;
+		flex: none;
+		color: var(--pink-soft);
+	}
+
+	.vmeta .cmark {
+		margin-right: 6px;
+	}
+
+	.ctext {
+		display: flex;
+		gap: 9px;
+		margin: 0 0 14px;
+		color: var(--pink-soft);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
+	.ctext span {
+		color: var(--text);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.ctext :global(svg) {
+		flex: none;
+		margin-top: 2px;
 	}
 
 	.jcell svg .box {
@@ -3671,6 +3760,18 @@
 		color: #fff;
 	}
 
+	/* Lit while a row's right-click menu is open. */
+	.edit.called {
+		border-color: var(--pink);
+		color: var(--pink-soft);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--pink) 38%, transparent);
+	}
+
+	.edit.called.armed,
+	.edit.called.on {
+		color: #fff;
+	}
+
 	.editbar {
 		flex: 1 1 0;
 		min-width: 0;
@@ -3698,24 +3799,19 @@
 		color: var(--danger);
 	}
 
-	/* The pencil beside a title, over the row rather than in it. */
+	/* Holds the swap button, over the row rather than in it. */
 	.line {
 		position: relative;
 	}
 
-	/* Room for the pencil and the eye before the title. */
-	.editing .line .vid {
-		padding-left: 60px;
-	}
-
 	.editing .line.swappable .vid {
-		padding-left: 88px;
+		padding-left: 32px;
 	}
 
 	.swap {
 		position: absolute;
 		top: 50%;
-		left: calc(var(--thumbcol) + 12px + 56px);
+		left: calc(var(--thumbcol) + 12px);
 		display: grid;
 		place-items: center;
 		width: 24px;
@@ -3728,7 +3824,7 @@
 	}
 
 	.nothumb .swap {
-		left: 56px;
+		left: 0;
 	}
 
 	.swap:hover {
@@ -3744,88 +3840,8 @@
 		stroke-linejoin: round;
 	}
 
-	.rename {
-		position: absolute;
-		top: 50%;
-		left: calc(var(--thumbcol) + 12px);
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		transform: translateY(-50%);
-		border: 1px solid var(--pink);
-		border-radius: 7px;
-		background: var(--accent-grad-soft);
-		color: var(--pink-soft);
-		transition:
-			background 0.14s,
-			color 0.14s;
-	}
-
-	/* With the thumbnail hidden, the title starts at the row's edge. */
-	.nothumb .rename {
-		left: 0;
-	}
-
 	.nothumb .details {
 		padding-left: 16px;
-	}
-
-	.rename:hover {
-		background: var(--accent-grad);
-		color: #fff;
-	}
-
-	.rename svg path {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	/* The eye, right before the title: open while the video is shown, shut once hidden. */
-	.eye {
-		position: absolute;
-		top: 50%;
-		left: calc(var(--thumbcol) + 12px + 28px);
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		transform: translateY(-50%);
-		border: 1px solid var(--border-strong);
-		border-radius: 7px;
-		background: var(--surface);
-		color: var(--text-dim);
-		transition:
-			border-color 0.14s,
-			background 0.14s,
-			color 0.14s;
-	}
-
-	.nothumb .eye {
-		left: 28px;
-	}
-
-	.eye:hover {
-		border-color: var(--pink);
-		color: var(--text);
-	}
-
-	.eye.shut {
-		border-color: var(--warn);
-		background: color-mix(in srgb, var(--warn) 16%, transparent);
-		color: var(--warn);
-	}
-
-	.eye svg path,
-	.eye svg circle {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.4;
-		stroke-linecap: round;
-		stroke-linejoin: round;
 	}
 
 	.editbar .undo {
@@ -5111,8 +5127,6 @@
 		.row.cols > .c-video,
 		.parts,
 		.delta,
-		.rename,
-		.eye,
 		.swap {
 			display: none;
 		}

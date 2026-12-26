@@ -743,21 +743,25 @@ on the one before and red where it fell, the stronger the bigger the change;
 - **Stored on the NAS**, folded away at the bottom: the newest uploads, with a
   delete per upload (press it twice).
 - **Renaming a video:** press the pencil at the top right twice within two
-  seconds (■ stops editing), then the pencil beside a title. Type the new name and tick where it
+  seconds (■ stops editing), then right-click a row and pick *Rename…*. Type the new name and tick where it
   goes — *All platforms*, or some only; the worker renames it within seconds
   and each platform's line says when it is done. YouTube renames the title
   (51 units of the day's quota); on Facebook the caption's first line is the
   name and the rest of the caption stays. Instagram and TikTok are listed but
   cannot be ticked: neither lets an app change a post once it is out.
-- **Hiding a video**, a test post say: in edit mode, press the eye in front of
-  its title. It leaves the list, the totals, the periods and what counts as
+- **Hiding a video**, a test post say: in edit mode, right-click its row and
+  pick *Hide*. It leaves the list, the totals, the periods and what counts as
   usual, for every browser; *Undo* in the pink banner brings the last one back.
-  The eye hides the video's posts on the platforms in view: with all of them
+  It hides the video's posts on the platforms in view: with all of them
   (*Combined*) that is the whole video, with one platform chosen only its post
   there — the way to take a test reel off a real Short it was paired with by
   time. In edit mode hidden videos stay in the list, faded and left out of the
-  totals, so you can press their (shut) eye to bring one back for good;
+  totals, so you can right-click one and pick *Show again*;
   *Hidden* in the filter shows them outside edit mode too.
+- **Comments:** in edit mode, right-click a row and pick *Comment…* to write
+  a note on the video (up to 1,000 characters). It stays in flock, shared by
+  every profile: a bubble marks the row, its text shows on hover and in the
+  opened row. Saved empty, the comment is deleted.
 - **Jestr campaigns**, with the Jestr extension on: a *Jestr* column ticks
   the videos that are campaign videos. An upload is marked with the *Jestr
   campaign* box on the Details step (shown for YouTube, Instagram and TikTok);

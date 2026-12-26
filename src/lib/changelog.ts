@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-26T07:05:22+01:00', version: '0.27.9', line: 'Added: Dashboard > Comments' },
 	{ at: '2026-12-26T06:10:48+01:00', version: '0.27.8', line: 'Changed: Planner > Locked' },
 	{ at: '2026-12-26T06:04:22+01:00', version: '0.27.7', line: 'Added: Planner > Shift Drag' },
 	{ at: '2026-12-26T05:57:10+01:00', version: '0.27.6', line: 'Added: Planner > Double Book' },

@@ -1,0 +1,156 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { portal } from '$lib/portal';
+
+	/**
+	 * A Dashboard row's right-click menu: rename, hide, comment. Outside Edit
+	 * mode every line is there but greyed, with a note; the Dashboard lights
+	 * its Edit button meanwhile, and turning it on wakes the open menu.
+	 * Closes on a press elsewhere (the Edit button aside), Esc or a scroll.
+	 */
+	interface Item {
+		label: string;
+		/** Why it cannot be used on this video, '' when it can. */
+		off?: string;
+		title?: string;
+		act: () => void;
+	}
+
+	let {
+		title,
+		items,
+		editing,
+		x,
+		y,
+		close
+	}: { title: string; items: Item[]; editing: boolean; x: number; y: number; close: () => void } = $props();
+
+	let node = $state<HTMLElement | null>(null);
+	let width = $state(0);
+	let height = $state(0);
+	const left = $derived(Math.max(8, Math.min(x, window.innerWidth - width - 8)));
+	const top = $derived(Math.max(8, Math.min(y, window.innerHeight - height - 8)));
+
+	onMount(() => {
+		const back = document.activeElement as HTMLElement | null;
+		node?.focus({ preventScroll: true });
+		const press = (event: PointerEvent) => {
+			const target = event.target as HTMLElement;
+			if (!node?.contains(target) && !target.closest('.btn.edit')) close();
+		};
+		const key = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				event.stopPropagation();
+				close();
+				back?.focus({ preventScroll: true });
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				const usable = [...(node?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+				if (usable.length === 0) return;
+				event.preventDefault();
+				const at = usable.indexOf(document.activeElement as HTMLButtonElement);
+				const step = event.key === 'ArrowDown' ? 1 : -1;
+				usable[at < 0 ? (step > 0 ? 0 : usable.length - 1) : (at + step + usable.length) % usable.length].focus();
+			}
+		};
+		window.addEventListener('pointerdown', press, true);
+		window.addEventListener('keydown', key, true);
+		window.addEventListener('scroll', close, true);
+		window.addEventListener('resize', close);
+		return () => {
+			window.removeEventListener('pointerdown', press, true);
+			window.removeEventListener('keydown', key, true);
+			window.removeEventListener('scroll', close, true);
+			window.removeEventListener('resize', close);
+		};
+	});
+</script>
+
+<div
+	class="menu"
+	role="menu"
+	tabindex="-1"
+	aria-label="“{title}”"
+	use:portal
+	bind:this={node}
+	bind:offsetWidth={width}
+	bind:offsetHeight={height}
+	style:left="{left}px"
+	style:top="{top}px"
+>
+	<p class="what">{title}</p>
+	{#each items as item (item.label)}
+		<button
+			role="menuitem"
+			disabled={!editing || Boolean(item.off)}
+			title={editing ? item.off || item.title : ''}
+			onclick={() => {
+				close();
+				item.act();
+			}}>{item.label}</button
+		>
+	{/each}
+	{#if !editing}
+		<p class="note">Edit mode is required: press the lit Edit button twice.</p>
+	{/if}
+</div>
+
+<style>
+	.menu {
+		position: fixed;
+		z-index: 90;
+		width: 236px;
+		display: grid;
+		gap: 2px;
+		padding: 6px;
+		border-radius: var(--radius);
+		border: 1px solid var(--border-strong);
+		background: var(--surface-3);
+		box-shadow: var(--shadow);
+		outline: none;
+	}
+
+	.what {
+		margin: 0 0 4px;
+		padding: 4px 9px 7px;
+		border-bottom: 1px solid var(--border);
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--text-dim);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	button {
+		padding: 7px 9px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		font-size: 13px;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	button:hover:not(:disabled),
+	button:focus-visible {
+		background: var(--accent-grad-soft);
+		outline: none;
+	}
+
+	button:disabled {
+		color: var(--text-faint);
+		cursor: default;
+	}
+
+	.note {
+		margin: 4px 0 0;
+		padding: 7px 9px 4px;
+		border-top: 1px solid var(--border);
+		font-size: 11.5px;
+		line-height: 1.4;
+		color: var(--pink-soft);
+	}
+</style>
