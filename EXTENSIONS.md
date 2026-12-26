@@ -52,6 +52,7 @@ Everything but `title` is optional:
 | `severalBrands` | Lets several brands be ticked in the brand selector on the Dashboard: gives the accounts to add up per brand, and optionally something to draw on each brand's row there |
 | `DashboardSettings` | A component on Settings → Dashboard |
 | `pasteReader` | More keys to read from a pasted flock block |
+| `productWarnings` | Sentences to warn with before a video's product name is changed on the Dashboard |
 | `active` | Lines saying what it is changing right now; kept with each upload in the Log |
 
 A page is not split by brand unless it says so. One that is asks the sidebar's brand

@@ -52,3 +52,43 @@ export function productLabel(name: string): string {
 	const head = colon > 0 ? trimmed.slice(0, colon).trim() : trimmed;
 	return normalCase(head || trimmed);
 }
+
+/** The product names in use, for the name field to suggest: one per name whatever its case, in its most common spelling, A to Z. */
+export function usedNames(names: string[]): string[] {
+	const byName = new Map<string, Map<string, number>>();
+	for (const raw of names) {
+		const name = raw.trim();
+		if (!name) continue;
+		const spellings = byName.get(name.toLowerCase()) ?? new Map<string, number>();
+		spellings.set(name, (spellings.get(name) ?? 0) + 1);
+		byName.set(name.toLowerCase(), spellings);
+	}
+	return [...byName.values()]
+		.map((spellings) => [...spellings].reduce((best, one) => (one[1] > best[1] ? one : best))[0])
+		.sort((a, b) => a.localeCompare(b));
+}
+
+/** A post, as far as its upload's product name goes. */
+interface NamedPost {
+	job: string;
+	title: string;
+	jobTitle: string;
+	status: string;
+	submission?: string;
+	product?: string;
+}
+
+/** The uploads that share an upload's product name: itself and every other of its submission, each with its titles (a failed or cancelled post's left out). */
+export function uploadsNamed(posts: NamedPost[], job: string): { job: string; product: string; titles: string[] }[] {
+	const submission = posts.find((p) => p.job === job)?.submission;
+	const jobs = [...new Set([job, ...(submission ? posts.filter((p) => p.submission === submission).map((p) => p.job) : [])])];
+	return jobs.map((id) => {
+		const mine = posts.filter((p) => p.job === id);
+		const live = mine.filter((p) => p.status !== 'failed' && p.status !== 'cancelled');
+		return {
+			job: id,
+			product: (mine[0]?.product ?? '').trim(),
+			titles: [mine[0]?.jobTitle ?? '', ...live.map((p) => p.title)].filter(Boolean)
+		};
+	});
+}

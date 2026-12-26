@@ -11,6 +11,7 @@
 	import RenameDialog from './RenameDialog.svelte';
 	import RowMenu from './RowMenu.svelte';
 	import CommentDialog from './CommentDialog.svelte';
+	import ProductDialog from './ProductDialog.svelte';
 	import CommentIcon from './CommentIcon.svelte';
 	import { commentKeys } from '$lib/videocomments';
 	import { videoComments } from '$lib/stores/videocomments.svelte';
@@ -1106,6 +1107,7 @@
 			editing = false;
 			renaming = null;
 			commenting = null;
+			naming = null;
 			lastHidden = null;
 			disarmEdit();
 			return;
@@ -1131,6 +1133,9 @@
 	/** The video being commented on. */
 	let commenting = $state<{ title: string; keys: string[] } | null>(null);
 
+	/** The upload whose product name is being changed. */
+	let naming = $state<{ job: string; title: string } | null>(null);
+
 	/** A row's right-click menu (RowMenu), by the row's key so it follows Edit mode and live changes. */
 	let rowMenu = $state<{ key: string; x: number; y: number } | null>(null);
 	const menuRow = $derived(rowMenu ? rows.find((row) => row.release.key === rowMenu!.key) : undefined);
@@ -1147,6 +1152,12 @@
 		const keys = commentKeys(r);
 		return [
 			{ label: 'Rename…', act: () => openRename(r) },
+			{
+				label: 'Product name…',
+				off: r.job ? '' : 'Not uploaded through flock, so there is no upload to keep the name on',
+				title: 'Only in flock: no platform sees it',
+				act: () => (naming = { job: r.job, title: r.title })
+			},
 			{
 				label: r.hidden ? 'Show again' : 'Hide',
 				off: r.gone ? 'Gone from its platform' : '',
@@ -2926,6 +2937,10 @@
 			close={() => (rowMenu = null)}
 		/>
 	{/key}
+{/if}
+
+{#if naming}
+	<ProductDialog job={naming.job} title={naming.title} onclose={() => (naming = null)} />
 {/if}
 
 {#if commenting}

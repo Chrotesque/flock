@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { normalCase, productLabel } from './product';
+import { normalCase, productLabel, uploadsNamed, usedNames } from './product';
+
+describe('usedNames', () => {
+	it('lists each name once, in its most common spelling', () => {
+		expect(usedNames(['paper moon', 'Owl Keep', '', 'Paper Moon ', 'Paper Moon'])).toEqual(['Owl Keep', 'Paper Moon']);
+	});
+});
 
 describe('normalCase', () => {
 	it('capitalises a name written in capitals as a title', () => {
@@ -41,5 +47,23 @@ describe('productLabel', () => {
 	it('shows the whole name when nothing comes before the colon', () => {
 		expect(productLabel(':ECHO')).toBe(':Echo');
 		expect(productLabel(': Echo')).toBe(': Echo');
+	});
+});
+
+describe('uploadsNamed', () => {
+	const post = (job: string, more = {}) => ({ job, title: `${job} post`, jobTitle: `${job} job`, status: 'published', ...more });
+
+	it('is the upload alone without a submission', () => {
+		expect(uploadsNamed([post('a', { product: ' Owl Keep ' }), post('b')], 'a')).toEqual([
+			{ job: 'a', product: 'Owl Keep', titles: ['a job', 'a post'] }
+		]);
+	});
+
+	it('takes in every upload of the submission, once', () => {
+		const posts = [post('b', { submission: 's' }), post('a', { submission: 's' }), post('a', { submission: 's', status: 'failed' }), post('c', { submission: 't' })];
+		expect(uploadsNamed(posts, 'a').map((u) => [u.job, u.titles.length])).toEqual([
+			['a', 2],
+			['b', 2]
+		]);
 	});
 });

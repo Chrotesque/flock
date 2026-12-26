@@ -743,7 +743,10 @@ on the one before and red where it fell, the stronger the bigger the change;
 - **Stored on the NAS**, folded away at the bottom: the newest uploads, with a
   delete per upload (press it twice).
 - **Titles** read *Product - Title* when the upload was given a product name;
-  the search beside *Total* finds either.
+  the search beside *Total* finds either. In edit mode, right-click a row and
+  pick *Product name…* to change it, out already or not: it goes on every
+  upload of a submission and stays in flock. A warning says when it would
+  change what an extension counts the video for.
 - **Renaming a video:** press the pencil at the top right twice within two
   seconds (■ stops editing), then right-click a row and pick *Rename…*. Type the new name and tick where it
   goes — *All platforms*, or some only; the worker renames it within seconds

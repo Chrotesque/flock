@@ -103,6 +103,15 @@ export interface PasteReader {
 	apply: (values: PasteValues, how: { resumed: boolean }) => string[] | void;
 }
 
+/** A product name about to be changed on the Dashboard: a video's uploads as they are, and the name they all get. */
+export interface ProductChange {
+	brand: string;
+	/** `titles` are the upload's own and its posts'. */
+	uploads: { job: string; product: string; titles: string[] }[];
+	/** '' takes the name off. */
+	name: string;
+}
+
 export interface Extension {
 	/** Its name in Settings → Extensions' list, and its settings' heading. */
 	title: string;
@@ -137,6 +146,8 @@ export interface Extension {
 	severalBrands?: SeveralBrands;
 	/** Keys of a flock block it reads (see PasteReader). */
 	pasteReader?: PasteReader;
+	/** What a new product name would change for this extension, a sentence each: the Dashboard warns with them before it is saved. */
+	productWarnings?: (change: ProductChange) => Promise<string[]>;
 	/**
 	 * Shown over every page once a profile is picked, like the paste notice:
 	 * a popup of its own, which decides itself when it has anything to show.
@@ -233,6 +244,16 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 /** What lets the dashboard show several brands together: the first extension that does. */
 export function extensionSeveralBrands(): SeveralBrands | undefined {
 	return activeExtensions().find((ext) => ext.severalBrands)?.severalBrands;
+}
+
+/** What the extensions warn of before a product name is changed; one that fails says so. */
+export async function extensionProductWarnings(change: ProductChange): Promise<string[]> {
+	const asked = activeExtensions().flatMap((ext) =>
+		ext.productWarnings
+			? [ext.productWarnings(change).catch(() => [`${ext.title} could not check what this name would change.`])]
+			: []
+	);
+	return (await Promise.all(asked)).flat();
 }
 
 /** The keys extensions read in a flock block's entry for `platform`. */
