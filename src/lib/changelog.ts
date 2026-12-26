@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-26T10:42:11+01:00', version: '0.27.19', line: 'Added: Planner > Unused Pay' },
 	{ at: '2026-12-26T10:35:20+01:00', version: '0.27.18', line: 'Added: Planner > 48h Mark' },
 	{ at: '2026-12-26T10:26:07+01:00', version: '0.27.17', line: 'Added: Planner > Look Ahead' },
 	{ at: '2026-12-26T09:50:41+01:00', version: '0.27.16', line: 'Changed: Planner > Bars' },
