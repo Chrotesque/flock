@@ -691,8 +691,6 @@
 	/* ---- Jestr campaigns (jestrcampaign.ts): a column, and marks made in Edit mode, with the integration on ---- */
 
 	const jestrOn = $derived(jestrEnabled());
-	// Ratio View has no Jestr column, so a click there opens the row rather than marking it unseen.
-	const marksJestr = $derived(jestrOn && !ratioView);
 	const flagged = $derived(flaggedPosts(dashData.targets));
 
 	function campaignPosts(r: Release): CampaignPosts {
@@ -722,6 +720,9 @@
 	const columns = $derived(
 		ratioView ? ratioColumns(general.value.dashboardColumns) : shownColumns(general.value.dashboardColumns, { jestr: jestrOn })
 	);
+	// Marked on the column's checkbox while editing; without the column (switched off, or Ratio View), from the row's menu.
+	const marksJestr = $derived(jestrOn && columns.includes('jestr'));
+
 	// Ratio View: a slot in every row for each platform any video in the list
 	// is on — the skip rate's only for those that give one.
 	const slots = $derived(slotPlatforms(inViewList, view.platforms));
@@ -1158,6 +1159,15 @@
 				title: 'Only in flock: no platform sees it',
 				act: () => (naming = { job: r.job, title: r.title })
 			},
+			...(jestrOn && !marksJestr
+				? [
+						{
+							label: campaigns.has(r.key) ? 'Unmark as Jestr campaign' : 'Mark as Jestr campaign',
+							off: markable(r) ? '' : 'Facebook only: not a Jestr submission',
+							act: () => toggleCampaign(r)
+						}
+					]
+				: []),
 			{
 				label: r.hidden ? 'Show again' : 'Hide',
 				off: r.gone ? 'Gone from its platform' : '',
@@ -1440,8 +1450,8 @@
 		return p ? { label: `Watch on ${PLATFORMS[p].label}`, url: r.links[p] ?? '' } : null;
 	}
 
-	async function toggle(release: Release) {
-		if (editing && marksJestr) {
+	async function toggle(release: Release, event: MouseEvent) {
+		if (editing && marksJestr && (event.target as Element).closest('.jcell')) {
 			toggleCampaign(release);
 			return;
 		}
@@ -2087,7 +2097,8 @@
 		<span
 			class="jcell {cellOf(col)}"
 			class:on={campaign}
-			title={campaign ? 'A Jestr campaign video' : marking && !markable(r) ? 'Facebook only: not a Jestr submission' : ''}
+			class:marking={marking && markable(r)}
+			title={marking && markable(r) ? (campaign ? 'A Jestr campaign video: press to unmark it' : 'Press to mark it as a Jestr campaign video') : campaign ? 'A Jestr campaign video' : marking ? 'Facebook only: not a Jestr submission' : ''}
 		>
 			{#if marking && markable(r)}
 				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -2278,7 +2289,7 @@
 			<!-- Edit mode in a line, between the brands and Ratio View. -->
 			<p class="editbar" role="status">
 				<strong>EDIT MODE ACTIVE</strong> —
-				{#if marksJestr}Jestr Campaign assignments per row;{/if}
+				{#if marksJestr}Tick Jestr campaigns;{/if}
 				Right-click a row to rename, hide or comment; Rearrange and remove Stat boxes (create new in Settings)
 				{#if lastHidden}
 					<span class="undo">Hid “{lastHidden.title}” <button onclick={undoHide}>Undo</button></span>
@@ -2654,8 +2665,6 @@
 
 		{#each rows as row (row.release.key)}
 			{@const r = row.release}
-			{@const campaign = campaigns.has(r.key)}
-			{@const marking = editing && marksJestr}
 			{@const product = r.job ? products.get(r.job) : undefined}
 			{@const visibility = visibilityOf(r, view.platforms)}
 			<div
@@ -2672,11 +2681,9 @@
 				<div class="line" class:swappable={editing && replacingPost(r)}>
 					<button
 						class="row"
-						onclick={() => toggle(r)}
+						onclick={(event) => toggle(r, event)}
 						oncontextmenu={(event) => openMenu(event, r)}
-						aria-expanded={marking ? undefined : openKey === r.key}
-						aria-pressed={marking && markable(r) ? campaign : undefined}
-						aria-disabled={marking && !markable(r) ? true : undefined}
+						aria-expanded={openKey === r.key}
 					>
 						<span class="mline">
 							{#if r.thumb && !deadThumbs.has(r.thumb)}
@@ -3769,7 +3776,18 @@
 		stroke-linejoin: round;
 	}
 
-	.editing button.row:hover .jcell svg .box {
+	/* The whole cell marks, not only the box in it. */
+	.jcell.marking {
+		position: relative;
+	}
+
+	.jcell.marking::before {
+		content: '';
+		position: absolute;
+		inset: -14px -6px;
+	}
+
+	.jcell.marking:hover svg .box {
 		stroke: var(--pink);
 	}
 

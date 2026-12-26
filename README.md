@@ -770,8 +770,8 @@ on the one before and red where it fell, the stronger the bigger the change;
 - **Jestr campaigns**, with the Jestr extension on: a *Jestr* column ticks
   the videos that are campaign videos. An upload is marked with the *Jestr
   campaign* box on the Details step (shown for YouTube, Instagram and TikTok);
-  older videos are marked in edit mode (the pencil at the top right) with a
-  click per video.
+  older videos are marked in edit mode (the pencil at the top right) on their
+  checkbox, or from the row's right-click menu when the column is off.
 
 TikTok's numbers are read once its accounts are signed in with
 `--with-stats`, and Facebook's views once its Pages grant `read_insights`.
