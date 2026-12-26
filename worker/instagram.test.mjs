@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	TRIAL_MISSED,
 	buildContainer,
+	needsLink,
 	checkGrant,
 	freshContainerHelps,
 	GraphError,
@@ -126,4 +128,20 @@ test('a refusal over the label is told apart from one over the reel', () => {
 	assert.equal(labelRefused(other, params), false);
 	assert.equal(labelRefused(label, {}), false);
 	assert.equal(labelRefused(new Error('branded content'), params), false);
+});
+
+test('a trial reel goes through a link, in no feed and with no collaborators', () => {
+	const params = buildContainer({}, { trial: 'MANUAL', shareToFeed: true, collaborators: ['a'] }, 30);
+	assert.deepEqual(params.trial_params, { graduation_strategy: 'MANUAL' });
+	for (const key of ['upload_type', 'share_to_feed', 'collaborators']) assert.equal(key in params, false, key);
+	assert.equal(needsLink(params), true);
+	assert.equal(needsLink(buildContainer({}, { paidPartnership: true }, 30)), true);
+	const normal = buildContainer({}, {}, 30);
+	assert.equal(needsLink(normal), false);
+	assert.equal(normal.upload_type, 'resumable');
+});
+
+test('a trial with a setting nobody knows is refused, never sent as a normal reel', () => {
+	assert.throws(() => buildContainer({}, { trial: 'SOMETHING' }, 30), /Unknown trial reel setting/);
+	assert.equal(TRIAL_MISSED, 'Not a trial reel:');
 });

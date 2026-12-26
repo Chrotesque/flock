@@ -10,6 +10,7 @@ import {
 	inSpan,
 	inView,
 	judge,
+	sumPosts,
 	peerGroups,
 	periodAverage,
 	periodStats,
@@ -989,5 +990,39 @@ describe('submissions', () => {
 		const out = buildReleases([video('aaaaaaaaaaa', T0), video('bbbbbbbbbbb', T0 + 10 * D)], [], []);
 		expect(out).toHaveLength(2);
 		expect(out.every((r) => !r.submission)).toBe(true);
+	});
+});
+
+describe('trial reels', () => {
+	const NOW = new Date('2026-12-26T12:00:00Z');
+	const at = NOW.getTime() - 10 * D;
+	const link = (id: string) => `https://www.instagram.com/reel/${id}/`;
+	const target = (id: string, extra = {}) => ({ job: `j-${id}`, platform: 'instagram' as const, remote_url: link(id), jobTitle: id, ...extra });
+
+	it('marks a reel shown in no feed, unless flock posted it that way', () => {
+		const rows = [reel('a', at, { offFeed: true }), reel('b', at + 4 * H, { offFeed: true }), reel('c', at + 8 * H)];
+		const out = buildReleases([], rows, [target('b', { offFeed: true })]);
+		expect(out.map((r) => [r.posts.instagram?.id, r.posts.instagram?.trial === true])).toEqual([
+			['a', true],
+			['b', false],
+			['c', false]
+		]);
+	});
+
+	it('counts its views but keeps it out of the usual, both ways', () => {
+		const history = (n: number, t: number): ReelRow['history'] => [[iso(t + H), n, 0, 0]];
+		const rows = [0, 1, 2, 3].map((i) => reel(`n${i}`, at + i * D, { views: 100, history: history(100, at + i * D) }));
+		rows.push(reel('t', at + 12 * H, { views: 5, offFeed: true, history: history(5, at + 12 * H) }));
+		const out = buildReleases([], rows, []);
+		const peers = peerGroups(out).get('instagram:short') ?? [];
+		expect(peers.map((p) => p.id).sort()).toEqual(['n0', 'n1', 'n2', 'n3']);
+		const trial = out.find((r) => r.posts.instagram?.id === 't')!.posts.instagram!;
+		expect(judge(trial, peers, NOW.getTime())).toMatchObject({ views: 5, usual: null, verdict: null });
+		expect(sumPosts([trial, peers[0]])).toMatchObject({ views: 105, trial: true });
+	});
+
+	it('leaves the Short to the normal reel when both could pair with it', () => {
+		const out = buildReleases([video('v', at)], [reel('t', at + 60_000, { offFeed: true }), reel('n', at + H)], []);
+		expect(out.find((r) => r.posts.youtube)?.posts.instagram?.id).toBe('n');
 	});
 });

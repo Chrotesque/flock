@@ -39,6 +39,8 @@
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { accountLabel, postAllowance } from '$lib/accounts';
+	import { storageWords } from '$lib/trialreel';
+	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import { LEVEL_WORDS, limitLevel, lineLevel, shortError, worstLevel, type StatusLevel } from '$lib/dashstatus';
 	import {
 		creditedFollowers,
@@ -599,7 +601,7 @@
 	const usuals = $derived.by(() => {
 		const counted = inViewList.filter((r) => !r.hidden && r.privacy === 'public');
 		return Object.fromEntries(
-			STAT_PLATFORMS.map((p) => [p, usualOf(counted.map((r) => r.posts[p]).filter((post): post is Post => Boolean(post)))])
+			STAT_PLATFORMS.map((p) => [p, usualOf(counted.map((r) => r.posts[p]).filter((post): post is Post => Boolean(post && !post.trial)))])
 		) as Record<StatPlatform, Usual>;
 	});
 
@@ -1623,12 +1625,12 @@
 			lines.push({
 				platform: 'instagram',
 				who: accountOf('instagram'),
-				level: lineLevel({ error: igBeat?.error, ...limit }),
+				level: lineLevel({ error: igBeat?.error, ...limit, partial: Boolean(storageUsage.value?.error) }),
 				read: ago(igBeat?.polledAt),
 				error: shortError(igBeat?.error),
 				detail: igBeat?.error ?? '',
 				limit,
-				note: ''
+				note: storageUsage.value ? storageWords(storageUsage.value) : ''
 			});
 		}
 		if (noteTikTok && inView('tiktok')) {
@@ -1735,6 +1737,8 @@
 		// Never read at all: Facebook's views before read_insights is granted.
 		if (j.views === null && post && post.views === null && post.samples.length === 0)
 			return `${label}: its views are not read yet.`;
+		if (post?.trial)
+			return `${label}: ${num(j.views)} views ${ageWords(j.age)}. A trial reel, shown to non-followers only, so it is not held against the usual.`;
 		if (j.views === null) return `${label}: flock was not reading this video ${ageWords(j.age)}.`;
 		if (j.usual === null)
 			return `${label}: ${num(j.views)} views ${ageWords(j.age)}. Too few other ${plural} were read at that age to say what is usual (${j.peers} of 3).`;
@@ -2070,6 +2074,9 @@
 				{/if}
 				{#if visibility !== 'public'}
 					<span class="dot">·</span><span class="priv {visibility}">{visibility}</span>
+				{/if}
+				{#if r.posts.instagram?.trial && shownPlatform('instagram')}
+					<span class="dot">·</span><span class="trial" title="An Instagram trial reel: shown to non-followers only until it is shared with everyone. Its numbers count, but it is not held against the usual, nor part of it">trial</span>
 				{/if}
 				{#if r.gone}
 					<span class="dot">·</span><span class="hid" title="Gone from its platform (deleted there, or on TikTok no longer public): shown only while the filter's Hidden is on, and never counted">deleted</span>
@@ -4313,6 +4320,11 @@
 
 	.priv.private {
 		color: var(--danger);
+	}
+
+	.trial {
+		font-weight: 650;
+		color: var(--text-dim);
 	}
 
 	.hid {

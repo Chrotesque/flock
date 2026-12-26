@@ -72,6 +72,8 @@
 	import { tiktokHandles } from '$lib/stores/tiktokhandles.svelte';
 	import { ago } from '$lib/workerstatus';
 	import { portal } from '$lib/portal';
+	import { TRIALS_SETTING, SHARE_SETTING, isTrial, trialWords, withTrial } from '$lib/trialreel';
+	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import type { PlatformId, PlaylistIndex, TextTemplate } from '$lib/types';
 
 	templates.load();
@@ -122,6 +124,15 @@
 		jestrEnabled() && composing !== null && jestrPlatforms.includes(composing)
 	);
 	let jestrTicked = $derived(tickedIn(draft.overrides));
+	// Instagram's trial reel tick (trialreel.ts): only for a brand that has
+	// them switched on, or a post that already is one.
+	let trialTicked = $derived(isTrial(draft.overrides.instagram));
+	let showTrialBox = $derived(
+		composing === 'instagram' && (settings.defaultsFor('instagram')[TRIALS_SETTING] === true || trialTicked)
+	);
+	$effect(() => {
+		if (showTrialBox) void storageUsage.load();
+	});
 	let tiktokActive = $derived(draft.activePlatforms.includes('tiktok'));
 	// The image box is the cover of Instagram's and Facebook's reels. TikTok
 	// takes one of their pictures — put into its video by the worker since
@@ -1384,6 +1395,27 @@
 					label="Jestr campaign"
 					onchange={(next) => (draft.overrides = withTick(draft.overrides, next))}
 				/>
+			</FoldBox>
+		{/if}
+
+		{#if showTrialBox}
+			<FoldBox label="Trial Reel" platforms={['instagram']}>
+				<Checkbox
+					checked={trialTicked}
+					label="Post as a trial reel"
+					onchange={(next) => (draft.overrides = withTrial(draft.overrides, next))}
+				/>
+				{#if trialTicked}
+					{@const own = draft.overrides.instagram?.trial}
+					<p class="boxnote">
+						Only people who do not follow the account see it, until {trialWords(
+							typeof own === 'string' ? own : settings.defaultsFor('instagram')[SHARE_SETTING]
+						)}. It is in no feed and takes no collaborators.
+					</p>
+					{#if storageUsage.missing}
+						<p class="boxnote warn">{storageUsage.missing}</p>
+					{/if}
+				{/if}
 			</FoldBox>
 		{/if}
 
@@ -2771,6 +2803,10 @@
 		font-size: 11.5px;
 		line-height: 1.45;
 		color: var(--text-faint);
+	}
+
+	.boxnote.warn {
+		color: var(--warn);
 	}
 
 	.ttconsent {

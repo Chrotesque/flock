@@ -52,6 +52,7 @@ export function redact(message) {
 	return message
 		.replace(/((?:access|refresh)_token=)[^&\s"']+/gi, '$1…')
 		.replace(/("(?:access|refresh)_token"\s*:\s*")[^"]+/gi, '$1…')
+		.replace(/(X-Amz-(?:Signature|Credential)=)[^&\s"']+/gi, '$1…')
 		.replace(/\b(Bearer|OAuth) [A-Za-z0-9._~+/=-]{8,}/g, '$1 …');
 }
 

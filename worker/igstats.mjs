@@ -60,6 +60,10 @@ const follows = (row) => row?.data?.insights?.post_video_followers ?? null;
 const shares = (row) => row?.data?.share_count ?? null;
 const coverAt = (row) => row?.data?.cover_at ?? '';
 
+// Whether Instagram shows a reel in the feed: false for a trial reel, and true
+// once it is shared with everyone (src/lib/trialreel.ts).
+const inFeed = (row) => row?.data?.is_shared_to_feed ?? null;
+
 const COUNTERS = ['views', 'likes', 'comments'];
 const NUMBERS = ['views', 'reach', 'likes', 'comments'];
 const TEXTS = ['account', 'handle', 'permalink', 'caption', 'product_type'];
@@ -78,7 +82,8 @@ export function differs(prev, row) {
 		skipRate(prev) !== skipRate(row) ||
 		follows(prev) !== follows(row) ||
 		shares(prev) !== shares(row) ||
-		coverAt(prev) !== coverAt(row)
+		coverAt(prev) !== coverAt(row) ||
+		inFeed(prev) !== inFeed(row)
 	);
 }
 

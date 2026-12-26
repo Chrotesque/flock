@@ -237,6 +237,21 @@ export function saveTikTokToken(account, newToken) {
 	if (patch) saveSection('tiktok', patch);
 }
 
+/**
+ * The online storage a trial reel goes through (storage.mjs), read from the
+ * file each time it is needed, so setting it up needs no restart.
+ */
+export function loadStorage() {
+	const s = readFile().storage ?? {};
+	return {
+		endpoint: String(s.endpoint ?? '').replace(/\/+$/, ''),
+		region: s.region || 'auto',
+		bucket: s.bucket || '',
+		accessKeyId: s.accessKeyId || '',
+		secretAccessKey: s.secretAccessKey || ''
+	};
+}
+
 /** Whether the YouTube adapter has at least one channel to publish to. */
 export function hasYouTube(config) {
 	return config.google.accounts.length > 0;

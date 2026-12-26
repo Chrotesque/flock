@@ -20,6 +20,10 @@
 //   pnpm worker:auth --facebook --token Facebook Pages for reels, the same two
 //                                       ways (any Page, Instagram or not); until
 //                                       it is run, Instagram's Pages are used
+//   pnpm worker:auth --storage          the online storage (Cloudflare R2 or
+//                                       any S3-compatible one) Instagram
+//                                       fetches trial reels from; asks for the
+//                                       keys and tests them before saving
 //
 // Each prints a consent URL, collects the code the platform redirects back
 // with, and writes the resulting token into worker/.worker-config.json.
@@ -49,6 +53,8 @@ import {
 	saveTikTokAccounts,
 	saveInstagramAccounts,
 	saveFacebookAccounts,
+	saveSection,
+	loadStorage,
 	CONFIG_PATH
 } from './config.mjs';
 import { mergeAccounts, parseChoice } from './accounts.mjs';
@@ -64,6 +70,7 @@ import {
 import { FACEBOOK_PERMISSIONS, FACEBOOK_SCOPES, checkFacebookGrant } from './facebook.mjs';
 import { fetchOrExplain } from './net.mjs';
 import { accessToken } from './google.mjs';
+import { testStorage } from './storage.mjs';
 import { TIKTOK_AUTH, TIKTOK_TOKEN } from './tiktoksignin.mjs';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -790,7 +797,54 @@ async function facebook(config) {
 	console.log('\nChoose which brand posts to which Page in Settings, Brands once the worker has run.\n');
 }
 
+/**
+ * The online storage: asks for its address, bucket and keys, tries them out
+ * (storage.mjs `testStorage`) and saves them only when everything worked. An
+ * empty answer keeps what is saved. The keys are asked for rather than taken
+ * from the command line, so they stay out of the shell's history.
+ */
+async function storage() {
+	const saved = loadStorage();
+	console.log('\nThe online storage Instagram fetches trial reels from: a private bucket and a key');
+	console.log('that may read and write objects in that bucket only. Enter keeps what is in brackets.\n');
+	const rl = createInterface({ input: stdin, output: stdout });
+	const next = { ...saved };
+	try {
+		const ask = async (key, label, shown) => {
+			for (;;) {
+				const answer = (await rl.question(`${label}${saved[key] ? ` [${shown}]` : ''}: `)).trim();
+				if (answer) next[key] = answer;
+				if (next[key]) return;
+			}
+		};
+		await ask('endpoint', 'Endpoint (https://....r2.cloudflarestorage.com)', saved.endpoint);
+		await ask('bucket', 'Bucket name', saved.bucket);
+		await ask('accessKeyId', 'Access Key ID', 'saved');
+		await ask('secretAccessKey', 'Secret Access Key', 'saved');
+	} finally {
+		rl.close();
+	}
+	// Cloudflare shows the address with the bucket behind it in some places.
+	let endpoint;
+	try {
+		endpoint = new URL(next.endpoint);
+	} catch {
+		throw new Error(`"${next.endpoint}" is not an address. Nothing was saved.`);
+	}
+	if (endpoint.protocol !== 'https:') throw new Error('The endpoint has to start with https://. Nothing was saved.');
+	next.endpoint = endpoint.origin;
+	console.log('\nTesting: put a small file up, fetch it through a link, list it, delete it ...');
+	try {
+		await testStorage(next);
+	} catch (err) {
+		throw new Error(`${err.message}. Nothing was saved.`);
+	}
+	saveSection('storage', next);
+	console.log(`\nIt works. Saved to ${CONFIG_PATH}\nThe worker reads it by itself; no restart needed.\n`);
+}
+
 async function run() {
+	if (has('--storage')) return storage();
 	if (has('--tiktok')) return tiktok(loadConfig());
 	if (has('--facebook')) return facebook(loadConfig());
 	if (has('--instagram')) return instagram(loadConfig());

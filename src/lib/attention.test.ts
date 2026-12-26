@@ -303,3 +303,19 @@ describe('an Instagram reel the worker is still uploading ahead (worker/igprep.m
 		expect(items.map((i) => i.kind)).toEqual(['unsent']);
 	});
 });
+
+describe('targetProblems: a trial reel that is none', () => {
+	it('warns, and keeps the cover note apart', () => {
+		const problems = targetProblems(
+			[target({ id: 't', platform: 'instagram', status: 'published', scheduled_at: iso(now - H), error: 'Cover not set: no Page. Not a trial reel: Instagram published it as a normal reel.' })],
+			NOW,
+			label
+		);
+		expect(problems.map((p) => [p.key, p.detail])).toEqual(
+			expect.arrayContaining([
+				['cover:t', 'no Page.'],
+				['trial:t', 'Instagram published it as a normal reel.']
+			])
+		);
+	});
+});

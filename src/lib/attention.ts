@@ -1,6 +1,7 @@
 import { postAllowance } from './accounts';
 import { ago, type DashTarget } from './dashboard';
 import { firstLine } from './format';
+import { TRIAL_MISSED } from './trialreel';
 import type { Account, PlatformId, StatsStatus } from './types';
 import type { WorkerDot } from './workerstatus';
 import { quotaToday } from './youtubequota';
@@ -15,7 +16,7 @@ import { quotaToday } from './youtubequota';
  */
 
 /** `failed` and `unsent` are posts that did not go out — the sidebar box turns red for them. */
-export type AttentionKind = 'failed' | 'unsent' | 'retrying' | 'stuck' | 'importing' | 'private' | 'cover' | 'system';
+export type AttentionKind = 'failed' | 'unsent' | 'retrying' | 'stuck' | 'importing' | 'private' | 'cover' | 'trial' | 'system';
 
 /**
  * How long the worker keeps trying to upload an Instagram reel before the
@@ -159,7 +160,18 @@ export function targetProblems(targets: DashTarget[], now: Date, label: (p: Plat
 				kind: 'cover',
 				key: `cover:${t.id}`,
 				text: `${name} ${t.status === 'scheduled' ? 'is held' : 'went out'} without its cover`,
-				detail: (t.error ?? '').slice(coverAt + COVER_MISSING.length).trim(),
+				detail: (t.error ?? '').slice(coverAt + COVER_MISSING.length).split(TRIAL_MISSED)[0].trim(),
+				...post
+			});
+		}
+		const trialAt = t.status === 'published' ? (t.error ?? '').indexOf(TRIAL_MISSED) : -1;
+		if (trialAt >= 0 && slot > at - 7 * DAY) {
+			out.push({
+				level: 'warn',
+				kind: 'trial',
+				key: `trial:${t.id}`,
+				text: `${name} went out as a normal reel, not a trial`,
+				detail: (t.error ?? '').slice(trialAt + TRIAL_MISSED.length).trim(),
 				...post
 			});
 		}

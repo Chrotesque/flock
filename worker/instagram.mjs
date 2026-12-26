@@ -24,6 +24,7 @@ import { fetchOrExplain, isNetworkError } from './net.mjs';
 import { streamRequest, videoMime, sleep, msUntil, MiB } from './upload.mjs';
 import { pickAccount, instagramReady } from './accounts.mjs';
 import { COVER_MISSING, triedFor, withCoverRetries } from './coverretry.mjs';
+import { hostVideo } from './storage.mjs';
 import { taskProgress, taskTries } from './taskscope.mjs';
 
 const GRAPH = 'https://graph.facebook.com';
@@ -316,6 +317,25 @@ export function labelRefused(err, params) {
 	return Boolean(params?.is_paid_partnership) && err instanceof GraphError && /partnership|branded/i.test(err.message);
 }
 
+/** Who shares a trial reel with everyone (`trial` on the post's options, src/lib/trialreel.ts). */
+export const TRIAL_STRATEGIES = ['MANUAL', 'SS_PERFORMANCE'];
+/**
+ * How the note starts on a reel sent as a trial that Instagram published as a
+ * normal one (src/lib/trialreel.ts); it is in the post's `error`. Keep the
+ * two in step.
+ */
+export const TRIAL_MISSED = 'Not a trial reel:';
+
+/**
+ * Whether Instagram has to fetch the video from a link (storage.mjs) for the
+ * container's settings to count. On the direct upload it takes `trial_params`
+ * and `is_paid_partnership` without an error and publishes a normal reel;
+ * through `video_url` both worked (all tested 26 Dec 2026, v23.0).
+ */
+export function needsLink(params) {
+	return Boolean(params.trial_params || params.is_paid_partnership);
+}
+
 /** The container's parameters, from the target's options. */
 export function buildContainer(target, options, durationSeconds) {
 	const params = {
@@ -347,8 +367,21 @@ export function buildContainer(target, options, durationSeconds) {
 	// offered it (until v0.16.62): Meta's Content Publishing API takes it on
 	// the container since April 2026, Facebook Login only, but never showed
 	// it (tested 20 Oct 2026), so the page dropped the tick and To finish
-	// reminds of the label instead (src/lib/videotodo.ts).
+	// reminds of the label instead (src/lib/videotodo.ts). That was the direct
+	// upload's doing: through a link the label shows (tested 26 Dec 2026).
 	if (options.paidPartnership === true) params.is_paid_partnership = true;
+
+	// A trial reel is shown to non-followers only, so it has no place in the
+	// feed and no collaborators; Meta does not say what sending either beside
+	// it does, and the trial that worked had neither. An unknown strategy is
+	// refused here: a trial must never go out as a normal reel instead.
+	if (options.trial) {
+		if (!TRIAL_STRATEGIES.includes(options.trial)) throw new Error(`Unknown trial reel setting "${options.trial}".`);
+		params.trial_params = { graduation_strategy: options.trial };
+		delete params.share_to_feed;
+		delete params.collaborators;
+	}
+	if (needsLink(params)) delete params.upload_type;
 	return params;
 }
 
@@ -627,7 +660,12 @@ export async function prepareReel({ target, job, pb, config, log, onContainer })
 		}
 	}
 	const retry = (err) => Object.assign(explain(err), { retry: true });
+	let link = null;
 	try {
+		if (needsLink(params)) {
+			link = await hostVideo(pb, await openChecked(pb, job), { name, log });
+			params.video_url = link.url;
+		}
 		let container;
 		try {
 			container = await graph(ig, `/${ig.igUserId}/media`, { method: 'POST', params });
@@ -637,17 +675,21 @@ export async function prepareReel({ target, job, pb, config, log, onContainer })
 		}
 		if (!container.id) throw retry(new Error('Instagram returned no container id.'));
 		await onContainer(container.id);
-		const video = await openChecked(pb, job);
-		log(
-			`uploading ${name} (${(video.size / MiB).toFixed(1)} MB) ahead of its slot into container ${container.id} ` +
-				`for @${ig.username || ig.igUserId}`
-		);
-		try {
-			await uploadBytes(ig, container, video, log);
-		} catch (err) {
-			video.stream.destroy();
-			if (err.freshContainer || isNetworkError(err)) throw retry(err);
-			throw explain(err);
+		if (link) {
+			log(`Instagram is fetching ${name} ahead of its slot into container ${container.id} for @${ig.username || ig.igUserId}`);
+		} else {
+			const video = await openChecked(pb, job);
+			log(
+				`uploading ${name} (${(video.size / MiB).toFixed(1)} MB) ahead of its slot into container ${container.id} ` +
+					`for @${ig.username || ig.igUserId}`
+			);
+			try {
+				await uploadBytes(ig, container, video, log);
+			} catch (err) {
+				video.stream.destroy();
+				if (err.freshContainer || isNetworkError(err)) throw retry(err);
+				throw explain(err);
+			}
 		}
 		try {
 			await waitForContainer(ig, container.id, log);
@@ -657,12 +699,19 @@ export async function prepareReel({ target, job, pb, config, log, onContainer })
 		}
 		return { containerId: container.id, notes };
 	} finally {
+		await dropLink(link, log);
 		if (hosted) {
 			await graph(ig, `/${hosted.id}`, { method: 'DELETE' }).catch((err) =>
 				log(`cover photo ${hosted.id} could not be deleted from the Page — it is unpublished, so nobody sees it (${err.message.split('\n')[0]})`)
 			);
 		}
 	}
+}
+
+/** Takes a video Instagram has fetched off the online storage; one that stays is swept up later (storage.mjs). */
+async function dropLink(link, log) {
+	if (!link) return;
+	await link.remove().catch((err) => log(`${err.message.split('\n')[0]} — it is deleted within a day`));
 }
 
 /**
@@ -724,13 +773,22 @@ async function publishHeld({ ig, target, containerId, handle, log, saveHandle, s
 	}
 	const mediaId = String(published.id ?? '');
 
+	const trial = Boolean(target.options?.trial);
 	let url = profileUrl(ig);
+	let missed = '';
 	try {
-		const media = await graph(ig, `/${mediaId}`, { params: { fields: 'permalink' } });
+		const media = await graph(ig, `/${mediaId}`, { params: { fields: 'permalink,is_shared_to_feed' } });
 		if (media.permalink) url = media.permalink;
+		// Instagram names no trial, but a trial is in no feed and a reel sent
+		// without a feed setting is: that is how a trial it dropped shows.
+		if (trial && media.is_shared_to_feed === true) {
+			missed = `${TRIAL_MISSED} Instagram published it as a normal reel, so followers can see it. Delete it in the Instagram app if that is not wanted.`;
+			log(missed);
+		}
 	} catch {
 		// The reel is up; the permalink is a nicety.
 	}
+	if (missed) notes = [...notes, missed];
 
 	const feed = shareToFeed ?? (target.options ?? {}).shareToFeed !== false;
 	return {
@@ -738,7 +796,13 @@ async function publishHeld({ ig, target, containerId, handle, log, saveHandle, s
 		mediaId,
 		containerId,
 		scheduled: false,
-		privacyStatus: feed ? 'a reel, shown in the feed too' : 'a reel, in the Reels tab only',
+		privacyStatus: trial
+			? missed
+				? 'a normal reel, not the trial it was sent as'
+				: 'a trial reel, shown to non-followers only'
+			: feed
+				? 'a reel, shown in the feed too'
+				: 'a reel, in the Reels tab only',
 		...(notes.length > 0 ? { notes } : {})
 	};
 }
@@ -823,6 +887,7 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 	// get past it, and throws anything else.
 	let container;
 	let handle;
+	let link = null;
 	const sendToContainer = async () => {
 		try {
 			container = await createContainer();
@@ -847,6 +912,10 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 			throw err;
 		}
 
+		if (link) {
+			log(`Instagram is fetching ${name} into container ${container.id} for @${ig.username || ig.igUserId}`);
+			return null;
+		}
 		log(
 			`uploading ${name} (${(video.size / MiB).toFixed(1)} MB) into container ${container.id} ` +
 				`for @${ig.username || ig.igUserId}`
@@ -861,6 +930,10 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 	};
 	const startedAt = Date.now();
 	try {
+		if (needsLink(params)) {
+			link = await hostVideo(pb, video, { name, log });
+			params.video_url = link.url;
+		}
 		for (let attempt = 1; ; attempt += 1) {
 			// A post's tries only show once there is more than one.
 			if (attempt > 1) taskTries(attempt, MAX_UPLOAD_ATTEMPTS);
@@ -874,12 +947,13 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 			}
 			log(`${failure.message} — trying a new container in ${pause < 60_000 ? `${pause / 1000}s` : `${pause / 60_000} min`}`);
 			await sleep(pause);
-			video = await pb.openVideo(job);
+			if (!link) video = await pb.openVideo(job);
 		}
 		await waitForContainer(ig, container.id, log);
 	} catch (err) {
 		throw explain(err);
 	} finally {
+		await dropLink(link, log);
 		await dropCover();
 	}
 
@@ -915,7 +989,7 @@ const accountErrors = new Map();
 // skip rate) is left off that post; asked of the photo on its own it is an
 // error (tried 17 Oct 2026).
 const MEDIA_FIELDS =
-	'id,timestamp,media_type,media_product_type,permalink,caption,like_count,comments_count,insights.metric(views,reach,reels_skip_rate)';
+	'id,timestamp,media_type,media_product_type,is_shared_to_feed,permalink,caption,like_count,comments_count,insights.metric(views,reach,reels_skip_rate)';
 
 /** The account's newest posts, `limit` at most, newest first, with their insights; pages of 50. */
 export async function listMedia(ig, limit = 100) {

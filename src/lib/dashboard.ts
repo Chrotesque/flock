@@ -53,6 +53,8 @@ export interface DashTarget {
 	updated?: string;
 	/** Ticked as a Jestr campaign at upload (jestrcampaign.ts). */
 	jestr?: boolean;
+	/** An Instagram reel posted with "Show in the profile feed" off. */
+	offFeed?: boolean;
 	/** An Instagram reel the worker is uploading ahead of its slot (worker/igprep.mjs). */
 	prep?: PrepState;
 }

@@ -97,6 +97,7 @@ import { scoreTitle, generateTitles, listTools } from './vidiq.mjs';
 import { PACE_MIN_SECONDS, paceSeconds, refreshPace, statsPass } from './stats.mjs';
 import { unitsToday } from './quota.mjs';
 import { instagramStatsPass } from './igstats.mjs';
+import { storagePass } from './storage.mjs';
 import { facebookStatsPass } from './fbstats.mjs';
 import { tiktokStatsPass, statsReach, videoIdOf } from './ttstats.mjs';
 import { hostBeat, signinPass } from './tiktoksignin.mjs';
@@ -1670,6 +1671,7 @@ async function accountPass(pb, config) {
 	}
 	if (hasInstagram(config)) {
 		await refreshInstagramAccounts(pb, config, log).catch((err) => log(`instagram: ${err.message}`));
+		await storagePass(pb, log).catch((err) => log(err.message.split('\n')[0]));
 	}
 	if (hasFacebook(config)) {
 		await refreshFacebookPages(pb, config, log).catch((err) => log(`facebook: ${err.message}`));

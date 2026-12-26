@@ -11,6 +11,7 @@ import {
 import type { DashTarget } from '../dashboard';
 import type { StatsStatus } from '../types';
 import type { FollowerState } from '../followers';
+import { storageUsage } from './storageusage.svelte';
 
 /** The Instagram stats pass's heartbeat (worker/igstats.mjs). */
 export interface IgStatsStatus {
@@ -83,7 +84,8 @@ class DashData {
 				getSetting<IgStatsStatus | null>('instagram_stats_status', null).catch(() => null),
 				getSetting<FbStatsStatus | null>('facebook_stats_status', null).catch(() => null),
 				getSetting<TtStatsStatus | null>('tiktok_stats_status', null).catch(() => null),
-				loadFollowerStates()
+				loadFollowerStates(),
+				storageUsage.load()
 			]);
 			this.videos = videos;
 			this.reels = reels;

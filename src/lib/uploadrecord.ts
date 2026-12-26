@@ -1,4 +1,5 @@
 import { PLATFORMS, isPlatformId } from './platforms';
+import { isTrial, trialWords } from './trialreel';
 import type { OptionValues, PlatformId, TargetStatus, UploadJob, UploadTarget } from './types';
 
 /**
@@ -269,7 +270,8 @@ const BOX_LABELS: Record<string, string> = {
 	playlist: 'Playlist',
 	paidPromotion: 'Paid promotion',
 	tags: 'Tags as sent',
-	postMode: 'Sent to TikTok'
+	postMode: 'Sent to TikTok',
+	trial: 'Trial reel'
 };
 
 /** An option key in the words the screens use for it: the registry's, a per-upload box's, else the key. */
@@ -318,7 +320,9 @@ export function optionLines(platform: PlatformId, given: OptionValues): OptionLi
 			? { ...given, postMode: 'As a draft, to the TikTok inbox' }
 			: platform === 'tiktok'
 				? { ...TIKTOK_UNMADE, ...given }
-				: given;
+				: isTrial(given)
+					? { ...given, trial: `Yes; ${trialWords(given.trial)}` }
+					: given;
 	const lines: OptionLine[] = [];
 	const done = new Set<string>();
 	for (const field of def.fields) {

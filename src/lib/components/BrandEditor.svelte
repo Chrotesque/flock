@@ -7,6 +7,8 @@
 	import { brandNameProblem } from '$lib/brands';
 	import { accountFor, accountLabel, implicitChoices, postAllowance } from '$lib/accounts';
 	import { PLATFORMS, PLATFORM_IDS } from '$lib/platforms';
+	import { TRIALS_SETTING } from '$lib/trialreel';
+	import Checkbox from './Checkbox.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';
 	import type { Brand, PlatformId } from '$lib/types';
 
@@ -245,6 +247,17 @@
 						{/each}
 					</div>
 				{/if}
+
+				{#if accountFor(brand, 'instagram', accounts.list, brands.list.length)}
+					<div class="trials">
+						<Checkbox
+							checked={settings.get('instagram', brand.id)?.defaults[TRIALS_SETTING] === true}
+							label="Trial reels"
+							onchange={(next) => settings.setDefault(brand.id, 'instagram', TRIALS_SETTING, next)}
+						/>
+						<span>Only if Instagram offers them to this account. Adds a Trial Reel box to its uploads.</span>
+					</div>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -299,6 +312,19 @@
 
 	h4 {
 		font-size: 13.5px;
+	}
+
+	.trials {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin-top: 8px;
+	}
+
+	.trials span {
+		font-size: 11.5px;
+		color: var(--text-faint);
 	}
 
 	header p {

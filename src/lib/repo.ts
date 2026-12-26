@@ -206,7 +206,8 @@ export async function createBrand(name: string, sortOrder: number, copyFrom: Bra
 				platform: row.platform,
 				enabled: row.enabled,
 				sort_order: row.sort_order,
-				defaults: row.defaults,
+				// Trial reels belong to an account, and a new brand has none yet.
+				defaults: row.platform === 'instagram' ? { ...row.defaults, trialReels: false } : row.defaults,
 				filters: row.filters,
 				scheduling: row.scheduling
 			});
@@ -1400,7 +1401,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 		title: string;
 		account?: string;
 		updated?: string;
-		options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean };
+		options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean; shareToFeed?: boolean };
 		handle?: { prep?: { state?: string; since?: string; tries?: number; lastError?: string; nextTryAt?: string } } | null;
 		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string; format_test?: string } };
 	};
@@ -1413,7 +1414,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 			: {}),
 		fields:
 			'id,job,platform,status,scheduled_at,published_at,error,remote_url,title,account,updated,' +
-			'options.visibility,options.privacy,options.jestrCampaign,handle.prep,' +
+			'options.visibility,options.privacy,options.jestrCampaign,options.shareToFeed,handle.prep,' +
 			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission,expand.job.format_test'
 	});
 	return rows.map((row) => {
@@ -1430,6 +1431,7 @@ export async function loadDashTargets(since?: Date): Promise<(DashTarget & { bra
 			title: row.title,
 			visibility: String(row.options?.visibility ?? row.options?.privacy ?? ''),
 			jestr: row.options?.jestrCampaign === true,
+			offFeed: row.options?.shareToFeed === false,
 			jobTitle: job?.title ?? '',
 			submission: job?.submission ?? '',
 			formatTest: job?.format_test ?? '',
@@ -1522,6 +1524,7 @@ export function toDashboardReel(row: Record<string, unknown>): DashboardReel {
 		history: (Array.isArray(row.history) ? row.history : []) as Sample[],
 		// Instagram's own, kept in `data` (worker/igstats.mjs); Facebook and TikTok give none.
 		skipRate: facebook || tiktok ? null : readSkipRate(insights.reels_skip_rate),
+		offFeed: !facebook && !tiktok && data?.is_shared_to_feed === false,
 		// Facebook counts a reel's follows itself; Instagram's and TikTok's are credited (followers.ts).
 		followers: facebook ? facebookFollows(insights) : null,
 		data
@@ -1730,7 +1733,7 @@ export async function loadDashboardReels({ history = true } = {}): Promise<Dashb
 			filter: REELS,
 			fields:
 				`id,platform,post_id,account,handle,published_at,views,likes,comments,reach,permalink,caption,${history ? 'history,' : ''}` +
-				'data.length,data.insights,data.duration,data.share_count,data.cover_image_url,data.title'
+				'data.length,data.insights,data.duration,data.share_count,data.cover_image_url,data.title,data.is_shared_to_feed'
 		});
 		return rows.map(toDashboardReel);
 	} catch {

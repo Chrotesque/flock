@@ -120,6 +120,8 @@ export interface ReelRow {
 	skipRate?: number | null;
 	/** Followers it brought: Facebook's own count, Instagram's credited (followers.ts); null when not known. */
 	followers?: number | null;
+	/** Instagram shows it in no feed: a trial reel, unless flock posted it that way (trialreel.ts). */
+	offFeed?: boolean;
 }
 
 /** What a release needs of flock's posts: which upload it was and where each went. */
@@ -130,6 +132,8 @@ export interface TargetLink {
 	jobTitle: string;
 	/** The submission the upload belongs to (submissions.ts); '' or absent for none. */
 	submission?: string;
+	/** Posted with "Show in the profile feed" off, so being in no feed does not make it a trial. */
+	offFeed?: boolean;
 }
 
 /* ---- posts ---- */
@@ -161,6 +165,13 @@ export interface Post {
 	 * for reading them at an age (formattest.ts). Absent where not built.
 	 */
 	counts?: [number, number | null, number | null][];
+	/**
+	 * An Instagram trial reel, shown to non-followers only: its views count
+	 * like any other's, but it is never judged against the usual nor part of
+	 * it. Over once it is shared with everyone. For several posts as one
+	 * (sumPosts), whether any of them is.
+	 */
+	trial?: boolean;
 }
 
 export function toSamples(history: Sample[] | null | undefined): [number, number][] {
@@ -238,7 +249,8 @@ export function reelPost(row: ReelRow, platform: ReelPlatform = 'instagram'): Po
 		followers: row.followers ?? null,
 		samples: toSamples(row.history),
 		counts: toCounts(row.history),
-		skipRate: row.skipRate ?? null
+		skipRate: row.skipRate ?? null,
+		...(row.offFeed && platform === 'instagram' ? { trial: true } : {})
 	};
 }
 
@@ -418,8 +430,10 @@ export function buildReleases(
 	const jobs = new Map<string, { title: string; links: Partial<Record<PlatformId, string>> }>();
 	const jobOfVideo = new Map<string, string>();
 	const jobOfReel: Record<ReelPlatform, Map<string, string>> = { instagram: new Map(), facebook: new Map(), tiktok: new Map() };
+	const offFeed = new Set<string>();
 	for (const t of targets) {
 		if (!t.remote_url) continue;
+		if (t.offFeed && t.platform === 'instagram') offFeed.add(linkKey('instagram', t.remote_url));
 		const entry = jobs.get(t.job) ?? { title: t.jobTitle, links: {} };
 		entry.links[t.platform] = t.remote_url;
 		jobs.set(t.job, entry);
@@ -457,7 +471,10 @@ export function buildReleases(
 
 	const rowsOf: Record<ReelPlatform, ReelRow[]> = { instagram: reels, facebook: fbReels, tiktok: ttVideos };
 	for (const platform of REEL_PLATFORMS) {
-		const reelPosts = rowsOf[platform].map((row) => ({ row, post: reelPost(row, platform) }));
+		const reelPosts = rowsOf[platform].map((row) => ({
+			row,
+			post: reelPost(row.offFeed && offFeed.has(linkKey(platform, row.permalink)) ? { ...row, offFeed: false } : row, platform)
+		}));
 		const reelByLink = new Map(reelPosts.map((r) => [linkKey(platform, r.row.permalink), r]));
 		const used = new Set<string>();
 		const take = (release: Release, reel: (typeof reelPosts)[number], how: 'job' | 'time') => {
@@ -497,7 +514,8 @@ export function buildReleases(
 				if (gap <= PAIR_WINDOW_MS) candidates.push([gap, release, reel]);
 			}
 		}
-		candidates.sort((a, b) => a[0] - b[0]);
+		// A trial is often the same video posted beside the normal reel, which goes first.
+		candidates.sort((a, b) => Number(Boolean(a[2].post.trial)) - Number(Boolean(b[2].post.trial)) || a[0] - b[0]);
 		for (const [, release, reel] of candidates) {
 			if (release.posts[platform] || used.has(reel.row.post_id)) continue;
 			take(release, reel, 'time');
@@ -618,7 +636,8 @@ export function sumPosts(list: Post[]): Post {
 		followers: sum('followers'),
 		samples,
 		counts,
-		skipRate: pooledSkipRate(list)
+		skipRate: pooledSkipRate(list),
+		...(list.some((p) => p.trial) ? { trial: true } : {})
 	};
 }
 
@@ -847,8 +866,8 @@ export interface Judgement {
 }
 
 /**
- * Peers by platform and kind: public posts only, and none hidden, so a
- * private or hidden test never sets the bar — whatever the filter shows.
+ * Peers by platform and kind: public posts only, none hidden and no trial
+ * reel, so a test never sets the bar — whatever the filter shows.
  */
 export function peerGroups(releases: Release[]): Map<string, Post[]> {
 	const out = new Map<string, Post[]>();
@@ -856,7 +875,7 @@ export function peerGroups(releases: Release[]): Map<string, Post[]> {
 		if (r.privacy !== 'public' || r.hidden) continue;
 		for (const p of STAT_PLATFORMS) {
 			const post = r.posts[p];
-			if (!post) continue;
+			if (!post || post.trial) continue;
 			const key = `${p}:${r.kind}`;
 			out.set(key, [...(out.get(key) ?? []), post]);
 		}
@@ -895,6 +914,8 @@ export function verdictOf(views: number | null, usual: number | null): Verdict |
  * old video is still judged on how it started.
  */
 export function judge(post: Post, peers: Post[], now: number): Judgement {
+	// A trial reel reaches non-followers only: nothing usual to hold it against.
+	if (post.trial) peers = [];
 	const age = Math.max(0, Math.min(now - post.at, COMPARE_AT_MS));
 	const views = now - post.at <= COMPARE_AT_MS ? (post.views ?? viewsAt(post, now)) : viewsAt(post, post.at + age);
 	const { usual, count } = usualAt(peers, post, age, now);
@@ -923,6 +944,7 @@ export function thin<T>(points: T[], max: number): T[] {
 }
 
 export function curve(post: Post, peers: Post[], now: number, steps = 24): Curve {
+	if (post.trial) peers = [];
 	const span = Math.max(0, Math.min(now - post.at, COMPARE_AT_MS));
 	const line: [number, number][] = [];
 	if (fromRelease(post)) line.push([0, 0]);

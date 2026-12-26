@@ -168,7 +168,11 @@ export const PLATFORMS: Record<PlatformId, PlatformDefinition> = {
 			shareToFeed: true,
 			coverFrame: 1,
 			collaborators: [],
-			audioName: ''
+			audioName: '',
+			// The brand's trial reel settings (trialreel.ts), not fields of a
+			// post: the switch is under Settings → Brands.
+			trialReels: false,
+			trialShare: 'MANUAL'
 		}
 	},
 

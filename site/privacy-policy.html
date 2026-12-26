@@ -26,7 +26,7 @@
 
 <main class="wrap doc">
   <h1>Privacy Policy</h1>
-  <p class="updated">flock — last updated 14-11-2026</p>
+  <p class="updated">flock — last updated 26-12-2026</p>
 
   <h2>What flock is</h2>
   <p>flock is open-source software, published under the MIT license, that you
@@ -61,7 +61,7 @@
   operator chooses, at the time its operator chooses — and, when its operator asks,
   moving a Facebook reel's release time, renaming it, or deleting one flock posted —
   and showing its operator how the connected account's and Pages' own posts are doing. For the second it reads the
-  Instagram account's newest posts — each one's link, caption and publish time, its like
+  Instagram account's newest posts — each one's link, caption and publish time, whether it is shown in the feed, its like
   and comment counts, and the views, reach and skip rate Instagram reports for it — and the
   Facebook Page's newest reels — each one's link, caption, length and publish time,
   its like and comment counts, and the views, plays, average watch time, shares and
@@ -149,7 +149,12 @@
     <li>the connected channel's subscriber count and the connected Instagram accounts', Facebook Pages' and TikTok accounts' follower counts — numbers only — with a history of how each changed, and how many of those followers each video brought, as YouTube Analytics reports it or as flock attributes it; for TikTok also the account's like and video counts</li>
     <li>the most recent creator information read from TikTok, as described above</li>
   </ul>
-  <p>Data leaves the operator's machines only in flock's requests to Google, Meta
+  <p>For an Instagram trial reel, Instagram has to fetch the video from a link. If
+  the operator sets up an online storage of their own for this (Cloudflare R2, say),
+  flock puts the video in its private bucket behind a link that stops working after two hours, and deletes
+  it as soon as Instagram has processed it. The storage's keys are kept in the same
+  configuration file.</p>
+  <p>Otherwise, data leaves the operator's machines only in flock's requests to Google, Meta
   or TikTok — to publish a video, to change or delete one when the operator asks,
   or to read the connected accounts' own posts and counts as described above — and
   only while that is happening. Nothing is sent to the author.</p>
@@ -204,7 +209,7 @@
 <footer class="bottom">
   <div class="wrap">
     <img src="icon.png" alt="">
-    <span>flock, version 0.23.1. Contact: contact@chrotesque.com</span>
+    <span>flock, version 0.28.0. Contact: contact@chrotesque.com</span>
     <nav>
       <a href="index.html">Overview</a>
       <a href="how-it-works.html">How it works</a>

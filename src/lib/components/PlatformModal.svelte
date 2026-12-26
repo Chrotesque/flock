@@ -11,6 +11,7 @@
 	import { general } from '$lib/stores/general.svelte';
 	import { draft } from '$lib/stores/draft.svelte';
 	import { BOX_OPTIONS, keptOnReset } from '$lib/boxoptions';
+	import { NOT_ON_TRIALS, isTrial } from '$lib/trialreel';
 	import type { OptionValues, PlatformId } from '$lib/types';
 
 	let {
@@ -39,6 +40,9 @@
 		const text = draft.textFor(platform);
 		return adapt(text.title, text.description, settings.filtersFor(platform));
 	});
+
+	let trial = $derived(platform === 'instagram' && isTrial(draft.overrides.instagram));
+	let fields = $derived((def?.fields ?? []).filter((f) => !trial || !NOT_ON_TRIALS.includes(f.key)));
 
 	let tab = $state<'options' | 'preview'>('options');
 
@@ -134,7 +138,10 @@
 			{/if}
 
 			{#if def.fields.length > 0}
-				<OptionEditor fields={def.fields} bind:values onchange={override} />
+				<OptionEditor {fields} bind:values onchange={override} />
+				{#if trial}
+					<p class="footnote">A trial reel is in no feed and takes no collaborators, so those two are left out.</p>
+				{/if}
 				<p class="footnote">
 					These options map to real fields of {def.label}'s publishing API and are applied when the
 					worker publishes.

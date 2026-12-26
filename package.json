@@ -21,6 +21,7 @@
 		"worker:auth:tiktok": "node worker/authorize.mjs --tiktok",
 		"worker:auth:tiktok:stats": "node worker/authorize.mjs --tiktok --with-stats",
 		"worker:auth:instagram": "node worker/authorize.mjs --instagram --token",
+		"worker:auth:storage": "node worker/authorize.mjs --storage",
 		"worker:auth:facebook": "node worker/authorize.mjs --facebook --token",
 		"worker:vidiq": "node worker/index.mjs --vidiq",
 		"worker:stats": "node worker/index.mjs --stats",

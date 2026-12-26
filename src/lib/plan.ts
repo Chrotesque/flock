@@ -5,6 +5,7 @@ import { settings } from './stores/settings.svelte';
 import { relativeTo, isoDate, makeTime, mergeTagGroups } from './format';
 import { namesPlaylists, playlistsOf, withPlaylists } from './playlists';
 import { forPostMode } from './tiktok';
+import { resolveTrial } from './trialreel';
 import type { FilterHit, OptionValues, PlatformId } from './types';
 
 /** One platform's fully resolved plan: what will actually be published, and when. */
@@ -42,6 +43,7 @@ function resolveOptions(platform: PlatformId, def: (typeof PLATFORMS)[PlatformId
 	// A draft saved before several playlists could be named holds one under
 	// `playlist`; the post goes out with the list either way (playlists.ts).
 	if (platform === 'tiktok') return forPostMode(resolved);
+	if (platform === 'instagram') return resolveTrial(resolved);
 	return namesPlaylists(resolved) ? withPlaylists(resolved, playlistsOf(resolved)) : resolved;
 }
 

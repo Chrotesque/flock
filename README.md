@@ -295,13 +295,41 @@ The worker keeps each Page's own token, which does not expire.
   (it never appears there), handed to Instagram, then deleted. A failed
   connection is tried again for up to five minutes; after that the reel uses
   its *Cover frame*, and *To finish* warns that it went out without its cover.
-- **Paid partnership:** Meta's API takes Instagram's label but does not show
-  it, so flock does not send it. Add it in the Instagram app; *To finish* lists
-  each reel for it.
+- **Paid partnership:** flock does not set Instagram's label. Add it in the
+  Instagram app; *To finish* lists each reel for it.
+- **Trial reels** (shown only to people who do not follow the account) need an
+  online storage; see below.
 - **Reel views:** with `instagram_manage_insights` granted, the worker also
   reads each account's newest 100 posts, their views and each reel's skip rate
   every 10 minutes, into PocketBase's `post_stats` (`igStatsPosts`,
   `igStatsSeconds`; 0 turns it off), and the Dashboard shows them.
+
+#### Trial reels
+
+Instagram keeps a reel a trial only when it fetches the video from a link, so
+the worker puts it in a private online storage for the minutes that takes and
+deletes it again. Any S3-compatible storage works; with Cloudflare R2:
+
+1. Create a bucket and leave it private. A lifecycle rule that deletes objects
+   after 1 day is a good second safety net.
+2. Create an API token with *Object Read & Write* for that bucket only.
+3. Run this where the worker's config is, and enter the endpoint, bucket name
+   and both keys. It tests them before saving:
+
+```bash
+pnpm worker:auth --storage
+```
+
+Then switch **Trial reels** on for the brand in Settings → Brands, and tick
+*Post as a trial reel* on the Details step while writing for Instagram. Under
+Settings → Instagram you choose who shares a trial with everyone: you, in the
+Instagram app, or Instagram itself if it does well.
+
+To keep the storage free of charge, flock uploads nothing that would take the
+bucket past 8 GB, or past 10,000 requests in a month, and nothing at all when
+it cannot check. The trial then fails and says why; it never goes out as a
+normal reel instead. Other reels do not use the storage. The Dashboard's info
+button (ⓘ) shows what is used.
 
 ### Facebook
 

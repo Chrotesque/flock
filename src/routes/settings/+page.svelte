@@ -19,6 +19,7 @@
 	import { shownColumns } from '$lib/dashcolumns';
 	import { PLATFORMS, isPlatformId } from '$lib/platforms';
 	import { settings } from '$lib/stores/settings.svelte';
+	import { SHARE_SETTING, TRIALS_SETTING, TRIAL_SHARES, trialShare } from '$lib/trialreel';
 	import { brands } from '$lib/stores/brands.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { general } from '$lib/stores/general.svelte';
@@ -178,7 +179,9 @@
 
 	function resetDefaults() {
 		if (!entry || !platform) return;
-		entry.defaults = { ...PLATFORMS[platform].defaults };
+		// The brand's trial reel switch is under Brands, not one of these.
+		const trials: OptionValues = platform === 'instagram' ? { [TRIALS_SETTING]: entry.defaults[TRIALS_SETTING] ?? false } : {};
+		entry.defaults = { ...PLATFORMS[platform].defaults, ...trials };
 		settings.queueSave(platform);
 	}
 </script>
@@ -849,6 +852,22 @@
 											values={entry.defaults}
 											onchange={() => onDefaultsChanged(entry.defaults)}
 										/>
+										{#if platform === 'instagram' && entry.defaults[TRIALS_SETTING] === true}
+											<div class="trialshare">
+												<label class="label" for="trialshare">Who shares a trial reel with everyone</label>
+												<select
+													id="trialshare"
+													class="select"
+													value={trialShare(entry.defaults[SHARE_SETTING])}
+													onchange={(e) => onDefaultsChanged({ ...entry.defaults, [SHARE_SETTING]: e.currentTarget.value })}
+												>
+													{#each TRIAL_SHARES as share (share.value)}
+														<option value={share.value}>{share.label}</option>
+													{/each}
+												</select>
+												<p class="footnote">Until then only people who do not follow the account see it.</p>
+											</div>
+										{/if}
 									{:else}
 										<p class="footnote">{def.fieldNote}</p>
 									{/if}
@@ -1298,6 +1317,17 @@
 		flex: none;
 		padding: 6px 12px;
 		font-size: 12px;
+	}
+
+	.trialshare {
+		margin-top: 16px;
+		max-width: 340px;
+	}
+
+	.trialshare .footnote {
+		margin-top: 6px;
+		padding-top: 0;
+		border-top: 0;
 	}
 
 	.footnote {

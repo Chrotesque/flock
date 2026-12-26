@@ -3,10 +3,12 @@ import { PLATFORMS } from '../platforms';
 import { logAction } from '../log';
 import { settle, LOG_SETTLE_MS } from '../settle';
 import { DEFAULT_SCHEDULING } from '../types';
+import { TRIALS_SETTING } from '../trialreel';
 import { brands } from './brands.svelte';
 import { accounts } from './accounts.svelte';
 import type {
 	FilterRule,
+	OptionValue,
 	OptionValues,
 	PlatformId,
 	PlatformScheduling,
@@ -92,14 +94,21 @@ class SettingsStore {
 			.map((entry) => entry.platform);
 	}
 
-	get(platform: PlatformId): PlatformSettings | undefined {
-		const brand = brands.currentId;
+	get(platform: PlatformId, brand = brands.currentId): PlatformSettings | undefined {
 		return this.list.find((s) => s.platform === platform && s.brand === brand);
 	}
 
 	/** Saved defaults for a platform, falling back to the registry. */
 	defaultsFor(platform: PlatformId): OptionValues {
 		return { ...PLATFORMS[platform].defaults, ...(this.get(platform)?.defaults ?? {}) };
+	}
+
+	/** Changes one default of a brand's platform, whichever brand is in view. */
+	setDefault(brand: string, platform: PlatformId, key: string, value: OptionValue) {
+		const entry = this.get(platform, brand);
+		if (!entry) return;
+		entry.defaults = { ...entry.defaults, [key]: value };
+		this.queueSave(platform, brand);
 	}
 
 	filtersFor(platform: PlatformId): FilterRule[] {
@@ -154,7 +163,10 @@ class SettingsStore {
 		) {
 			logAction('settings', `Edited ${label} scheduling profiles`);
 		}
-		if (JSON.stringify(before.defaults) !== JSON.stringify(after.defaults)) {
+		const trials = (entry: PlatformSettings) => entry.defaults[TRIALS_SETTING] === true;
+		if (trials(before) !== trials(after)) {
+			logAction('settings', `Switched ${label} trial reels ${trials(after) ? 'on' : 'off'}`);
+		} else if (JSON.stringify(before.defaults) !== JSON.stringify(after.defaults)) {
 			logAction('settings', `Changed ${label} publish defaults`);
 		}
 	}
@@ -164,8 +176,8 @@ class SettingsStore {
 	 * taken now, not when the timer fires: switching brand in between must not
 	 * send the other brand's row instead.
 	 */
-	queueSave(platform: PlatformId) {
-		const entry = this.get(platform);
+	queueSave(platform: PlatformId, brand = brands.currentId) {
+		const entry = this.get(platform, brand);
 		if (!entry?.id) return;
 		const id = entry.id;
 		this.#queueLog(entry);

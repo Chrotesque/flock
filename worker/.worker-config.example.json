@@ -32,5 +32,11 @@
     "configId": "",
     "redirectUri": "http://localhost:8766/instagram",
     "accounts": []
+  },
+  "storage": {
+    "endpoint": "",
+    "bucket": "",
+    "accessKeyId": "",
+    "secretAccessKey": ""
   }
 }
