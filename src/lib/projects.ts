@@ -1,6 +1,8 @@
 import { isPlatformId } from './platforms';
 import { sameFolder } from './folders';
+import { matchBrand, readFlockPaste } from './flockpaste';
 import type {
+	Brand,
 	OptionValue,
 	OptionValues,
 	PlatformId,
@@ -219,4 +221,51 @@ export function listedProjects(rows: ProjectRow[], roots: WatchFolder[]): Projec
 			if (started) return started;
 			return (b.manifest_modified || b.created).localeCompare(a.manifest_modified || a.created);
 		});
+}
+
+/** The projects waiting for one brand, as the sidebar lists them. */
+export interface ProjectGroup {
+	key: string;
+	name: string;
+	state: 'new' | 'started' | 'mixed';
+	rows: ProjectRow[];
+}
+
+/** What a project without a brand is listed under. */
+export const NO_BRAND = 'No brand';
+
+/**
+ * The listed projects by brand, in the brands' own order. A started one goes
+ * by the brand its upload was left on, a new one by what its file names. A
+ * name matching no brand (a typo) is a group of its own, so it is seen
+ * before the project is opened; files naming none, or unreadable, come last.
+ */
+export function groupProjects(rows: ProjectRow[], brands: Brand[]): ProjectGroup[] {
+	const groups = new Map<string, ProjectGroup>();
+	for (const row of rows) {
+		const { key, name } = projectBrand(row, brands);
+		const state = projectState(row) === 'started' ? 'started' : 'new';
+		const group = groups.get(key);
+		if (!group) groups.set(key, { key, name, state, rows: [row] });
+		else {
+			group.rows.push(row);
+			if (group.state !== state) group.state = 'mixed';
+		}
+	}
+	const rank = (key: string) => {
+		const at = brands.findIndex((b) => b.id === key);
+		return at >= 0 ? at : key ? brands.length : brands.length + 1;
+	};
+	return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key) || a.name.localeCompare(b.name));
+}
+
+function projectBrand(row: ProjectRow, brands: Brand[]): { key: string; name: string } {
+	const left = readSavedDraft(row.draft)?.brand;
+	const kept = left ? brands.find((b) => b.id === left) : undefined;
+	if (kept) return { key: kept.id, name: kept.name };
+	const file = row.manifest ? readFlockPaste(row.manifest) : null;
+	const named = file?.ok ? file.paste.brand.trim() : '';
+	const match = named ? matchBrand(brands, named) : null;
+	if (match) return { key: match.id, name: match.name };
+	return named ? { key: `?${named.toLowerCase()}`, name: named } : { key: '', name: NO_BRAND };
 }

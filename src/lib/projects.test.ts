@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listedProjects, projectState, readSavedDraft, readVideos, uploadedName, withoutHandPicked } from './projects';
+import { NO_BRAND, groupProjects, listedProjects, projectState, readSavedDraft, readVideos, uploadedName, withoutHandPicked } from './projects';
 import type { ProjectRow } from './types';
 
 function row(patch: Partial<ProjectRow>): ProjectRow {
@@ -137,6 +137,39 @@ describe('listedProjects', () => {
 			row({ id: 'begun', status: 'started', manifest_modified: '2026-09-01T00:00:00Z' })
 		];
 		expect(listedProjects(rows, roots).map((r) => r.id)).toEqual(['begun', 'new', 'old']);
+	});
+});
+
+describe('groupProjects', () => {
+	const brands = ['Paper Moon', 'Owls Nest'].map((name, i) => ({ id: `b${i}`, name, sort_order: i, accounts: {} }));
+	const named = (id: string, brand: string, patch: Partial<ProjectRow> = {}) =>
+		row({ id, manifest: JSON.stringify({ flock: 1, brand, youtube: { title: 'T' } }), ...patch });
+	const seen = (rows: ProjectRow[]) => groupProjects(rows, brands).map((g) => [g.name, g.state, g.rows.map((r) => r.id).join()]);
+
+	it('puts each project under its brand, in the order of the brands', () => {
+		expect(seen([named('a', 'owls nest'), named('b', 'Paper Moon'), named('c', "Owl's Nest")])).toEqual([
+			['Paper Moon', 'new', 'b'],
+			['Owls Nest', 'new', 'a,c']
+		]);
+	});
+
+	it('says whether they are new, started or both', () => {
+		const started = { status: 'started' } as const;
+		expect(seen([named('a', 'Owls Nest', started), named('b', 'Owls Nest', started)])[0][1]).toBe('started');
+		expect(seen([named('a', 'Owls Nest', started), named('b', 'Owls Nest'), named('c', 'Owls Nest')])[0][1]).toBe('mixed');
+	});
+
+	it('goes by the brand a started upload was left on', () => {
+		const moved = named('a', 'Owls Nest', { status: 'started', draft: { v: 1, brand: 'b0' } as unknown as ProjectRow['draft'] });
+		expect(seen([moved])).toEqual([['Paper Moon', 'started', 'a']]);
+	});
+
+	it('shows a name matching no brand as written, and files with none last', () => {
+		expect(seen([row({ id: 'none' }), row({ id: 'broken', manifest: '{"flock": 1,' }), named('typo', 'Owls Nset'), named('ok', 'Owls Nest')])).toEqual([
+			['Owls Nest', 'new', 'ok'],
+			['Owls Nset', 'new', 'typo'],
+			[NO_BRAND, 'new', 'none,broken']
+		]);
 	});
 });
 

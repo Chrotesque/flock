@@ -643,7 +643,7 @@ Text written elsewhere, in a chat with an assistant say, goes in with one
   "product": "The game: its subtitle",
   "thumbnail": "C:/Users/me/Pictures/cover.png",
   "youtube": { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "paidPromotion": true, "schedule": "2026-10-13 18:00" },
-  "instagram": { "caption": "…", "paidPartnership": true, "schedule": "2026-10-13 19:30" },
+  "instagram": { "caption": "…", "paidPartnership": true, "trialReel": false, "schedule": "2026-10-13 19:30" },
   "tiktok": { "caption": "…", "schedule": "now" }
 }
 ```
@@ -659,8 +659,9 @@ is for, suggesting the closest one.
   the channel has no playlist for is named in the note.
 - **`schedule`** is local time, or `"now"`. It fills the Schedule step, where
   you can still change it.
-- **`paidPromotion`** (YouTube) and **`paidPartnership`** (Instagram) tick that
-  platform's box, `false` unticks it; left out, the box stays as it is.
+- **`paidPromotion`** (YouTube), **`paidPartnership`** and **`trialReel`** (both
+  Instagram) tick that platform's box, `false` unticks it; left out, the box stays
+  as it is. `trialReel` needs *Trial reels* switched on for the brand.
 - **`thumbnail`** is the cover image for every platform, read
   by the worker from its own disk (JPEG or PNG, up to 8 MB).
 - **Never filled:** TikTok's audience, interaction and disclosure choices.
@@ -677,7 +678,8 @@ Settings, local or on the network, like watch folders.
   a second or two (the worker watches the folders). That file is a flock
   block, as above. In it, a bare file name like `"thumb.png"`
   means an image in the same subfolder.
-- **New projects** in the sidebar lists them. Click one to open Upload, filled
+- **New projects** in the sidebar counts them per brand: *New*, *Started* or
+  *Mixed*. Hover a brand for its projects, and click one to open Upload, filled
   from the file, with the subfolder's videos in a *Project Folder* box.
 - **One video for every platform:** a folder with a single video has it picked;
   with several, you choose.

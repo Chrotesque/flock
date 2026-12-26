@@ -154,6 +154,17 @@ describe('readFlockPaste: what a block fills', () => {
 		expect(swapped.notes).toHaveLength(2);
 	});
 
+	it("ticks Instagram's trial reel beside its label, and nowhere else", () => {
+		const on = read(block({ instagram: { caption: 'x', paidPartnership: false, trialReel: true } }));
+		expect(on.platforms.instagram).toEqual({ description: 'x', paidPartnership: false, trialReel: true });
+		expect(on.notes).toEqual([]);
+		expect(filledSummary('instagram', on.platforms.instagram!)).toBe('caption, no paid partnership label, trial reel');
+		const odd = read(block({ instagram: { trialReel: 'yes' }, facebook: { caption: 'x', trialReel: true } }));
+		expect(odd.platforms.instagram).toEqual({});
+		expect(odd.platforms.facebook).not.toHaveProperty('trialReel');
+		expect(odd.notes).toHaveLength(2);
+	});
+
 	it('takes a playlist for YouTube only', () => {
 		const paste = read(block({ youtube: { playlist: 'Shorts' }, instagram: { playlist: 'x' } }));
 		expect(paste.platforms.youtube?.playlists).toEqual(['Shorts']);

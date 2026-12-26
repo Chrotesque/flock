@@ -8,6 +8,7 @@ import { SAVED_VERSION, withoutHandPicked, type SavedDraft } from '../projects';
 import { imageSlot, type ImagePlatform } from '../coverimage';
 import { withPaidPromotion } from '../studio';
 import { withPaidLabel } from '../paidpartnership';
+import { withTrial } from '../trialreel';
 import { clashing } from '../takenhours';
 import { settings } from './settings.svelte';
 import { accounts } from './accounts.svelte';
@@ -608,6 +609,9 @@ class DraftStore {
 			}
 			if (id === 'instagram' && entry.paidPartnership !== undefined) {
 				this.overrides = withPaidLabel(this.overrides, entry.paidPartnership);
+			}
+			if (id === 'instagram' && entry.trialReel !== undefined) {
+				this.overrides = withTrial(this.overrides, entry.trialReel);
 			}
 			if (entry.schedule === 'now') {
 				this.immediate[id] = true;

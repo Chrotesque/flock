@@ -2,6 +2,7 @@ import { brands } from './brands.svelte';
 import { accounts } from './accounts.svelte';
 import { draft } from './draft.svelte';
 import { general } from './general.svelte';
+import { settings } from './settings.svelte';
 import { formatTests } from './formattests.svelte';
 import { testByName } from '../formattest';
 import { loadPlaylists, requestLocalImage } from '../repo';
@@ -11,6 +12,7 @@ import { IMAGE_LIMITS, IMAGE_PLATFORMS, acceptedTypes, largestAccepted } from '.
 import { formatBytes } from '../format';
 import { matchPlaylists, withPlaylists } from '../playlists';
 import { resolveIn } from '../folders';
+import { TRIALS_SETTING } from '../trialreel';
 import type { PlatformId } from '../types';
 
 export interface PasteNotice {
@@ -150,8 +152,19 @@ class PasteStore {
 				return;
 			} else notes.push(`No brand is called "${paste.brand}"; filled for ${brands.current?.name ?? 'the brand in view'}.`);
 		}
+		await settings.load();
+		if (seq !== this.#seq) return;
 		draft.followBrand(brands.currentId);
-		draft.applyPaste(paste.platforms);
+		let platforms = paste.platforms;
+		if (platforms.instagram?.trialReel && settings.defaultsFor('instagram')[TRIALS_SETTING] !== true) {
+			// Instagram gives trials to some accounts only, so the brand's switch decides.
+			const { trialReel: _off, ...instagram } = platforms.instagram;
+			platforms = { ...platforms, instagram };
+			notes.push(
+				`Not a trial reel: trial reels are off for ${brands.current?.name ?? 'this brand'}, so it goes out as a normal reel (Settings → Brands).`
+			);
+		}
+		draft.applyPaste(platforms);
 		// Like the text: what the block carries goes over what was there.
 		if (paste.product) draft.product = paste.product;
 		if (paste.formatTest) {
@@ -177,7 +190,7 @@ class PasteStore {
 			title: opts.title ?? 'Filled from paste',
 			brand: brands.multiple ? (brands.current?.name ?? '') : '',
 			product: paste.product,
-			platforms: (Object.entries(paste.platforms) as [PlatformId, NonNullable<FlockPaste['platforms'][PlatformId]>][]).map(
+			platforms: (Object.entries(platforms) as [PlatformId, NonNullable<FlockPaste['platforms'][PlatformId]>][]).map(
 				([id, entry]) => ({ id, summary: filledSummary(id, entry) })
 			),
 			notes,
