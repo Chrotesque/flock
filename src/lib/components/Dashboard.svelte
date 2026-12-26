@@ -1996,6 +1996,11 @@
 	{/if}
 {/snippet}
 
+<!-- A name with the search's words marked. -->
+{#snippet marked(text: string)}
+	{#each titleParts(text, words) as part, i (i)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+{/snippet}
+
 <!-- A commented video's mark; the text on hover, and whole in the opened row. -->
 {#snippet commentMark(r: Release)}
 	{@const comment = videoComments.of(commentKeys(r))}
@@ -2020,13 +2025,12 @@
 	{:else if col === 'video'}
 		{@const visibility = visibilityOf(r, view.platforms)}
 		{@const note = renameNote(r)}
+		{@const product = r.job ? products.get(r.job) : undefined}
 		<span class="vid {cellOf(col)}">
 			<span class="vtitle" title={shownTitle(r)}
-				>{#if words.length > 0}{#each titleParts(shownTitle(r), words) as part, i (i)}{#if part.hit}<mark>{part.text}</mark
-						>{:else}{part.text}{/if}{/each}{:else}{shownTitle(r)}{/if}</span
+				>{@render commentMark(r)}{#if product}<span class="pname">{@render marked(product)}</span><span class="psep">{' - '}</span>{/if}{@render marked(r.title)}</span
 			>
 			<span class="vmeta">
-				{#if !columns.includes('jestr')}{@render commentMark(r)}{/if}
 				{#if note.waiting.length > 0}
 					<span
 						class="rnote wait"
@@ -2074,7 +2078,6 @@
 			class:on={campaign}
 			title={campaign ? 'A Jestr campaign video' : marking && !markable(r) ? 'Facebook only: not a Jestr submission' : ''}
 		>
-			{@render commentMark(r)}
 			{#if marking && markable(r)}
 				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 					<rect x="1.5" y="1.5" width="13" height="13" rx="3.5" class="box" />
@@ -3685,17 +3688,19 @@
 	}
 
 	.jcell {
-		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		text-align: center;
 	}
 
-	/* Left of the tick, which keeps the column's middle. */
-	.jcell .cmark {
-		position: absolute;
-		right: calc(50% + 11px);
+	/* The product before a title, apart from it by colour. */
+	.pname {
+		color: #b7a3f7;
+	}
+
+	.psep {
+		color: var(--text-faint);
 	}
 
 	.cmark {
@@ -3704,8 +3709,10 @@
 		color: var(--pink-soft);
 	}
 
-	.vmeta .cmark {
+	/* In front of the product name, on the title's line. */
+	.vtitle .cmark {
 		margin-right: 6px;
+		vertical-align: -3px;
 	}
 
 	.ctext {
