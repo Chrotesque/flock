@@ -4,7 +4,7 @@
 
 	/**
 	 * A Dashboard row's right-click menu: rename, hide, comment. Outside Edit
-	 * mode every line is there but greyed, with a note; the Dashboard lights
+	 * mode every line is there but greyed, with a note; the Dashboard pulses
 	 * its Edit button meanwhile, and turning it on wakes the open menu.
 	 * Closes on a press elsewhere (the Edit button aside), Esc or a scroll.
 	 */
@@ -91,7 +91,7 @@
 		>
 	{/each}
 	{#if !editing}
-		<p class="note">Edit mode is required: press the lit Edit button twice.</p>
+		<p class="note">Edit mode is required: press the pulsing button twice.</p>
 	{/if}
 </div>
 

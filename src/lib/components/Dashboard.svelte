@@ -611,7 +611,7 @@
 	const words = $derived(searchWords(titleQuery));
 	// Only the list and its totals follow it: the usual, the peers and the
 	// periods stay those of the filter, so a search never moves a verdict.
-	const searched = $derived(words.length === 0 ? inViewList : inViewList.filter((r) => matchesTitle(r.title, words)));
+	const searched = $derived(words.length === 0 ? inViewList : inViewList.filter((r) => matchesTitle(shownTitle(r), words)));
 
 	async function openSearch() {
 		searchOpen = true;
@@ -812,6 +812,12 @@
 	const products = $derived(
 		new Map(dashData.targets.filter((t) => t.product?.trim()).map((t) => [t.job, productLabel(t.product ?? '')]))
 	);
+
+	/** What a row is called: "Product - Title", the title alone for a video with no product name. */
+	function shownTitle(r: Release): string {
+		const product = r.job ? products.get(r.job) : undefined;
+		return product ? `${product} - ${r.title}` : r.title;
+	}
 
 	/** The header's marks on a phone, in place of the words. */
 	const HEAD_ICONS: Partial<Record<ColumnId | 'date', string>> = {
@@ -2015,9 +2021,9 @@
 		{@const visibility = visibilityOf(r, view.platforms)}
 		{@const note = renameNote(r)}
 		<span class="vid {cellOf(col)}">
-			<span class="vtitle"
-				>{#if words.length > 0}{#each titleParts(r.title, words) as part, i (i)}{#if part.hit}<mark>{part.text}</mark
-						>{:else}{part.text}{/if}{/each}{:else}{r.title}{/if}</span
+			<span class="vtitle" title={shownTitle(r)}
+				>{#if words.length > 0}{#each titleParts(shownTitle(r), words) as part, i (i)}{#if part.hit}<mark>{part.text}</mark
+						>{:else}{part.text}{/if}{/each}{:else}{shownTitle(r)}{/if}</span
 			>
 			<span class="vmeta">
 				{#if !columns.includes('jestr')}{@render commentMark(r)}{/if}
@@ -2441,7 +2447,7 @@
 				class="btn icon edit"
 				class:armed={editArmed}
 				class:on={editing}
-				class:called={Boolean(menuRow)}
+				class:called={Boolean(menuRow) && !editing}
 				aria-pressed={editing}
 				aria-label={editing ? 'Stop editing' : editArmed ? 'Press again to edit' : 'Edit'}
 				onclick={onEditClick}
@@ -3760,16 +3766,39 @@
 		color: #fff;
 	}
 
-	/* Lit while a row's right-click menu is open. */
+	/* Pulses while a row's right-click menu is open outside Edit mode: it swells and fills pink
+	   as a ring runs out from it. Without motion it stays filled. */
 	.edit.called {
+		position: relative;
+		z-index: 2;
 		border-color: var(--pink);
-		color: var(--pink-soft);
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--pink) 38%, transparent);
+		background: var(--pink-hot);
+		color: #fff;
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--pink-hot) 45%, transparent);
 	}
 
-	.edit.called.armed,
-	.edit.called.on {
-		color: #fff;
+	@media (prefers-reduced-motion: no-preference) {
+		.edit.called {
+			animation: edit-call 1.1s ease-out infinite;
+		}
+	}
+
+	@keyframes edit-call {
+		0% {
+			transform: scale(1);
+			box-shadow: 0 0 0 0 color-mix(in srgb, var(--pink-hot) 85%, transparent);
+		}
+		25% {
+			transform: scale(1.22);
+		}
+		70% {
+			transform: scale(1);
+			box-shadow: 0 0 0 18px transparent;
+		}
+		100% {
+			transform: scale(1);
+			box-shadow: 0 0 0 18px transparent;
+		}
 	}
 
 	.editbar {

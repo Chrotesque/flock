@@ -742,6 +742,8 @@ on the one before and red where it fell, the stronger the bigger the change;
   visibility still are. The browser remembers the switch and the platforms.
 - **Stored on the NAS**, folded away at the bottom: the newest uploads, with a
   delete per upload (press it twice).
+- **Titles** read *Product - Title* when the upload was given a product name;
+  the search beside *Total* finds either.
 - **Renaming a video:** press the pencil at the top right twice within two
   seconds (■ stops editing), then right-click a row and pick *Rename…*. Type the new name and tick where it
   goes — *All platforms*, or some only; the worker renames it within seconds
