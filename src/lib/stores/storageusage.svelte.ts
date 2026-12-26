@@ -13,10 +13,10 @@ class StorageUsageStore {
 		}
 	}
 
-	/** Why a trial reel cannot go out as things stand, or ''. */
+	/** Why a reel Instagram has to fetch — a trial, one with the Paid partnership label — cannot go out as things stand, or ''. */
 	get missing(): string {
 		if (!this.value) return '';
-		if (!this.value.ready) return 'The worker has no online storage set up, so a trial reel will fail: run pnpm worker:auth --storage.';
+		if (!this.value.ready) return 'The worker has no online storage set up, so this reel will fail: run pnpm worker:auth --storage.';
 		return this.value.error ? `The online storage has a problem: ${this.value.error}` : '';
 	}
 }

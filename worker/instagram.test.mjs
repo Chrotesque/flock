@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	LABEL_MISSING,
 	TRIAL_MISSED,
 	buildContainer,
 	needsLink,
@@ -144,4 +145,5 @@ test('a trial reel goes through a link, in no feed and with no collaborators', (
 test('a trial with a setting nobody knows is refused, never sent as a normal reel', () => {
 	assert.throws(() => buildContainer({}, { trial: 'SOMETHING' }, 30), /Unknown trial reel setting/);
 	assert.equal(TRIAL_MISSED, 'Not a trial reel:');
+	assert.equal(LABEL_MISSING, 'Paid partnership label refused');
 });

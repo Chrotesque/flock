@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keptOnReset } from './boxoptions';
-import { isTrial, readStorageUsage, resolveTrial, storageWords, withTrial } from './trialreel';
+import { isTrial, readStorageUsage, resolveTrial, sizeWords, withTrial } from './trialreel';
 
 const defaults = { shareToFeed: true, coverFrame: 1, collaborators: ['a'], audioName: '', trialReels: true, trialShare: 'SS_PERFORMANCE' };
 
@@ -28,17 +28,18 @@ describe('the tick', () => {
 	});
 });
 
-describe('the storage line', () => {
+describe('the storage', () => {
 	const now = Date.parse('2026-12-26T12:00:00Z');
-	const row = { ready: true, held: 1.2e8, limitBytes: 8e9, requests: 40, limitRequests: 10000, month: '2026-12', error: '' };
-	it('says what is used', () => {
-		expect(storageWords(readStorageUsage(row, now))).toBe('Online storage: 0.1 of 8 GB, 40 of 10,000 requests this month');
+	const row = { ready: true, held: 1.2e8, limitBytes: 8e9, requests: 40, limitRequests: 10000, month: '2026-12', checkedAt: '2026-12-26T11:00:00Z', error: '' };
+	it('is read field by field', () => {
+		const { month: _month, ...fields } = row;
+		expect(readStorageUsage(row, now)).toEqual(fields);
+		expect(readStorageUsage(null, now)).toMatchObject({ ready: false, held: 0, checkedAt: '', error: '' });
 	});
 	it('starts the requests again with the month', () => {
 		expect(readStorageUsage(row, Date.parse('2027-01-01T00:00:00Z')).requests).toBe(0);
 	});
-	it('is empty without a storage and names an error', () => {
-		expect(storageWords(readStorageUsage(null, now))).toBe('');
-		expect(storageWords(readStorageUsage({ ...row, error: 'Online storage: down' }, now))).toBe('Online storage: down');
+	it('is said in MB or GB', () => {
+		expect([0, 3e7, 1.2e8, 8e9].map(sizeWords)).toEqual(['0 GB', '30 MB', '0.1 GB', '8 GB']);
 	});
 });

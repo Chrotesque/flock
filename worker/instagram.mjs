@@ -317,6 +317,28 @@ export function labelRefused(err, params) {
 	return Boolean(params?.is_paid_partnership) && err instanceof GraphError && /partnership|branded/i.test(err.message);
 }
 
+/** How the note on such a reel starts (src/lib/paidpartnership.ts); To finish then asks for the label by hand. Keep the two in step. */
+export const LABEL_MISSING = 'Paid partnership label refused';
+
+/**
+ * Makes a container; when Instagram refuses it over the label, once more
+ * without, with a note on the post.
+ */
+async function makeContainer(ig, params, notes, log) {
+	const make = () => graph(ig, `/${ig.igUserId}/media`, { method: 'POST', params });
+	try {
+		return await make();
+	} catch (err) {
+		if (!labelRefused(err, params)) throw err;
+		// The caption still carries whatever notice it was written with.
+		delete params.is_paid_partnership;
+		const why = err.message.split('\n')[0];
+		log(`${LABEL_MISSING} (${why}) — posting without it`);
+		notes.push(`${LABEL_MISSING} by Instagram (${why}); add it in the Instagram app.`);
+		return make();
+	}
+}
+
 /** Who shares a trial reel with everyone (`trial` on the post's options, src/lib/trialreel.ts). */
 export const TRIAL_STRATEGIES = ['MANUAL', 'SS_PERFORMANCE'];
 /**
@@ -363,12 +385,10 @@ export function buildContainer(target, options, durationSeconds) {
 	const audio = String(options.audioName ?? '').trim();
 	if (audio) params.audio_name = audio;
 
-	// The "Paid partnership" label, on rows queued while the Details step
-	// offered it (until v0.16.62): Meta's Content Publishing API takes it on
-	// the container since April 2026, Facebook Login only, but never showed
-	// it (tested 20 Oct 2026), so the page dropped the tick and To finish
-	// reminds of the label instead (src/lib/videotodo.ts). That was the direct
-	// upload's doing: through a link the label shows (tested 26 Dec 2026).
+	// The "Paid partnership" label (src/lib/paidpartnership.ts). Meta's
+	// Content Publishing API takes it on the container since April 2026,
+	// Facebook Login only; it shows on a reel fetched from a link and is lost
+	// on the direct upload (`needsLink`).
 	if (options.paidPartnership === true) params.is_paid_partnership = true;
 
 	// A trial reel is shown to non-followers only, so it has no place in the
@@ -668,7 +688,7 @@ export async function prepareReel({ target, job, pb, config, log, onContainer })
 		}
 		let container;
 		try {
-			container = await graph(ig, `/${ig.igUserId}/media`, { method: 'POST', params });
+			container = await makeContainer(ig, params, notes, log);
 		} catch (err) {
 			if (isNetworkError(err) || transientGraphError(err)) throw retry(err);
 			throw explain(err);
@@ -869,19 +889,6 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 	// `nextUploadPause` allows. Only the container that took the bytes is ever
 	// published; a spent one is left unpublished, and Instagram drops those
 	// within a day.
-	const createContainer = async () => {
-		try {
-			return await graph(ig, `/${ig.igUserId}/media`, { method: 'POST', params });
-		} catch (err) {
-			if (!labelRefused(err, params)) throw err;
-			// The caption still carries whatever notice it was written with.
-			delete params.is_paid_partnership;
-			const why = err.message.split('\n')[0];
-			log(`Paid partnership label refused (${why}) — posting without it`);
-			notes.push(`Paid partnership label refused by Instagram (${why}); add it in the Instagram app.`);
-			return graph(ig, `/${ig.igUserId}/media`, { method: 'POST', params });
-		}
-	};
 	// One try: a new container, its handle saved, the bytes sent. Resolves
 	// with nothing once they are in, with the error when another container may
 	// get past it, and throws anything else.
@@ -890,7 +897,7 @@ export async function publishToInstagram({ target, job, pb, config, log, saveHan
 	let link = null;
 	const sendToContainer = async () => {
 		try {
-			container = await createContainer();
+			container = await makeContainer(ig, params, notes, log);
 			if (!container.id) throw new Error('Instagram returned no container id.');
 		} catch (err) {
 			if (isNetworkError(err)) return err;

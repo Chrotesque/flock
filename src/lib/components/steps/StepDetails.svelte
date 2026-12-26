@@ -73,6 +73,7 @@
 	import { ago } from '$lib/workerstatus';
 	import { portal } from '$lib/portal';
 	import { TRIALS_SETTING, SHARE_SETTING, isTrial, trialWords, withTrial } from '$lib/trialreel';
+	import { hasPaidLabel, withPaidLabel } from '$lib/paidpartnership';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import type { PlatformId, PlaylistIndex, TextTemplate } from '$lib/types';
 
@@ -130,8 +131,12 @@
 	let showTrialBox = $derived(
 		composing === 'instagram' && (settings.defaultsFor('instagram')[TRIALS_SETTING] === true || trialTicked)
 	);
+	// Instagram's Paid partnership label (paidpartnership.ts): offered once the
+	// worker has the online storage it needs, or on a post that carries it.
+	let paidTicked = $derived(hasPaidLabel(draft.overrides.instagram));
+	let showPaidBox = $derived(composing === 'instagram' && (storageUsage.value?.ready === true || paidTicked));
 	$effect(() => {
-		if (showTrialBox) void storageUsage.load();
+		if (composing === 'instagram') void storageUsage.load();
 	});
 	let tiktokActive = $derived(draft.activePlatforms.includes('tiktok'));
 	// The image box is the cover of Instagram's and Facebook's reels. TikTok
@@ -1413,6 +1418,22 @@
 						)}. It is in no feed and takes no collaborators.
 					</p>
 					{#if storageUsage.missing}
+						<p class="boxnote warn">{storageUsage.missing}</p>
+					{/if}
+				{/if}
+			</FoldBox>
+		{/if}
+
+		{#if showPaidBox}
+			<FoldBox label="Paid Partnership" platforms={['instagram']}>
+				<Checkbox
+					checked={paidTicked}
+					label="Paid partnership label"
+					onchange={(next) => (draft.overrides = withPaidLabel(draft.overrides, next))}
+				/>
+				{#if paidTicked}
+					<p class="boxnote">Instagram shows “Paid partnership” on the reel, for ads and branded content.</p>
+					{#if storageUsage.missing && !trialTicked}
 						<p class="boxnote warn">{storageUsage.missing}</p>
 					{/if}
 				{/if}

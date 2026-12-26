@@ -11,6 +11,7 @@
 	import { settings } from '$lib/stores/settings.svelte';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import { isTrial } from '$lib/trialreel';
+	import { hasPaidLabel } from '$lib/paidpartnership';
 	import { general } from '$lib/stores/general.svelte';
 	import { formatTests } from '$lib/stores/formattests.svelte';
 	import { brands } from '$lib/stores/brands.svelte';
@@ -363,7 +364,7 @@
 			out.push(...youtubeGrantWarnings(row.options, accounts.for('youtube')));
 			if (row.options.visibility === 'Private') out.push('Private: uploaded as private and left private.');
 		}
-		if (row.platform === 'instagram' && isTrial(row.options) && storageUsage.missing) out.push(storageUsage.missing);
+		if (row.platform === 'instagram' && (isTrial(row.options) || hasPaidLabel(row.options)) && storageUsage.missing) out.push(storageUsage.missing);
 		// A draft carries no audience or caption: nothing of it to warn about.
 		if (row.platform === 'tiktok' && !isDraft(row.options)) {
 			const privacy = String(row.options.privacy ?? '');

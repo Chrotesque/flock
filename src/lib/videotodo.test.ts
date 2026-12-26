@@ -365,6 +365,18 @@ describe('todoLines with Instagram reels', () => {
 		expect(line.instagram).toEqual({ state: 'open', target: 'r1', url: 'https://www.instagram.com/reel/abc/', at: null });
 	});
 
+	it('counts a label flock sent as done, unless Instagram refused it', () => {
+		const ticked = { options: { paidPartnership: true } };
+		const [line] = todoLines([], [up], fresh, { jestr: false }, [reel(ticked)]);
+		expect(line.instagram).toMatchObject({ state: 'done', sent: true });
+		const studioDone = { ...fresh, studio: ['v1'] };
+		expect(todoLines([], [up], studioDone, { jestr: false }, [reel(ticked)])).toEqual([]);
+		// Nothing to wait for either: the label goes out with it.
+		expect(todoLines([], [up], studioDone, { jestr: false }, [reel({ ...ticked, remote_url: '', status: 'pending', published_at: '' })])).toEqual([]);
+		const error = 'Paid partnership label refused by Instagram (x); add it in the Instagram app.';
+		expect(todoLines([], [up], studioDone, { jestr: false }, [reel({ ...ticked, error })])[0].instagram?.state).toBe('open');
+	});
+
 	it('waits for a reel not out yet, with its slot', () => {
 		const waiting = reel({ remote_url: '', status: 'pending', published_at: '' });
 		const [line] = todoLines([], [up], fresh, { jestr: false }, [waiting]);

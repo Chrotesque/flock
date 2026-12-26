@@ -11,7 +11,7 @@ describe('keptOnReset', () => {
 		expect(keptOnReset(undefined)).toEqual({});
 	});
 
-	it('no longer keeps the retired Paid partnership tick', () => {
-		expect(keptOnReset({ paidPartnership: true })).toEqual({});
+	it('keeps the Paid partnership tick', () => {
+		expect(keptOnReset({ paidPartnership: true, shareToFeed: true })).toEqual({ paidPartnership: true });
 	});
 });

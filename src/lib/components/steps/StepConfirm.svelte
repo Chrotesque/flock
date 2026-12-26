@@ -41,6 +41,7 @@
 	import { mentionWords, otherBrandMentions, postTexts, type BrandMention } from '$lib/brandmention';
 	import { CAMPAIGN_OPTION } from '$lib/jestrcampaign';
 	import { TRIAL_OPTION, isTrial, trialWords } from '$lib/trialreel';
+	import { hasPaidLabel } from '$lib/paidpartnership';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import { playlistsOf } from '$lib/playlists';
 	import type { PlanRow } from '$lib/plan';
@@ -85,7 +86,7 @@
 		const video = draft.videoFor(row.platform);
 		const tooBig = sizeProblems(row.platform, video.file?.size ?? video.nasFile?.size ?? video.kept?.size ?? 0);
 		if (row.platform === 'facebook') return [...tooBig, ...facebookProblems(video.duration)];
-		if (row.platform === 'instagram' && isTrial(row.options) && storageUsage.missing) return [...tooBig, storageUsage.missing];
+		if (row.platform === 'instagram' && (isTrial(row.options) || hasPaidLabel(row.options)) && storageUsage.missing) return [...tooBig, storageUsage.missing];
 		if (row.platform !== 'tiktok') return tooBig;
 		return [...tooBig, ...tiktokProblems(row.options, accounts.tiktok, video.duration)];
 	}
@@ -727,6 +728,9 @@
 						{/if}
 						{#if row.platform === 'instagram' && isTrial(row.options)}
 							<span class="dot">·</span>trial reel: non-followers only, until {trialWords(row.options[TRIAL_OPTION])}
+						{/if}
+						{#if row.platform === 'instagram' && hasPaidLabel(row.options)}
+							<span class="dot">·</span>Paid partnership label
 						{/if}
 						{#if row.options[CAMPAIGN_OPTION] === true}
 							<span class="dot">·</span>Jestr campaign

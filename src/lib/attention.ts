@@ -1,6 +1,7 @@
 import { postAllowance } from './accounts';
 import { ago, type DashTarget } from './dashboard';
 import { firstLine } from './format';
+import { LABEL_MISSING } from './paidpartnership';
 import { TRIAL_MISSED } from './trialreel';
 import type { Account, PlatformId, StatsStatus } from './types';
 import type { WorkerDot } from './workerstatus';
@@ -160,7 +161,7 @@ export function targetProblems(targets: DashTarget[], now: Date, label: (p: Plat
 				kind: 'cover',
 				key: `cover:${t.id}`,
 				text: `${name} ${t.status === 'scheduled' ? 'is held' : 'went out'} without its cover`,
-				detail: (t.error ?? '').slice(coverAt + COVER_MISSING.length).split(TRIAL_MISSED)[0].trim(),
+				detail: (t.error ?? '').slice(coverAt + COVER_MISSING.length).split(LABEL_MISSING)[0].split(TRIAL_MISSED)[0].trim(),
 				...post
 			});
 		}

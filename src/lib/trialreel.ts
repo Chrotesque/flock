@@ -79,6 +79,8 @@ export interface StorageUsage {
 	limitBytes: number;
 	requests: number;
 	limitRequests: number;
+	/** When the worker last looked into it; '' for never. */
+	checkedAt: string;
 	error: string;
 }
 
@@ -92,16 +94,13 @@ export function readStorageUsage(raw: unknown, now: number): StorageUsage {
 		limitBytes: n(r.limitBytes),
 		requests: r.month === new Date(now).toISOString().slice(0, 7) ? n(r.requests) : 0,
 		limitRequests: n(r.limitRequests),
+		checkedAt: typeof r.checkedAt === 'string' ? r.checkedAt : '',
 		error: typeof r.error === 'string' ? r.error : ''
 	};
 }
 
-const gb = (bytes: number) => (bytes / 1e9).toFixed(1).replace(/\.0$/, '');
-
-/** "Online storage: 0.1 of 8 GB, 40 of 10,000 requests this month"; '' while none is set up. */
-export function storageWords(usage: StorageUsage): string {
-	if (!usage.ready) return '';
-	if (usage.error) return usage.error;
-	const whole = new Intl.NumberFormat('en-US');
-	return `Online storage: ${gb(usage.held)} of ${gb(usage.limitBytes)} GB, ${whole.format(usage.requests)} of ${whole.format(usage.limitRequests)} requests this month`;
+/** "30 MB", "1.2 GB", "8 GB". */
+export function sizeWords(bytes: number): string {
+	if (bytes > 0 && bytes < 1e8) return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+	return `${(bytes / 1e9).toFixed(1).replace(/\.0$/, '')} GB`;
 }

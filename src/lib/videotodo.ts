@@ -1,5 +1,6 @@
 import { kindOf, type VideoKind } from './videokind';
 import { studioTasks, studioUrl, videoIdOf } from './studio';
+import { LABEL_MISSING, hasPaidLabel } from './paidpartnership';
 
 /**
  * The sidebar's "To finish" list: a line per YouTube video with something
@@ -10,10 +11,9 @@ import { studioTasks, studioUrl, videoIdOf } from './studio';
  *   cover) and paid promotion, which flock does not set (studio.ts).
  *   Opening it through the icon counts as done.
  * - Instagram: the same upload's reel, for its Paid partnership label,
- *   which only the Instagram app sets — Meta's API took the label and
- *   never showed it (tested 20 Oct 2026), so since v0.16.62 flock does
- *   not offer it and lists the reel here instead: every reel going out
- *   from `instagramSince` on, whenever it was confirmed. Opening the reel
+ *   which is added in the Instagram app unless the upload was ticked for it
+ *   (paidpartnership.ts; then the step is done by itself): every reel
+ *   going out from `instagramSince` on, whenever it was confirmed. Opening the reel
  *   through its icon counts as done; a reel not out yet waits, greyed. A
  *   reel is joined to its line by the upload job.
  *
@@ -148,17 +148,22 @@ export interface TodoReelRow {
 	/** When it went out; '' until then. */
 	published_at?: string;
 	created?: string;
+	/** The worker's notes, which say when Instagram refused the label. */
+	error?: string;
+	options?: { paidPartnership?: boolean };
 }
 
-export const REEL_FIELDS = 'id,job,remote_url,status,scheduled_at,published_at,created';
+export const REEL_FIELDS = 'id,job,remote_url,status,scheduled_at,published_at,created,error,options.paidPartnership';
 
 /** What a line's reel is left for. */
 export const INSTAGRAM_STEP = 'Paid partnership label';
 
 /** A line's Instagram reel and its label. */
 export interface InstagramStep {
-	/** `open` to add the label now, `waiting` until the reel is out, `done` once opened through here. */
+	/** `open` to add the label now, `waiting` until the reel is out, `done` once opened through here or sent with the label. */
 	state: 'open' | 'waiting' | 'done';
+	/** flock sends the label with the reel, or did. */
+	sent?: boolean;
 	/** Its `upload_targets` id, which marking it done records. */
 	target: string;
 	/** The reel on Instagram; '' while it waits. */
@@ -359,11 +364,13 @@ function instagramStep(reel: TodoReelRow, state: TodoState): InstagramStep | nul
 	const published = instant(reel.published_at);
 	const out = Number.isFinite(published) ? published : instant(reel.scheduled_at);
 	if (!(out >= Date.parse(state.instagramSince))) return null;
+	const sent = hasPaidLabel(reel.options) && !(reel.error ?? '').includes(LABEL_MISSING);
+	const label = sent ? { sent } : {};
 	if (reel.remote_url) {
-		return { state: state.instagram.includes(reel.id) ? 'done' : 'open', target: reel.id, url: reel.remote_url, at: null };
+		return { state: sent || state.instagram.includes(reel.id) ? 'done' : 'open', target: reel.id, url: reel.remote_url, at: null, ...label };
 	}
 	if (reel.status === 'pending' || reel.status === 'publishing') {
-		return { state: 'waiting', target: reel.id, url: '', at: reel.scheduled_at || null };
+		return { state: 'waiting', target: reel.id, url: '', at: reel.scheduled_at || null, ...label };
 	}
 	return null;
 }
@@ -487,7 +494,7 @@ export function todoLines(
 				line.kind !== 'live' &&
 				(line.studio.length > 0 ||
 				line.jestr !== null ||
-					(line.instagram !== null && line.instagram.state !== 'done') ||
+					(line.instagram !== null && line.instagram.state !== 'done' && !line.instagram.sent) ||
 					line.waiting !== null)
 		)
 		.sort((a, b) => a.at - b.at)

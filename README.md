@@ -156,10 +156,8 @@ Good to know:
   days late. A channel connected before flock asked for Analytics (0.16.40)
   keeps flock's own subscriber estimate and shows no YouTube skip rate until it
   is connected again.
-- **Thumbnails and paid promotion are set in YouTube Studio**, not by flock,
-  and **Instagram's Paid partnership label in the Instagram app** on a phone.
-  *To finish* in the sidebar links each video's Studio page and reminds of the
-  label.
+- **Thumbnails and paid promotion are set in YouTube Studio**, not by flock;
+  *To finish* in the sidebar links each video's page there.
 - **Stats cost API quota.** The Dashboard's YouTube numbers come from the
   newest 50 videos, read every 30 seconds, and each channel's subscriber count,
   read every 10 minutes: under half of the 10,000 units a day. Uploads have
@@ -295,19 +293,18 @@ The worker keeps each Page's own token, which does not expire.
   (it never appears there), handed to Instagram, then deleted. A failed
   connection is tried again for up to five minutes; after that the reel uses
   its *Cover frame*, and *To finish* warns that it went out without its cover.
-- **Paid partnership:** flock does not set Instagram's label. Add it in the
-  Instagram app; *To finish* lists each reel for it.
-- **Trial reels** (shown only to people who do not follow the account) need an
-  online storage; see below.
+- **Paid partnership label** and **trial reels** (shown only to people who do
+  not follow the account) need an online storage; see below. Without the label
+  ticked, *To finish* lists each reel so it can be added in the Instagram app.
 - **Reel views:** with `instagram_manage_insights` granted, the worker also
   reads each account's newest 100 posts, their views and each reel's skip rate
   every 10 minutes, into PocketBase's `post_stats` (`igStatsPosts`,
   `igStatsSeconds`; 0 turns it off), and the Dashboard shows them.
 
-#### Trial reels
+#### Trial reels and the Paid partnership label
 
-Instagram keeps a reel a trial only when it fetches the video from a link, so
-the worker puts it in a private online storage for the minutes that takes and
+Instagram keeps a reel a trial, and shows its *Paid partnership* label, only when
+it fetches the video from a link, so the worker puts it in a private online storage for the minutes that takes and
 deletes it again. Any S3-compatible storage works; with Cloudflare R2:
 
 1. Create a bucket and leave it private. A lifecycle rule that deletes objects
@@ -320,14 +317,18 @@ deletes it again. Any S3-compatible storage works; with Cloudflare R2:
 pnpm worker:auth --storage
 ```
 
-Then switch **Trial reels** on for the brand in Settings → Brands, and tick
+The Details step then offers the **Paid partnership label** while writing for
+Instagram. If Instagram refuses the label, the reel goes out without it and *To
+finish* asks for it.
+
+For trial reels, switch **Trial reels** on for the brand in Settings → Brands, and tick
 *Post as a trial reel* on the Details step while writing for Instagram. Under
 Settings → Instagram you choose who shares a trial with everyone: you, in the
 Instagram app, or Instagram itself if it does well.
 
 To keep the storage free of charge, flock uploads nothing that would take the
 bucket past 8 GB, or past 10,000 requests in a month, and nothing at all when
-it cannot check. The trial then fails and says why; it never goes out as a
+it cannot check. The post then fails and says why; a trial never goes out as a
 normal reel instead. Other reels do not use the storage. The Dashboard's info
 button (ⓘ) shows what is used.
 
@@ -910,11 +911,11 @@ open the list over the page.
   days before any is.
 - Each video row has the thumbnail (hover it to see it larger), the title (opens the
   video), whether YouTube reports paid promotion (green $ ticked, red not) and,
-  beside it, whether the reel's Paid partnership label was marked done here
-  (Instagram does not report it), and
+  beside it, whether the reel's Paid partnership label was sent by flock or
+  marked done here (Instagram does not report it), and
   what is left by hand: the YouTube mark for Studio and, when the upload has
-  an Instagram reel, the Instagram mark for its Paid partnership label (only
-  the Instagram app can add it) — each a yellow dot while open, a check once
+  an Instagram reel, the Instagram mark for its Paid partnership label (added
+  in the Instagram app, unless it was ticked on the upload) — each a yellow dot while open, a check once
   done, a grey ring while the reel is not out yet. *Open in Studio* opens the
   video in YouTube Studio and counts both as done; the label itself is added
   in the Instagram app on a phone (the website cannot). Reels going out from

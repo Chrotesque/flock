@@ -39,7 +39,7 @@
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { accountLabel, postAllowance } from '$lib/accounts';
-	import { storageWords } from '$lib/trialreel';
+	import { sizeWords } from '$lib/trialreel';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
 	import { LEVEL_WORDS, limitLevel, lineLevel, shortError, worstLevel, type StatusLevel } from '$lib/dashstatus';
 	import {
@@ -1625,12 +1625,12 @@
 			lines.push({
 				platform: 'instagram',
 				who: accountOf('instagram'),
-				level: lineLevel({ error: igBeat?.error, ...limit, partial: Boolean(storageUsage.value?.error) }),
+				level: lineLevel({ error: igBeat?.error, ...limit }),
 				read: ago(igBeat?.polledAt),
 				error: shortError(igBeat?.error),
 				detail: igBeat?.error ?? '',
 				limit,
-				note: storageUsage.value ? storageWords(storageUsage.value) : ''
+				note: ''
 			});
 		}
 		if (noteTikTok && inView('tiktok')) {
@@ -1678,7 +1678,22 @@
 		}
 		return lines;
 	});
-	const statusLevel = $derived(worstLevel(statusLines.map((line) => line.level)));
+	/**
+	 * The online storage Instagram fetches some reels from (worker/storage.mjs),
+	 * every brand's alike: what it holds and the month's requests, each
+	 * against flock's own limit. Null without one.
+	 */
+	const storageLine = $derived.by(() => {
+		const usage = storageUsage.value;
+		if (!usage?.ready || !view.platforms.includes('instagram')) return null;
+		const limits = [
+			{ used: usage.held, total: usage.limitBytes, words: `${sizeWords(usage.held)} of ${sizeWords(usage.limitBytes)} stored` },
+			{ used: usage.requests, total: usage.limitRequests, words: `${big(usage.requests)} of ${big(usage.limitRequests)} requests this month` }
+		];
+		const level = worstLevel(limits.map((limit) => lineLevel({ error: usage.error, ...limit })));
+		return { usage, limits, level };
+	});
+	const statusLevel = $derived(worstLevel([...statusLines.map((line) => line.level), ...(storageLine ? [storageLine.level] : [])]));
 
 	/** The account a platform's numbers are read from, for the status lines: YouTube by channel name, a Page by its name, Instagram and TikTok by handle. */
 	function accountOf(p: StatPlatform): string {
@@ -2472,6 +2487,32 @@
 								</div>
 							</div>
 						{/each}
+						{#if storageLine}
+							<div class="sline {storageLine.level}" title="Instagram fetches trial reels and reels with the Paid partnership label from here; each is deleted once it has it. flock uploads nothing past these limits.">
+								<span class="sicon">
+									<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+										<path d="M4.6 12.8a3.1 3.1 0 0 1-.4-6.2 4 4 0 0 1 7.7.9 2.7 2.7 0 0 1-.3 5.3Z" />
+									</svg>
+								</span>
+								<div class="sbody">
+									<p class="shead">
+										<strong>Storage</strong>{#if brands.multiple}<em>All Brands</em>{/if}
+										<span class="sread">checked {ago(storageLine.usage.checkedAt)}</span>
+									</p>
+									{#if storageLine.usage.error}
+										<p class="serror">{shortError(storageLine.usage.error)}</p>
+									{/if}
+									{#each storageLine.limits as limit (limit.words)}
+										<p class="slimit">
+											<span class="meter {limitLevel(limit.used, limit.total)}"
+												><i style:width="{Math.min(100, (limit.used / limit.total) * 100)}%"></i></span
+											>
+											{limit.words}
+										</p>
+									{/each}
+								</div>
+							</div>
+						{/if}
 					</div>
 				</div>
 			{/if}

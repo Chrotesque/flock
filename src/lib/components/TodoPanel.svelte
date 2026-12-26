@@ -226,11 +226,11 @@
 	function instagramMarkTitle(step: InstagramStep): string {
 		if (step.state === 'waiting') {
 			const when = goesPublic(step.at);
-			return `${when ? `Goes out ${when}` : 'Not out yet'} — its ${INSTAGRAM_STEP} after that`;
+			return `${when ? `Goes out ${when}` : 'Not out yet'} — ${step.sent ? `with its ${INSTAGRAM_STEP}` : `its ${INSTAGRAM_STEP} after that`}`;
 		}
 		return step.state === 'open'
 			? `Left on Instagram: ${INSTAGRAM_STEP} — added in the Instagram app on a phone`
-			: `Instagram: ${INSTAGRAM_STEP} done`;
+			: `Instagram: ${INSTAGRAM_STEP} ${step.sent ? 'sent with the reel' : 'done'}`;
 	}
 
 	const PAID = {
@@ -260,8 +260,9 @@
 	function igPaid(step: InstagramStep): { state: 'on' | 'off' | 'wait'; label: string; title: string } {
 		if (step.state === 'waiting') {
 			const when = goesPublic(step.at);
-			return { state: 'wait', label: 'Not out yet', title: `The reel goes out ${when || 'later'} — add its label after that` };
+			return { state: 'wait', label: 'Not out yet', title: `The reel goes out ${when || 'later'} — ${step.sent ? 'with its label' : 'add its label after that'}` };
 		}
+		if (step.sent) return { state: 'on', label: 'Sent by flock', title: `flock sent the reel with Instagram's ${INSTAGRAM_STEP}` };
 		const own = "flock cannot read the label from Instagram; this is its own record, set by Open in Studio";
 		return step.state === 'done'
 			? { state: 'on', label: 'Marked done', title: `Instagram's ${INSTAGRAM_STEP} is marked done — ${own}` }
@@ -314,8 +315,8 @@
 					First what the worker is doing right now, upload by upload. Then what needs attention: click a post for its upload in the Log, retry a failed one, and
 					dismiss it once dealt with. Then what is left to do by hand on each video: the Studio button opens it in YouTube Studio and
 					counts it as done, together with the Paid partnership label of its Instagram reel (added in the Instagram app on a
-					phone; the website cannot). The $ is what YouTube reports about paid promotion, and for Instagram whether the label
-					was marked done here.{#if jestr}{' '}Jestr's button goes once the video is linked there.{/if}
+					phone, unless it was ticked on the upload). The $ is what YouTube reports about paid promotion, and for Instagram whether the label
+					was sent by flock or marked done here.{#if jestr}{' '}Jestr's button goes once the video is linked there.{/if}
 				</p>
 				{#if brands.multiple}
 					<!-- Whose finishing steps and Jestr are listed (the user's call,

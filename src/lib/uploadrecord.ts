@@ -271,7 +271,8 @@ const BOX_LABELS: Record<string, string> = {
 	paidPromotion: 'Paid promotion',
 	tags: 'Tags as sent',
 	postMode: 'Sent to TikTok',
-	trial: 'Trial reel'
+	trial: 'Trial reel',
+	paidPartnership: 'Paid partnership label'
 };
 
 /** An option key in the words the screens use for it: the registry's, a per-upload box's, else the key. */
