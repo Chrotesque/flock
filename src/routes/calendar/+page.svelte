@@ -134,6 +134,29 @@
 	 * confirmation, for the same reason.
 	 */
 	let editing = $state(false);
+
+	/** An hour's height in px, kept per browser. 20 is the least that holds an icon box. */
+	const ROW_KEY = 'flock.calendar.rowheight';
+	const ROW_MIN = 20;
+	const ROW_MAX = 60;
+	const ROW_DEFAULT = 26;
+	function readRow(): number {
+		try {
+			const kept = Number(localStorage.getItem(ROW_KEY));
+			return kept >= ROW_MIN && kept <= ROW_MAX ? Math.round(kept) : ROW_DEFAULT;
+		} catch {
+			return ROW_DEFAULT;
+		}
+	}
+	let rowHeight = $state(readRow());
+	function setRow(px: number) {
+		rowHeight = px;
+		try {
+			localStorage.setItem(ROW_KEY, String(px));
+		} catch {
+			/* not kept */
+		}
+	}
 	/** Product names in the boxes: the bar's switch, and always while editing. */
 	const showsNames = $derived(editing || general.value.calendarProducts);
 	let armed = $state(false);
@@ -551,7 +574,7 @@
 				lead={LEAD}
 				dense
 				quarters
-				rowSpace={3}
+				rowSpace={(rowHeight - ROW_MIN) / 2}
 				allHours
 				groupOf={(entry) => entry.submission || entry.job}
 				spanOf={(entry) => entry.submission}
@@ -644,6 +667,19 @@
 			<span class="track" aria-hidden="true"><span class="knob"></span></span>
 			Product Names
 		</button>
+		<label class="rowheight" title="How tall each hour is. Double-click for the usual {ROW_DEFAULT}px">
+			Row height
+			<input
+				type="range"
+				min={ROW_MIN}
+				max={ROW_MAX}
+				step="1"
+				value={rowHeight}
+				oninput={(e) => setRow(Number(e.currentTarget.value))}
+				ondblclick={() => setRow(ROW_DEFAULT)}
+			/>
+			<span class="px">{rowHeight}px</span>
+		</label>
 		<span class="howmany"><DaysSelect {days} /></span>
 		<button
 			class="btn icon edit"
@@ -790,6 +826,36 @@
 		flex: none;
 		margin: 0 12px 0 -10px;
 		white-space: nowrap;
+	}
+
+	.rowheight {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		margin: 0 4px;
+		font-size: 12px;
+		color: var(--text-dim);
+		white-space: nowrap;
+	}
+
+	.rowheight input {
+		width: 90px;
+		margin: 0;
+		accent-color: var(--pink);
+		cursor: pointer;
+	}
+
+	.rowheight .px {
+		min-width: 28px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* No room for it beside the rest; the height chosen still applies. */
+	@media (max-width: 1250px) {
+		.rowheight {
+			display: none;
+		}
 	}
 
 	/* The Dashboard's switch in a box (Ratio View). */
