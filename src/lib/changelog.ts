@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T11:30:31+01:00', version: '0.28.9', line: 'Changed: To Finish > Arrow' },
+	{ at: '2026-12-27T11:30:31+01:00', version: '0.28.9', line: 'Changed: Worker > PC Off' },
 	{ at: '2026-12-27T11:18:36+01:00', version: '0.28.8', line: 'Changed: Sidebar > Worker' },
 	{ at: '2026-12-27T11:18:36+01:00', version: '0.28.8', line: 'Changed: Sidebar > To Finish' },
 	{ at: '2026-12-27T11:18:36+01:00', version: '0.28.8', line: 'Changed: Calendar > Toolbar' },

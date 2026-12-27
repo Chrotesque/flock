@@ -6,12 +6,14 @@
 export type TodoCardState = 'idle' | 'due' | 'failed' | 'open' | 'gold';
 
 /** Tabler's outline icons (MIT), in 24 units; gold is CelebrateMedal's. */
-export const TODO_MARKS: Record<Exclude<TodoCardState, 'gold'>, string> = {
+export const TODO_MARKS: Record<Exclude<TodoCardState, 'gold' | 'open'>, string> = {
 	idle: 'M5 12l5 5L20 7',
 	due: 'M12 4.5v10M12 19v.01',
-	failed: 'M12 4.5v10M12 19v.01',
-	open: 'M15 6l-6 6l6 6'
+	failed: 'M12 4.5v10M12 19v.01'
 };
+
+/** At the card's right end: where a click leads, the list out over the page or back. */
+export const TODO_ARROWS = { open: 'M9 6l6 6l-6 6', close: 'M15 6l-6 6l6 6' };
 
 export interface TodoCounts {
 	/** Posts that did not go out. */

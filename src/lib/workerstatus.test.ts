@@ -107,8 +107,8 @@ describe('dialogHost', () => {
 });
 
 describe('tileOf', () => {
-	it('is grey for a PC that is off and red for the worker that publishes', () => {
-		expect(tileOf({ role: 'local', state: 'down', title: '' })).toEqual({ name: 'PC', look: 'off', word: 'Off' });
+	it('is a dot for a PC that is off and a word for the worker that publishes', () => {
+		expect(tileOf({ role: 'local', state: 'down', title: '' })).toEqual({ name: 'PC', look: 'off', word: '' });
 		expect(tileOf({ role: 'nas', state: 'down', title: '' })).toEqual({ name: 'NAS', look: 'down', word: 'Down' });
 		expect(tileOf({ role: 'all', state: 'down', title: '' })).toEqual({ name: 'Worker', look: 'down', word: 'Down' });
 	});

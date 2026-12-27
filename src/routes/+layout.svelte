@@ -166,9 +166,8 @@
 	 * its row, after which the card is what it was.
 	 */
 	let celebrating = $derived(celebrations.items.length > 0);
-	let todoState = $derived<TodoCardState>(
-		todoPanel.open ? 'open' : postFailed ? 'failed' : celebrating ? 'gold' : needsDoing ? 'due' : 'idle'
-	);
+	let todoUnder = $derived<Exclude<TodoCardState, 'open'>>(postFailed ? 'failed' : celebrating ? 'gold' : needsDoing ? 'due' : 'idle');
+	let todoState = $derived<TodoCardState>(todoPanel.open ? 'open' : todoUnder);
 	let todoLine = $derived(
 		todoWords(todoState, {
 			failed: attention.failed,
@@ -381,7 +380,7 @@
 										? 'To finish: something needs doing'
 										: 'To finish: nothing to do right now'}
 					>
-						<TodoCard state={todoState} words={todoLine} live />
+						<TodoCard state={todoState} words={todoLine} under={todoUnder} live />
 					</button>
 				</section>
 			{/if}

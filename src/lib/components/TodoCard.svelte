@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CelebrateMedal from './CelebrateMedal.svelte';
-	import { TODO_MARKS, type TodoCardState } from '$lib/todoicon';
+	import { TODO_ARROWS, TODO_MARKS, type TodoCardState } from '$lib/todoicon';
 
 	/**
 	 * The To finish card (v0.28.8, the user's design): what is left by hand,
@@ -8,16 +8,29 @@
 	 * look: the sidebar puts it in its button, Settings → Other explains with
 	 * it. A failed post pulses, a best video's medal wobbles.
 	 */
-	let { state, words, live = false }: { state: TodoCardState; words: string; /** In a button: it answers to the pointer. */ live?: boolean } = $props();
+	let {
+		state,
+		words,
+		under = 'due',
+		live = false
+	}: {
+		state: TodoCardState;
+		words: string;
+		/** While open: the state whose mark it keeps. */
+		under?: Exclude<TodoCardState, 'open'>;
+		/** In a button: it answers to the pointer. */
+		live?: boolean;
+	} = $props();
+	const mark = $derived(state === 'open' ? under : state);
 </script>
 
 <span class="card {state}" class:live>
 	<span class="mark">
-		{#if state === 'gold'}
+		{#if mark === 'gold'}
 			<CelebrateMedal size={22} />
 		{:else}
 			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-				<path d={TODO_MARKS[state]} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+				<path d={TODO_MARKS[mark]} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 			</svg>
 		{/if}
 	</span>
@@ -25,6 +38,9 @@
 		<strong>To finish</strong>
 		<span class="line">{words}</span>
 	</span>
+	<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+		<path d={state === 'open' ? TODO_ARROWS.close : TODO_ARROWS.open} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	</svg>
 </span>
 
 <style>
@@ -58,6 +74,12 @@
 
 	.mark svg {
 		display: block;
+	}
+
+	.arrow {
+		flex: none;
+		margin-left: auto;
+		color: var(--tone);
 	}
 
 	.words {

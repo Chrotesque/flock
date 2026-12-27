@@ -417,7 +417,7 @@ The worker keeps retrying for five minutes.
   a machine; starting a second does nothing.
 
 The sidebar shows a tile per worker, *PC* and *NAS* (or one, *Worker*): a green
-dot while it runs, grey *Off* for a PC that is off, red *Down* for the one that
+dot while it runs, a red dot for a PC that is off, red *Down* for the one that
 publishes, amber *Covering* while the PC does the NAS worker's work as well.
 Under them stands what is being done right now; a click opens *To finish*.
 

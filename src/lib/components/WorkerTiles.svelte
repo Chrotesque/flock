@@ -4,7 +4,7 @@
 	/**
 	 * The workers in the sidebar (v0.28.8, the user's design; two bare dots
 	 * before): a tile each, PC and NAS, or one for a setup with a lone worker.
-	 * A PC that is off is only that; red is for the one that publishes. While
+	 * A PC that is off gets a red dot; a whole red tile is for the one that publishes. While
 	 * one is at work a line under them says at what, in the room the rail
 	 * keeps there anyway, so nothing moves. A press opens To finish, whose
 	 * Worker section has it all.
@@ -97,6 +97,11 @@
 		border-radius: 50%;
 		background: var(--ok);
 		box-shadow: 0 0 6px rgba(52, 211, 153, 0.55);
+	}
+
+	.off .dot {
+		background: var(--danger);
+		box-shadow: 0 0 6px rgba(248, 113, 113, 0.45);
 	}
 
 	.word {

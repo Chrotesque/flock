@@ -99,19 +99,19 @@ export function ago(ms: number): string {
 export interface WorkerTile {
 	name: string;
 	look: 'up' | 'off' | 'down' | 'covering';
-	/** Said instead of the green dot; '' while it simply runs. */
+	/** Said instead of the dot: green while it runs, red for a PC that is off; '' for those. */
 	word: string;
 }
 
 /**
  * A worker's tile in the sidebar. A PC that is off is an everyday thing
- * (grey); only the worker that publishes is missed when it is down (red).
+ * (a red dot); only the worker that publishes turns its whole tile red.
  */
 export function tileOf(dot: WorkerDot): WorkerTile {
 	const name = { all: 'Worker', local: 'PC', nas: 'NAS' }[dot.role];
 	if (dot.state === 'covering') return { name, look: 'covering', word: 'Covering' };
 	if (dot.state === 'up') return { name, look: 'up', word: '' };
-	return dot.role === 'local' ? { name, look: 'off', word: 'Off' } : { name, look: 'down', word: 'Down' };
+	return dot.role === 'local' ? { name, look: 'off', word: '' } : { name, look: 'down', word: 'Down' };
 }
 
 /** The work in hand as one short line, the upload under way first; '' when there is none. */
