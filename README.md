@@ -835,8 +835,8 @@ top as you scroll. Ratio View, editing, the periods, Jestr, the curve,
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
 before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button
-and drag sideways for earlier or later days, up or down to scroll (the Schedule
-step's grid does the same). Each upload is one small
+and drag sideways for earlier or later days (the Schedule step's grid does the
+same, and scrolls up or down with it). Each upload is one small
 box of its platforms' icons in its hour, past ones without a fill, and the
 current hour is marked in pink; hover a box to read every post of that upload,
 with its product name beside the date. Behind a platform's name a green $ says the

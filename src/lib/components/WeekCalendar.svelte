@@ -89,8 +89,8 @@
 		groupTip?: Snippet<[T[]]>;
 		/**
 		 * With `groupOf`, a line under a box's icons — the Calendar's product
-		 * name; '' for none. The box holds it under the icons, in a
-		 * row of 34px without growing it; one too long for the day ends in "…".
+		 * name; '' for none. The box reaches down round it, over the
+		 * hour below, and the icons stay put; one too long for the day ends in "…".
 		 */
 		groupLabel?: (items: T[]) => string;
 		/**
@@ -181,9 +181,6 @@
 
 	const HOURS = Array.from({ length: 24 }, (_, i) => i);
 	let rowPx = $derived(dense ? 20 + 2 * rowSpace : 56);
-	/** Above and below a cell's boxes: with a line under the icons (groupLabel)
-	    a box is 11px taller, taken out of the space so the row stays as it is. */
-	const cellSpace = $derived(groupLabel ? Math.max(0, rowSpace - 5) : rowSpace);
 
 	/* ---- now ----
 	 *
@@ -566,8 +563,8 @@
 	 *
 	 * Takes hold of the grid, as in the Jestr-Planner: sideways it pulls other
 	 * days into view, one per column's width, and up or down it scrolls
-	 * whatever scrolls here — the grid, or the page round it with `allHours` —
-	 * since the browser's own middle-button scrolling is held back for it.
+	 * the grid, since the browser's own middle-button scrolling is held back
+	 * for it. With `allHours` the grid does not scroll, and the page stays still.
 	 */
 	let calendarEl = $state<HTMLElement | null>(null);
 	let panning = $state(false);
@@ -575,18 +572,10 @@
 
 	const pansFrom = (event: MouseEvent) => event.button === 1 && !dragging && !(event.target as Element).closest('a, select');
 
-	/** The nearest thing round the grid's cells that has more to show above or below. */
-	function scrollsDown(): Element | null {
-		for (let el: Element | null = scroller; el; el = el.parentElement) {
-			if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
-		}
-		return null;
-	}
-
 	function startPan(event: PointerEvent) {
 		if (event.pointerType !== 'mouse' || !pansFrom(event) || !calendarEl) return;
 		const heads = [...calendarEl.querySelectorAll<HTMLElement>('.dayhead')];
-		const box = scrollsDown();
+		const box = allHours ? null : scroller;
 		pan = {
 			pointerId: event.pointerId,
 			x: event.clientX,
@@ -1335,7 +1324,7 @@
 							class:now={thisHour && day.iso === today}
 							class:over={over === key(day.iso, hour)}
 							data-cell={key(day.iso, hour)}
-							style:padding-block={dense && cellSpace ? `${cellSpace}px` : undefined}
+							style:padding-block={dense && rowSpace ? `${rowSpace}px` : undefined}
 						>
 							{#if lanesOn(day.iso) > 1}
 								<div class="lanes" style="--lanes: {lanesOn(day.iso)}">
@@ -1665,6 +1654,12 @@
 		max-height: none;
 	}
 
+	/* Room for a named box reaching out of the last hour; there with the names
+	   off too, or switching them would change the calendar's height. */
+	.calendar.allhours .grid {
+		padding-bottom: 8px;
+	}
+
 	.grid {
 		position: relative;
 		grid-auto-rows: minmax(var(--row), auto);
@@ -1772,17 +1767,26 @@
 		border-color: rgba(255, 255, 255, 0.28);
 	}
 
-	/* With a line under the icons (groupLabel): the box holds both, and
-	   fits a row of 34px (rowSpace 7) with 2px clear above and below. Its fill
-	   lets the hour's tint through; icons and name keep full strength. */
+	/* With a line under the icons (groupLabel): the icons stay where they
+	   are without it, and the box reaches down round the line, over the hour
+	   below. Its fill lets the hour's line show faintly; icons and name keep
+	   full strength. Only between two boxes of one hour does it take its whole
+	   height. */
 	.bundle.boxed.labelled {
+		position: relative;
+		z-index: 1;
 		flex-direction: column;
+		align-self: flex-start;
 		gap: 0;
 		height: 29px;
 		min-width: 0;
 		max-width: 100%;
 		padding: 0 4px;
 		background: color-mix(in srgb, var(--surface-3) 80%, transparent);
+	}
+
+	.bundle.boxed.labelled:last-child {
+		margin-bottom: -11px;
 	}
 
 	.bundle.boxed.labelled.done {
