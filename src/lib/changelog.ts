@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T16:44:30+01:00', version: '0.28.24', line: 'Added: Calendar > Names' },
+	{ at: '2026-12-27T16:44:30+01:00', version: '0.28.24', line: 'Changed: Calendar > Rows' },
 	{ at: '2026-12-27T16:03:46+01:00', version: '0.28.23', line: 'Added: Calendar > Drag Days' },
 	{ at: '2026-12-27T16:00:37+01:00', version: '0.28.22', line: 'Added: Planner > New Games' },
 	{ at: '2026-12-27T16:00:37+01:00', version: '0.28.22', line: 'Changed: Log > Planner' },

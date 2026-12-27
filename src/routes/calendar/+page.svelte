@@ -134,6 +134,8 @@
 	 * confirmation, for the same reason.
 	 */
 	let editing = $state(false);
+	/** Product names in the boxes: the bar's switch, and always while editing. */
+	const showsNames = $derived(editing || general.value.calendarProducts);
 	let armed = $state(false);
 	let armTimer: ReturnType<typeof setTimeout> | null = null;
 	let moveError = $state<string | null>(null);
@@ -549,15 +551,15 @@
 				lead={LEAD}
 				dense
 				quarters
-				rowSpace={3.5}
+				rowSpace={3}
 				allHours
 				groupOf={(entry) => entry.submission || entry.job}
 				spanOf={(entry) => entry.submission}
 				past={(entry) => entry.past}
 				groupTip={uploadTip}
-				groupLabel={editing || general.value.calendarProducts ? (items) => productLabel(items[0]?.product ?? '') : undefined}
+				groupLabel={showsNames ? (items) => productLabel(items[0]?.product ?? '') : undefined}
 				card={cardFor}
-				start={daysAndBanner}
+				start={editing ? editBanner : undefined}
 				toolbar={actions}
 				candrag={canMove}
 				lockedWhy={(entry) => lockReason(entry)}
@@ -627,6 +629,23 @@
 {#snippet actions()}
 	<div class="tools">
 		<button
+			class="names"
+			class:on={showsNames}
+			role="switch"
+			aria-checked={showsNames}
+			disabled={editing}
+			title={editing
+				? 'Always shown while editing'
+				: general.value.calendarProducts
+					? 'Leave the product names out of the boxes; edit mode still shows them'
+					: "Show each upload's product name in its box, not only in edit mode"}
+			onclick={() => general.setCalendarProducts(!general.value.calendarProducts)}
+		>
+			<span class="track" aria-hidden="true"><span class="knob"></span></span>
+			Product Names
+		</button>
+		<span class="howmany"><DaysSelect {days} /></span>
+		<button
 			class="btn icon edit"
 			class:armed
 			class:on={editing}
@@ -651,12 +670,7 @@
 	</div>
 {/snippet}
 
-<!-- After Today: how many days, and while editing the banner over the rest of the bar. -->
-{#snippet daysAndBanner()}
-	<span class="howmany"><DaysSelect {days} /></span>
-	{#if editing}{@render editBanner()}{/if}
-{/snippet}
-
+<!-- While editing, after Today: it fills the bar up to the switch. -->
 {#snippet editBanner()}
 	<div class="editbanner">
 		<span class="editlabel">EDITING<span class="rest">{' '}SCHEDULE</span></span>
@@ -700,7 +714,7 @@
 					and says why.
 				</li>
 				{#if !general.value.calendarProducts}
-					<li>An upload with a product name shows it under its box while editing; Settings → Other shows it always.</li>
+					<li>An upload with a product name shows it in its box while editing; <em>Product Names</em> shows it always.</li>
 				{/if}
 			</ul>
 		</div>
@@ -770,10 +784,83 @@
 		}
 	}
 
-	/* The bar's own gap is enough. */
+	/* 20px clear before Edit, 12px after the switch; DaysSelect brings a
+	   14px margin of its own. */
 	.howmany {
 		flex: none;
-		margin-left: -14px;
+		margin: 0 12px 0 -10px;
+		white-space: nowrap;
+	}
+
+	/* The Dashboard's switch in a box (Ratio View). */
+	.names {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 32px;
+		padding: 0 11px 0 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 560;
+		color: var(--text-dim);
+		white-space: nowrap;
+		transition:
+			border-color 0.14s,
+			color 0.14s;
+	}
+
+	.names:hover:not(:disabled),
+	.names.on {
+		border-color: var(--pink);
+		color: var(--text);
+	}
+
+	.track {
+		position: relative;
+		flex: none;
+		width: 30px;
+		height: 17px;
+		border-radius: 999px;
+		background: var(--surface-3);
+		border: 1px solid var(--border-strong);
+		transition:
+			background 0.16s,
+			border-color 0.16s;
+	}
+
+	.knob {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 11px;
+		height: 11px;
+		border-radius: 999px;
+		background: var(--text-dim);
+		transition:
+			transform 0.16s,
+			background 0.16s;
+	}
+
+	.names.on .track {
+		background: var(--accent-grad);
+		border-color: transparent;
+	}
+
+	.names.on .knob {
+		transform: translateX(13px);
+		background: #fff;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.names,
+		.track,
+		.knob {
+			transition: none;
+		}
 	}
 
 	.edit.armed {
@@ -834,15 +921,6 @@
 	@container (max-width: 86px) {
 		.editlabel {
 			display: none;
-		}
-	}
-
-	/* Where the bar wraps, nothing has a gap to fill: the banner is as wide
-	   as its words. */
-	@media (max-width: 1100px) {
-		.editbanner {
-			flex: none;
-			container-type: normal;
 		}
 	}
 

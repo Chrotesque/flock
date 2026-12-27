@@ -850,8 +850,8 @@ already out) to move the whole upload, to another day or hour at least 5 minutes
 goes out, 15 for a Facebook reel. After a drop,
 or on a click on an icon or a grip, pick :00, :15, :30 or :45. In Edit mode
 each box also shows its upload's product name under the icons: the part
-before a colon, and a name typed in capitals in normal capitals. Settings →
-*Other* shows it all the time. A YouTube
+before a colon, and a name typed in capitals in normal capitals. The *Product
+Names* switch above the grid shows it all the time, for your profile. A YouTube
 video or Facebook reel already uploaded moves there too: the worker gives the
 platform the new time within seconds. Right-click any post of an upload to
 release all of it at once or delete it, or tick the platforms to release or
@@ -973,8 +973,7 @@ open the list over the page.
   order in the preview, or move them one place at a time below it, and untick
   any you do not want. The thumbnail and the title always lead.
 - *Other:* YouTube's official branding, whether the *To finish* Indicator
-  shows (each of its states is drawn there with what it means), whether the
-  Calendar always shows product names, and extra time
+  shows (each of its states is drawn there with what it means), and extra time
   zones for the calendar.
 - *Profiles:* *Switch* puts this browser on another profile. *Copy to me*
   replaces your profile's settings with another's; *Delete* removes a profile,

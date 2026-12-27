@@ -284,7 +284,7 @@ export interface GeneralSettings {
 	complianceBranding: boolean;
 	/** Where the sidebar's brand selector (BrandPicker.svelte) sits: over the links, or low, above the worker. */
 	brandSelector: 'top' | 'low';
-	/** Whether the Calendar shows each upload's product name under its box all the time, not only in edit mode. */
+	/** Whether the Calendar shows each upload's product name in its box all the time, not only in edit mode (the switch in its bar). */
 	calendarProducts: boolean;
 	/**
 	 * Whether the sidebar shows the To finish indicator, the box that opens

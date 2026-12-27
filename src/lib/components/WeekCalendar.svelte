@@ -89,8 +89,8 @@
 		groupTip?: Snippet<[T[]]>;
 		/**
 		 * With `groupOf`, a line under a box's icons — the Calendar's product
-		 * name; '' for none. The box grows to hold it, and a line
-		 * too long for it ends in "…".
+		 * name; '' for none. The box reaches down round it, over the rows below,
+		 * so none grows for it; one too long for the day ends in "…".
 		 */
 		groupLabel?: (items: T[]) => string;
 		/**
@@ -1154,6 +1154,7 @@
 	class:many={dayCount > 10}
 	class:slim={dense}
 	class:allhours={allHours}
+	class:labels={Boolean(groupLabel)}
 	class:wide
 	style="--days: {dayCount}"
 >
@@ -1667,6 +1668,11 @@
 		grid-auto-rows: minmax(var(--row), auto);
 	}
 
+	/* Room for a box reaching out of the last hour. */
+	.calendar.labels .grid {
+		padding-bottom: 8px;
+	}
+
 	.timelabel {
 		border-right: 1px solid var(--border);
 		border-bottom: 1px solid var(--border);
@@ -1769,37 +1775,54 @@
 		border-color: rgba(255, 255, 255, 0.28);
 	}
 
-	/* With a line under the icons (groupLabel): two rows, as wide as the
-	   wider of them, never wider than the cell — the line ends in "…". */
+	/* With a line under the icons (groupLabel): the box holds both and lies
+	   over what is below, taking no more room than the icons alone. Its fill
+	   lets the hour's line show faintly; icons and name keep full strength. In two hours running
+	   the later box lies over the earlier one's lower edge, clear of its
+	   name. Only between two boxes of one hour does it take its whole height. */
 	.bundle.boxed.labelled {
+		position: relative;
+		z-index: 1;
 		flex-direction: column;
-		align-items: stretch;
-		gap: 1px;
-		height: auto;
+		align-self: flex-start;
+		gap: 0;
+		height: 29px;
 		min-width: 0;
 		max-width: 100%;
-		padding: 2px 4px 3px;
+		padding: 0 4px;
+		background: color-mix(in srgb, var(--surface-3) 80%, transparent);
+	}
+
+	.bundle.boxed.labelled:last-child {
+		margin-bottom: -11px;
+	}
+
+	.bundle.boxed.labelled.done {
+		background: color-mix(in srgb, var(--surface) 80%, transparent);
 	}
 
 	.bundlerow {
 		display: flex;
+		flex: none;
 		align-items: center;
 		justify-content: center;
 		gap: 2px;
 		height: 16px;
 	}
 
-	/* Centred, so it takes its own width: capped at the box's as well, or a
-	   long name runs out of the cell instead of ending in "…". */
+	/* Capped at the box's width, or a long name runs out of it instead of
+	   ending in "…". The 2px more keep the tails of g and y. */
 	.bundlelabel {
+		flex: none;
+		height: 11px;
+		margin: -1px 0 -2px;
 		min-width: 0;
 		max-width: min(140px, 100%);
-		align-self: center;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 9.5px;
-		line-height: 11px;
+		font-size: 9px;
+		line-height: 9px;
 		font-weight: 560;
 		color: var(--text-dim);
 	}
