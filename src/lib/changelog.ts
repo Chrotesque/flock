@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T12:36:54+01:00', version: '0.28.15', line: 'Fixed: Planner > Bar Height' },
 	{ at: '2026-12-27T12:32:24+01:00', version: '0.28.14', line: 'Changed: Planner > Buttons' },
 	{ at: '2026-12-27T12:26:12+01:00', version: '0.28.13', line: 'Changed: Pages > Updated Tab' },
 	{ at: '2026-12-27T12:03:46+01:00', version: '0.28.12', line: 'Changed: Calendar > Opening' },
