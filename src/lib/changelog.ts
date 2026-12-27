@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T16:52:24+01:00', version: '0.28.26', line: 'Changed: Calendar > Rows' },
+	{ at: '2026-12-27T16:52:24+01:00', version: '0.28.26', line: 'Removed: Calendar > Slider' },
 	{ at: '2026-12-27T16:49:05+01:00', version: '0.28.25', line: 'Added: Calendar > Row Height' },
 	{ at: '2026-12-27T16:44:30+01:00', version: '0.28.24', line: 'Added: Calendar > Names' },
 	{ at: '2026-12-27T16:44:30+01:00', version: '0.28.24', line: 'Changed: Calendar > Rows' },

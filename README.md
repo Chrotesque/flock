@@ -834,9 +834,7 @@ top as you scroll. Ratio View, editing, the periods, Jestr, the curve,
 *vs usual*, *Skipped* and *Engaged* are left out there.
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
-before today: 14 days, or 7 to 14 from *Show N days*. *Row height* makes the hours
-taller or flatter, for this browser (double-click it for the usual 26px; hidden in a
-narrow window). Hold the middle mouse button
+before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button
 and drag sideways for earlier or later days, up or down to scroll (the Schedule
 step's grid does the same). Each upload is one small
 box of its platforms' icons in its hour, past ones without a fill, and the

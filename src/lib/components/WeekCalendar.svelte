@@ -89,8 +89,8 @@
 		groupTip?: Snippet<[T[]]>;
 		/**
 		 * With `groupOf`, a line under a box's icons — the Calendar's product
-		 * name; '' for none. The box reaches down round it, over the rows below,
-		 * so none grows for it; one too long for the day ends in "…".
+		 * name; '' for none. The box holds it under the icons, in a
+		 * row of 34px without growing it; one too long for the day ends in "…".
 		 */
 		groupLabel?: (items: T[]) => string;
 		/**
@@ -181,6 +181,9 @@
 
 	const HOURS = Array.from({ length: 24 }, (_, i) => i);
 	let rowPx = $derived(dense ? 20 + 2 * rowSpace : 56);
+	/** Above and below a cell's boxes: with a line under the icons (groupLabel)
+	    a box is 11px taller, taken out of the space so the row stays as it is. */
+	const cellSpace = $derived(groupLabel ? Math.max(0, rowSpace - 5) : rowSpace);
 
 	/* ---- now ----
 	 *
@@ -1154,7 +1157,6 @@
 	class:many={dayCount > 10}
 	class:slim={dense}
 	class:allhours={allHours}
-	class:labels={Boolean(groupLabel)}
 	class:wide
 	style="--days: {dayCount}"
 >
@@ -1333,7 +1335,7 @@
 							class:now={thisHour && day.iso === today}
 							class:over={over === key(day.iso, hour)}
 							data-cell={key(day.iso, hour)}
-							style:padding-block={dense && rowSpace ? `${rowSpace}px` : undefined}
+							style:padding-block={dense && cellSpace ? `${cellSpace}px` : undefined}
 						>
 							{#if lanesOn(day.iso) > 1}
 								<div class="lanes" style="--lanes: {lanesOn(day.iso)}">
@@ -1668,11 +1670,6 @@
 		grid-auto-rows: minmax(var(--row), auto);
 	}
 
-	/* Room for a box reaching out of the last hour. */
-	.calendar.labels .grid {
-		padding-bottom: 8px;
-	}
-
 	.timelabel {
 		border-right: 1px solid var(--border);
 		border-bottom: 1px solid var(--border);
@@ -1775,26 +1772,17 @@
 		border-color: rgba(255, 255, 255, 0.28);
 	}
 
-	/* With a line under the icons (groupLabel): the box holds both and lies
-	   over what is below, taking no more room than the icons alone. Its fill
-	   lets the hour's line show faintly; icons and name keep full strength. In two hours running
-	   the later box lies over the earlier one's lower edge, clear of its
-	   name. Only between two boxes of one hour does it take its whole height. */
+	/* With a line under the icons (groupLabel): the box holds both, and
+	   fits a row of 34px (rowSpace 7) with 2px clear above and below. Its fill
+	   lets the hour's tint through; icons and name keep full strength. */
 	.bundle.boxed.labelled {
-		position: relative;
-		z-index: 1;
 		flex-direction: column;
-		align-self: flex-start;
 		gap: 0;
 		height: 29px;
 		min-width: 0;
 		max-width: 100%;
 		padding: 0 4px;
 		background: color-mix(in srgb, var(--surface-3) 80%, transparent);
-	}
-
-	.bundle.boxed.labelled:last-child {
-		margin-bottom: -11px;
 	}
 
 	.bundle.boxed.labelled.done {
