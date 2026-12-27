@@ -25,7 +25,7 @@
 	import { isOld } from '$lib/pagecache';
 	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
-	import { extensionSeveralBrands, extensionVideoActions, type VideoAction } from '$lib/extensions';
+	import { extensionSeveralBrands, extensionVideoActions, extensionVideoNotes, type ActedVideo, type VideoAction } from '$lib/extensions';
 	import BrandPicker from './BrandPicker.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
@@ -1187,15 +1187,21 @@
 	let answer = $state<{ ok: boolean | null; message: string; open?: { label: string; href: string } } | null>(null);
 	let answerTimer: ReturnType<typeof setTimeout> | undefined;
 
+	/** A row's video as the extensions are handed it. */
+	const actedVideo = (r: Release): ActedVideo => ({
+		brand: sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId,
+		title: r.title,
+		uploads: r.job ? uploadsNamed(dashData.targets, r.job) : [{ job: '', product: '', titles: [r.title] }],
+		campaign: campaigns.has(r.key)
+	});
+	/** Apart from their words, which follow the clock. */
+	const actedVideos = $derived(new Map(phone.current ? [] : rows.map((row) => [row.release.key, actedVideo(row.release)])));
+
 	async function runAction(action: VideoAction, r: Release) {
 		clearTimeout(answerTimer);
 		answer = { ok: null, message: `${action.label}…` };
 		try {
-			answer = await action.act({
-				brand: sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId,
-				title: r.title,
-				uploads: r.job ? uploadsNamed(dashData.targets, r.job) : [{ job: '', product: '', titles: [r.title] }]
-			});
+			answer = await action.act(actedVideo(r));
 		} catch (err) {
 			answer = { ok: false, message: `That did not work: ${err instanceof Error ? err.message : String(err)}` };
 		}
@@ -2131,8 +2137,23 @@
 						<span class="mark" class:unread={!isStatPlatform(p)}><PlatformIcon platform={p} size={11} /></span>
 					{/each}
 				</span>
-				{#if r.job}<span class="via" title="Uploaded through flock">flock</span>{/if}
+				{#if !r.job}<span class="dot">·</span><span title="Not uploaded through flock">non-flock-upload</span>{/if}
 				{#if r.group}<span class="dot">·</span><span class="group" style:color={r.tint}>{r.group}</span>{/if}
+				{#each actedVideos.has(r.key) ? extensionVideoNotes(actedVideos.get(r.key)!, now) : [] as own, i (i)}
+					<span class="dot">·</span><span class="own" title={own.title}>
+						{#if own.icon}
+							<svg class="ownicon" viewBox={own.icon.viewBox} width="11" height="11" role="img" aria-label={own.title}><path d={own.icon.path} /></svg>
+						{/if}
+						{own.text}
+						{#if own.sign === 'unknown'}
+							<span class="ownask" aria-hidden="true">?</span>
+						{:else if own.sign}
+							<svg class="ownsign {own.sign}" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true">
+								<path d={own.sign === 'ok' ? 'M2.8 8.6 6.3 12 13.2 4.4' : 'M3.5 3.5l9 9M12.5 3.5l-9 9'} />
+							</svg>
+						{/if}
+					</span>
+				{/each}
 				{#if rowTest(r)}{@const ft = rowTest(r)!}<span class="dot">·</span><span
 						class="ftag"
 						style:--ftint={colourHex(ft.colour)}
@@ -4433,9 +4454,12 @@
 		border-radius: 2px;
 	}
 
+	/* Wraps rather than cutting off what comes last, an extension's words or the format test. */
 	.vmeta {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		row-gap: 2px;
 		min-width: 0;
 		overflow: hidden;
 		white-space: nowrap;
@@ -4457,10 +4481,36 @@
 		display: inline-flex;
 	}
 
-	.via {
-		margin-left: 6px;
-		font-weight: 650;
-		color: var(--pink-soft);
+	/* An extension's own words (videoNote). */
+	.own {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		font-weight: 600;
+		color: var(--text-dim);
+	}
+
+	.ownicon {
+		flex: none;
+		fill: currentColor;
+	}
+
+	.ownask {
+		font-weight: 750;
+		color: var(--warn);
+	}
+
+	.ownsign {
+		flex: none;
+		fill: none;
+		stroke: var(--danger);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.ownsign.ok {
+		stroke: var(--ok);
 	}
 
 	.group {

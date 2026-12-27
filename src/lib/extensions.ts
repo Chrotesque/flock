@@ -114,13 +114,15 @@ export interface ProductChange {
 	name: string;
 }
 
-/** A video on the Dashboard, handed to a VideoAction. */
+/** A video on the Dashboard, handed to a VideoAction or a `videoNote`. */
 export interface ActedVideo {
 	/** The brand it belongs to. */
 	brand: string;
 	title: string;
 	/** Its uploads (several for a submission); for one not made through flock, its title alone with no `job`. */
 	uploads: { job: string; product: string; titles: string[] }[];
+	/** Whether it is marked as a Jestr campaign. */
+	campaign: boolean;
 }
 
 /** A line of an extension's own in the menu of a Dashboard row, usable without Edit mode. */
@@ -130,6 +132,17 @@ export interface VideoAction {
 	title?: string;
 	/** Does it, and says what came of it in a sentence; `open` is a page in flock to look at it. A refusal is `ok: false`. */
 	act: (video: ActedVideo) => Promise<{ ok: boolean; message: string; open?: { label: string; href: string } }>;
+}
+
+/** What an extension says on a Dashboard row (`videoNote`). */
+export interface VideoNote {
+	/** A small filled mark in front: its path and the viewBox that is drawn in. */
+	icon?: { viewBox: string; path: string };
+	/** '' for the marks alone. */
+	text: string;
+	/** After the words: a green check, a red cross or a question mark. */
+	sign?: 'ok' | 'bad' | 'unknown';
+	title: string;
 }
 
 export interface Extension {
@@ -170,6 +183,8 @@ export interface Extension {
 	productWarnings?: (change: ProductChange) => Promise<string[]>;
 	/** Lines of its own in the right-click menu of the Dashboard's videos (see VideoAction). */
 	videoActions?: VideoAction[];
+	/** A few words of its own on a video's line on the Dashboard, with their tooltip; null for none. Read reactively, and often. */
+	videoNote?: (video: ActedVideo, now: number) => VideoNote | null;
 	/**
 	 * Shown over every page once a profile is picked, like the paste notice:
 	 * a popup of its own, which decides itself when it has anything to show.
@@ -271,6 +286,11 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 /** The extensions' lines for a Dashboard row's menu. */
 export function extensionVideoActions(): VideoAction[] {
 	return activeExtensions().flatMap((ext) => ext.videoActions ?? []);
+}
+
+/** The extensions' words for a video's line on the Dashboard. */
+export function extensionVideoNotes(video: ActedVideo, now: number): VideoNote[] {
+	return activeExtensions().flatMap((ext) => ext.videoNote?.(video, now) ?? []);
 }
 
 /** What lets the dashboard show several brands together: the first extension that does. */

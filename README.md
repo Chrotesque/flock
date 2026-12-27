@@ -731,6 +731,7 @@ on the one before and red where it fell, the stronger the bigger the change;
   read each account.
 - **Every video:** YouTube videos and Instagram reels, with a video posted to
   both as one row (the same upload, or posted within two hours of each other).
+  One that did not go out through flock says *non-flock-upload*.
   Followers, views, likes and comments show the total and each platform's
   below. *Followers* are those a video brought: Facebook counts them per reel
   itself. YouTube and Instagram only say how many an account has, so each rise

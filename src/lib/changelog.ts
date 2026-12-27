@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T17:14:02+01:00', version: '0.28.28', line: 'Added: Dashboard > Budget' },
+	{ at: '2026-12-27T17:14:02+01:00', version: '0.28.28', line: 'Changed: Dashboard > Label' },
 	{ at: '2026-12-27T16:57:10+01:00', version: '0.28.27', line: 'Changed: Calendar > Names' },
 	{ at: '2026-12-27T16:57:10+01:00', version: '0.28.27', line: 'Fixed: Calendar > Drag Days' },
 	{ at: '2026-12-27T16:52:24+01:00', version: '0.28.26', line: 'Changed: Calendar > Rows' },
