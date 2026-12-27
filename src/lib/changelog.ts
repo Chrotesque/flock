@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T12:26:12+01:00', version: '0.28.13', line: 'Changed: Pages > Updated Tab' },
 	{ at: '2026-12-27T12:03:46+01:00', version: '0.28.12', line: 'Changed: Calendar > Opening' },
 	{ at: '2026-12-27T12:03:46+01:00', version: '0.28.12', line: 'Changed: Log > Opening' },
 	{ at: '2026-12-27T12:03:46+01:00', version: '0.28.12', line: 'Changed: Sidebar > Opening' },

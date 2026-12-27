@@ -224,7 +224,7 @@
 </script>
 
 <div class="page">
-	{#if outdated}<OutdatedTab what="Log" {readAt} now={Date.now()} updating={loading} />{/if}
+	<OutdatedTab old={outdated} what="Log" {readAt} now={Date.now()} updating={loading} />
 	<header class="head">
 		<div>
 			<h1>Log</h1>

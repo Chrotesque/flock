@@ -454,7 +454,7 @@
 
 <svelte:window onkeydown={(e) => { if (linking && e.key === 'Escape') linking = null; }} />
 <div class="page" class:linking={Boolean(linking)}>
-{#if outdated}<OutdatedTab what="Schedule" {readAt} {now} updating={loading} />{/if}
+<OutdatedTab old={outdated} what="Schedule" {readAt} {now} updating={loading} />
 <DeviceGate what="The calendar">
 		{#if error}
 			<p class="banner error">

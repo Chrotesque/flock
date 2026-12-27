@@ -2297,7 +2297,7 @@
 {/snippet}
 
 <div class="page" class:old={outdated}>
-	{#if outdated}<OutdatedTab what="Numbers" readAt={dashData.readAt} {now} updating={loading} />{/if}
+	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt} {now} updating={loading} />
 	<!-- One row: what is looked at, for which brand, as which accounts — and when each was read. -->
 	<h1 class="hidden">Dashboard</h1>
 	<div class="toolbar">
