@@ -811,6 +811,8 @@ on the one before and red where it fell, the stronger the bigger the change;
   a note on the video (up to 1,000 characters). It stays in flock, shared by
   every profile: a bubble marks the row, its text shows on hover and in the
   opened row. Saved empty, the comment is deleted.
+- **Extensions** can add lines of their own to that right-click menu; those work
+  outside edit mode too.
 - **Jestr campaigns**, with the Jestr extension on: a *Jestr* column ticks
   the videos that are campaign videos. An upload is marked with the *Jestr
   campaign* box on the Details step (shown for YouTube, Instagram and TikTok);

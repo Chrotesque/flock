@@ -184,6 +184,11 @@ class BrandStore {
 		this.#keep(this.page, { one: id, many: several && several.length > 1 ? several : [id] });
 	}
 
+	/** What another page has in view from its next opening on. */
+	pickFor(page: string, id: string) {
+		if (this.byId(id)) this.#keep(page, { one: id, many: [id] });
+	}
+
 	/** Ticks a brand, or takes it out; the last one stays. */
 	toggle(id: string) {
 		if (!this.byId(id)) return;

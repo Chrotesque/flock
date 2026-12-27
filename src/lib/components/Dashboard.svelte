@@ -25,14 +25,15 @@
 	import { isOld } from '$lib/pagecache';
 	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
-	import { extensionSeveralBrands } from '$lib/extensions';
+	import { extensionSeveralBrands, extensionVideoActions, type VideoAction } from '$lib/extensions';
 	import BrandPicker from './BrandPicker.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
 	import { titleRequests } from '$lib/stores/titlerequests.svelte';
 	import { phone } from '$lib/stores/phone.svelte';
-	import { productLabel } from '$lib/product';
+	import { productLabel, uploadsNamed } from '$lib/product';
+	import { portal } from '$lib/portal';
 	import { flaggedPosts, isCampaign, type CampaignPosts } from '$lib/jestrcampaign';
 	import { releasesWithHidden } from '$lib/hiddenvideos';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
@@ -479,6 +480,7 @@
 					const tt = g.tiktok ? tiktokRef(g.tiktok, accounts.list) : null;
 					return {
 						label: g.label,
+						brand: g.brand,
 						colour: g.colour,
 						videos: g.channel ? videos.filter((v) => v.channelId === g.channel) : [],
 						reels: g.instagram ? igReels.filter((r) => r.account === g.instagram) : [],
@@ -496,6 +498,7 @@
 			: [
 					{
 						label: '',
+						brand: brands.currentId,
 						colour: undefined,
 						videos: myVideos,
 						reels: myReels,
@@ -1175,8 +1178,28 @@
 				title: eyeTitle(row),
 				act: () => void toggleHidden(row)
 			},
-			{ label: videoComments.of(keys) ? 'Edit comment…' : 'Comment…', act: () => (commenting = { title: r.title, keys }) }
+			{ label: videoComments.of(keys) ? 'Edit comment…' : 'Comment…', act: () => (commenting = { title: r.title, keys }) },
+			...extensionVideoActions().map((action) => ({ label: action.label, title: action.title, always: true, act: () => void runAction(action, r) }))
 		];
+	}
+
+	/** What an extension's menu line (extensions.ts VideoAction) answered; `ok` null while it works. */
+	let answer = $state<{ ok: boolean | null; message: string; open?: { label: string; href: string } } | null>(null);
+	let answerTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function runAction(action: VideoAction, r: Release) {
+		clearTimeout(answerTimer);
+		answer = { ok: null, message: `${action.label}…` };
+		try {
+			answer = await action.act({
+				brand: sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId,
+				title: r.title,
+				uploads: r.job ? uploadsNamed(dashData.targets, r.job) : [{ job: '', product: '', titles: [r.title] }]
+			});
+		} catch (err) {
+			answer = { ok: false, message: `That did not work: ${err instanceof Error ? err.message : String(err)}` };
+		}
+		answerTimer = setTimeout(() => (answer = null), 10_000);
 	}
 
 	function renameNote(r: Release) {
@@ -3018,6 +3041,14 @@
 	{/key}
 {/if}
 
+{#if answer}
+	<div class="answer" class:bad={answer.ok === false} role="status" use:portal>
+		<span>{answer.message}</span>
+		{#if answer.open}<a href="{base}{answer.open.href}">{answer.open.label}</a>{/if}
+		<button aria-label="Close" onclick={() => (answer = null)}>×</button>
+	</div>
+{/if}
+
 {#if naming}
 	<ProductDialog job={naming.job} title={naming.title} onclose={() => (naming = null)} />
 {/if}
@@ -3977,6 +4008,44 @@
 
 	/* Pulses while a row's right-click menu is open outside Edit mode: it swells and fills pink
 	   as a ring runs out from it. Without motion it stays filled. */
+	/* What an extension's menu line answered. */
+	.answer {
+		position: fixed;
+		right: 24px;
+		bottom: 24px;
+		z-index: 90;
+		display: flex;
+		align-items: baseline;
+		gap: 14px;
+		max-width: min(520px, calc(100vw - 48px));
+		padding: 12px 14px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface-3);
+		box-shadow: var(--shadow);
+		font-size: 13px;
+		line-height: 1.45;
+	}
+
+	.answer.bad {
+		border-color: var(--warn);
+	}
+
+	.answer a {
+		flex: none;
+		font-weight: 600;
+		color: var(--pink-soft);
+	}
+
+	.answer button {
+		padding: 0 4px;
+		border: 0;
+		background: none;
+		color: var(--text-dim);
+		font-size: 16px;
+		cursor: pointer;
+	}
+
 	.edit.called {
 		position: relative;
 		z-index: 2;

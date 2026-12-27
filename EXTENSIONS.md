@@ -53,6 +53,7 @@ Everything but `title` is optional:
 | `DashboardSettings` | A component on Settings → Dashboard |
 | `pasteReader` | More keys to read from a pasted flock block |
 | `productWarnings` | Sentences to warn with before a video's product name is changed on the Dashboard |
+| `videoActions` | Lines in the right-click menu of the Dashboard's videos, usable outside Edit mode; each is handed the video's brand and uploads, and answers with a sentence and a page to open |
 | `active` | Lines saying what it is changing right now; kept with each upload in the Log |
 
 A page is not split by brand unless it says so. One that is asks the sidebar's brand

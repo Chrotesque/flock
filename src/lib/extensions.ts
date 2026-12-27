@@ -114,6 +114,24 @@ export interface ProductChange {
 	name: string;
 }
 
+/** A video on the Dashboard, handed to a VideoAction. */
+export interface ActedVideo {
+	/** The brand it belongs to. */
+	brand: string;
+	title: string;
+	/** Its uploads (several for a submission); for one not made through flock, its title alone with no `job`. */
+	uploads: { job: string; product: string; titles: string[] }[];
+}
+
+/** A line of an extension's own in the menu of a Dashboard row, usable without Edit mode. */
+export interface VideoAction {
+	label: string;
+	/** Its tooltip. */
+	title?: string;
+	/** Does it, and says what came of it in a sentence; `open` is a page in flock to look at it. A refusal is `ok: false`. */
+	act: (video: ActedVideo) => Promise<{ ok: boolean; message: string; open?: { label: string; href: string } }>;
+}
+
 export interface Extension {
 	/** Its name in Settings → Extensions' list, and its settings' heading. */
 	title: string;
@@ -150,6 +168,8 @@ export interface Extension {
 	pasteReader?: PasteReader;
 	/** What a new product name would change for this extension, a sentence each: the Dashboard warns with them before it is saved. */
 	productWarnings?: (change: ProductChange) => Promise<string[]>;
+	/** Lines of its own in the right-click menu of the Dashboard's videos (see VideoAction). */
+	videoActions?: VideoAction[];
 	/**
 	 * Shown over every page once a profile is picked, like the paste notice:
 	 * a popup of its own, which decides itself when it has anything to show.
@@ -246,6 +266,11 @@ export function extensionDashboardSettings(): InstalledExtension[] {
 /** What the extensions show over every page. */
 export function extensionOverlays(): { id: string; Overlay: Component }[] {
 	return activeExtensions().flatMap((ext) => (ext.Overlay ? [{ id: ext.id, Overlay: ext.Overlay }] : []));
+}
+
+/** The extensions' lines for a Dashboard row's menu. */
+export function extensionVideoActions(): VideoAction[] {
+	return activeExtensions().flatMap((ext) => ext.videoActions ?? []);
 }
 
 /** What lets the dashboard show several brands together: the first extension that does. */

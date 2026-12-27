@@ -3,8 +3,9 @@
 	import { portal } from '$lib/portal';
 
 	/**
-	 * A Dashboard row's right-click menu: rename, hide, comment. Outside Edit
-	 * mode every line is there but greyed, with a note; the Dashboard pulses
+	 * A Dashboard row's right-click menu: rename, hide, comment, and what
+	 * extensions add. Outside Edit mode every line but theirs (`always`) is
+	 * there but greyed, with a note; the Dashboard pulses
 	 * its Edit button meanwhile, and turning it on wakes the open menu.
 	 * Closes on a press elsewhere (the Edit button aside), Esc or a scroll.
 	 */
@@ -13,6 +14,8 @@
 		/** Why it cannot be used on this video, '' when it can. */
 		off?: string;
 		title?: string;
+		/** Usable outside Edit mode too. */
+		always?: boolean;
 		act: () => void;
 	}
 
@@ -82,8 +85,9 @@
 	{#each items as item (item.label)}
 		<button
 			role="menuitem"
-			disabled={!editing || Boolean(item.off)}
-			title={editing ? item.off || item.title : ''}
+			class:always={item.always}
+			disabled={!(editing || item.always) || Boolean(item.off)}
+			title={editing || item.always ? item.off || item.title : ''}
 			onclick={() => {
 				close();
 				item.act();
@@ -91,7 +95,7 @@
 		>
 	{/each}
 	{#if !editing}
-		<p class="note">Edit mode is required: press the pulsing button twice.</p>
+		<p class="note">{items.some((item) => item.always) ? 'The rest needs Edit mode' : 'Edit mode is required'}: press the pulsing button twice.</p>
 	{/if}
 </div>
 
@@ -138,6 +142,11 @@
 	button:focus-visible {
 		background: var(--accent-grad-soft);
 		outline: none;
+	}
+
+	button:not(.always) + button.always {
+		margin-top: 5px;
+		box-shadow: 0 -4px 0 -3px var(--border);
 	}
 
 	button:disabled {
