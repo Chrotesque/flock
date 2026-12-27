@@ -215,6 +215,48 @@ describe('planEdit', () => {
 		});
 	});
 
+	describe("flock's own notes", () => {
+		const options = { tags: 'owls', visibility: 'Public' };
+		const yt = post({ platform: 'youtube', status: 'scheduled', remote_url: 'https://youtu.be/x', title: 'Owls', options });
+		const base = state({ title: 'Owls', options });
+		const ytRow = (extra: Partial<EditRow>) => row({ platform: 'youtube', title: 'Owls', ...extra });
+		const plan = (posts: EditPost[], changed: EditRow, baseline: EditState) =>
+			planEdit({ posts, baseline: { [changed.platform]: baseline }, opened: [changed.platform], rows: [changed], now: NOW });
+
+		it('are saved here alone, whoever holds the post', () => {
+			const { steps, refused } = plan([yt], ytRow({ options: { ...options, jestrCampaign: true } }), base);
+			expect(refused).toEqual([]);
+			expect(steps).toMatchObject([{ kind: 'note', id: 'p1', patch: { options: { ...options, jestrCampaign: true } } }]);
+			expect(stepWords(steps[0])).toBe('YouTube: Jestr campaign changed, in flock only');
+		});
+
+		it('go beside what the platform is asked to change', () => {
+			const { steps, refused } = plan([yt], ytRow({ options: { ...options, jestrCampaign: true, paidPromotion: true } }), base);
+			expect(refused).toEqual([]);
+			expect(steps.map((s) => s.kind)).toEqual(['note', 'ask']);
+			expect(steps[0]).toMatchObject({ patch: { options } });
+			expect(steps[1]).toMatchObject({ changes: { options: ['paidPromotion'] }, request: { options: { paidPromotion: true, jestrCampaign: true } } });
+		});
+
+		it('are saved on a post taken up since, and send no failed one again', () => {
+			const ticked = row({ options: { ...state().options, jestrCampaign: true } });
+			for (const status of ['publishing', 'published', 'failed'] as const) {
+				const { steps, refused } = plan([post({ status })], ticked, state());
+				expect(refused).toEqual([]);
+				expect(steps.map((s) => s.kind)).toEqual(['note']);
+				expect(steps[0]).not.toHaveProperty('patch.status');
+			}
+		});
+
+		it('can be taken off again', () => {
+			const { steps } = plan([{ ...yt, options: { ...options, jestrCampaign: true } }], ytRow({ options }), {
+				...base,
+				options: { ...options, jestrCampaign: true }
+			});
+			expect(steps).toEqual([expect.objectContaining({ kind: 'note', patch: { options } })]);
+		});
+	});
+
 	it('adds a post for a platform ticked on the edit, and takes off one unticked', () => {
 		const { steps } = planEdit({
 			posts: [post(), post({ id: 'i1', platform: 'instagram' })],

@@ -1,3 +1,4 @@
+import { CAMPAIGN_OPTION } from './jestrcampaign';
 import { PLATFORMS } from './platforms';
 import { actionPlan, readRequest, type ActionPost } from './postactions';
 import { landReason, lockReason, SYNCED } from './reschedule';
@@ -130,6 +131,12 @@ const WORKER_EDITABLE: Partial<Record<PlatformId, { keys: readonly string[]; wor
 	facebook: { keys: [], words: 'its caption and cover' }
 };
 
+/**
+ * Options that are flock's own notes and reach no platform. A change to one
+ * is saved in flock whoever holds the post, and never stops a save.
+ */
+export const LOCAL_OPTIONS: readonly string[] = [CAMPAIGN_OPTION];
+
 /** An option key in the screens' words. */
 const optionLabel = optionName;
 
@@ -152,6 +159,8 @@ export type EditStep =
 	| { kind: 'update'; id: string; platform: PlatformId; patch: Record<string, unknown>; changes: EditChanges }
 	/** A post the platform holds: the worker told of new text (`request`) and/or a new time (`at`). */
 	| { kind: 'ask'; id: string; platform: PlatformId; request: Omit<EditRequest, 'requestedAt' | 'by'> | null; at: string | null; changes: EditChanges }
+	/** flock's own notes on a post (`LOCAL_OPTIONS`), written on its row; its platform hears nothing. */
+	| { kind: 'note'; id: string; platform: PlatformId; patch: { options: OptionValues }; changes: EditChanges }
 	/** A platform ticked on the edit: a new post on the upload. */
 	| { kind: 'add'; platform: PlatformId }
 	/** A post given another video: it goes with the new upload, and this one goes. */
@@ -204,10 +213,29 @@ export function planEdit({ posts, baseline, opened, rows, now = Date.now() }: Ed
 			continue;
 		}
 		const base = baseline[row.platform];
-		const changes = base
+		const all = base
 			? editChanges(base, row)
 			: { text: true, options: Object.keys(row.options), time: true, cover: Boolean(row.cover) };
-		if (!changedAnything(changes)) continue;
+		const local = all.options.filter((key) => LOCAL_OPTIONS.includes(key));
+		const changes = { ...all, options: all.options.filter((key) => !local.includes(key)) };
+		const note = (): EditStep => {
+			const options = { ...post.options };
+			for (const key of local) {
+				if (row.options[key] === undefined) delete options[key];
+				else options[key] = row.options[key];
+			}
+			return {
+				kind: 'note',
+				id: post.id,
+				platform: row.platform,
+				patch: { options },
+				changes: { text: false, options: local, time: false, cover: false }
+			};
+		};
+		if (!changedAnything(changes)) {
+			if (local.length > 0) steps.push(note());
+			continue;
+		}
 		if ('refused' in hold) {
 			refused.push(`${name(row.platform)}: ${hold.refused}`);
 			continue;
@@ -229,7 +257,7 @@ export function planEdit({ posts, baseline, opened, rows, now = Date.now() }: Ed
 			};
 			// A failed post saved again goes out again, as a Retry would send it.
 			if (post.status === 'failed') Object.assign(patch, { status: 'pending', error: '', handle: null });
-			steps.push({ kind: 'update', id: post.id, platform: row.platform, patch, changes });
+			steps.push({ kind: 'update', id: post.id, platform: row.platform, patch, changes: all });
 			continue;
 		}
 
@@ -251,6 +279,8 @@ export function planEdit({ posts, baseline, opened, rows, now = Date.now() }: Ed
 			refused.push(`${name(row.platform)}: ${name(row.platform)} keeps the cover it has; pick another picture rather than none.`);
 			continue;
 		}
+		// Written at once, so it holds even if the platform turns the rest down.
+		if (local.length > 0) steps.push(note());
 		const asks = changes.text || changes.options.length > 0 || changes.cover;
 		steps.push({
 			kind: 'ask',
@@ -300,6 +330,8 @@ export function stepWords(step: EditStep): string {
 			return `${name}: ${what(step.changes)} changed`;
 		case 'ask':
 			return `${name}: ${what(step.changes)} — the worker changes it on ${name}`;
+		case 'note':
+			return `${name}: ${what(step.changes)} changed, in flock only`;
 		case 'add':
 			return `${name}: added`;
 		case 'replace':

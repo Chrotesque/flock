@@ -1916,6 +1916,7 @@ export async function applyEdit(jobId: string, steps: EditStep[], added: TargetP
 	for (const step of steps) {
 		switch (step.kind) {
 			case 'update':
+			case 'note':
 				await targets.update(step.id, step.patch);
 				break;
 			case 'ask':
