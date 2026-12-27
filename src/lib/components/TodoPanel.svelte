@@ -523,7 +523,7 @@
 		{/if}
 
 		{#if lines.length === 0}
-			{#if items.length === 0 && cheers.length === 0}<p class="empty">Nothing left to finish.</p>{/if}
+			{#if items.length === 0 && cheers.length === 0}<p class="empty">{attention.ready && videoTodo.ready ? 'Nothing left to finish.' : 'Reading the list…'}</p>{/if}
 		{:else}
 			<h2>Videos <span class="count">{lines.length}</span></h2>
 			<div class="table" class:nojestr={!jestr}>

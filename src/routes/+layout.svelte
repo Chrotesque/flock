@@ -24,6 +24,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { extensionSwitches } from '$lib/stores/extensions.svelte';
 	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions, type ExtensionPage } from '$lib/extensions';
+	import { keepSmall, keptSmall } from '$lib/pagecache';
 	import { todoWords, type TodoCardState } from '$lib/todoicon';
 	import TodoCard from '$lib/components/TodoCard.svelte';
 	import WorkerTiles from '$lib/components/WorkerTiles.svelte';
@@ -167,17 +168,33 @@
 	 */
 	let celebrating = $derived(celebrations.items.length > 0);
 	let todoUnder = $derived<Exclude<TodoCardState, 'open'>>(postFailed ? 'failed' : celebrating ? 'gold' : needsDoing ? 'due' : 'idle');
-	let todoState = $derived<TodoCardState>(todoPanel.open ? 'open' : todoUnder);
-	let todoLine = $derived(
-		todoWords(todoState, {
-			failed: attention.failed,
-			attention: attention.items.length - attention.failed,
-			best: celebrations.items.length,
-			videos: videoTodo.lines.length
-		})
+	const todoCounts = $derived({
+		failed: attention.failed,
+		attention: attention.items.length - attention.failed,
+		best: celebrations.items.length,
+		videos: videoTodo.lines.length
+	});
+
+	/**
+	 * Until everything it goes by is read, the card says what it said on the
+	 * last visit rather than "All done" — but for a post found not to have
+	 * gone out, which shows at once.
+	 */
+	const TODO_CARD = 'todo-card';
+	type KeptCard = { state: Exclude<TodoCardState, 'open'>; line: string };
+	const keptCard = keptSmall<KeptCard>(TODO_CARD);
+	let todoReady = $derived(attention.ready && videoTodo.ready && celebrations.ready);
+	let todoCard = $derived<KeptCard>(
+		todoReady || postFailed || !keptCard ? { state: todoUnder, line: todoWords(todoUnder, todoCounts) } : keptCard
 	);
+	$effect(() => {
+		if (todoReady) keepSmall(TODO_CARD, todoCard);
+	});
+	let todoState = $derived<TodoCardState>(todoPanel.open ? 'open' : todoCard.state);
+	let todoLine = $derived(todoPanel.open ? todoWords('open', todoCounts) : todoCard.line);
 
 	let todoLabel = $derived.by(() => {
+		if (!todoReady) return `To finish, ${todoCard.line}`;
 		const parts: string[] = [];
 		if (attention.items.length) parts.push(`${attention.items.length} needing attention`);
 		if (celebrations.items.length) parts.push(`${celebrations.items.length} doing far better than usual`);

@@ -106,6 +106,17 @@ describe('dialogHost', () => {
 	});
 });
 
+describe('before the first read', () => {
+	it('knows which workers there are, and calls none down', () => {
+		const old = 86_400_000;
+		const view = workerView({ local: beat('local', old), nas: beat('nas', old) }, now, false);
+		expect(view.dots.map((d) => [d.role, d.state])).toEqual([['local', 'unknown'], ['nas', 'unknown']]);
+		expect(view.tasks).toEqual([]);
+		expect(view.notes).toEqual([]);
+		expect(tileOf(view.dots[1])).toEqual({ name: 'NAS', look: 'unknown', word: '' });
+	});
+});
+
 describe('tileOf', () => {
 	it('is a dot for a PC that is off and a word for the worker that publishes', () => {
 		expect(tileOf({ role: 'local', state: 'down', title: '' })).toEqual({ name: 'PC', look: 'off', word: '' });

@@ -1850,11 +1850,7 @@ export function subscribeWorkerBeats(onBeat: (role: WorkerRole, beat: WorkerBeat
  * not run since it arrived) reads as none.
  */
 export async function loadProjects(): Promise<ProjectRow[]> {
-	try {
-		return await pb.collection('projects').getFullList<ProjectRow>({ sort: 'created' });
-	} catch {
-		return [];
-	}
+	return pb.collection('projects').getFullList<ProjectRow>({ sort: 'created' });
 }
 
 export async function getProject(id: string): Promise<ProjectRow> {

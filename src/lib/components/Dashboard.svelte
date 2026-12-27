@@ -23,7 +23,7 @@
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { dashData } from '$lib/stores/dashdata.svelte';
 	import { isOld } from '$lib/pagecache';
-	import { ago as spanWords } from '$lib/dashboard';
+	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
 	import { extensionSeveralBrands } from '$lib/extensions';
 	import BrandPicker from './BrandPicker.svelte';
@@ -284,7 +284,6 @@
 	/* Opened on the last visit's numbers, or its reads failing: they are
 	 * dimmed, and a tab at the top says from when they are, until fresh ones are in. */
 	const outdated = $derived(isOld(dashData.readAt, now));
-	const outdatedAge = $derived(spanWords(now - dashData.readAt));
 
 	/* The counters as they stood when the dashboard was opened (or Refresh was
 	 * pressed), so a row that moves since shows by how much. Taken once this
@@ -2298,13 +2297,7 @@
 {/snippet}
 
 <div class="page" class:old={outdated}>
-	<!-- Hangs from the window's top edge, and stays there while the page scrolls. -->
-	{#if outdated}
-		<p class="outdated" class:failed={!loading} role="status" title="Read {new Date(dashData.readAt).toLocaleString()}">
-			<i aria-hidden="true"></i>
-			{#if phone.current}{outdatedAge} old{:else}Numbers from {outdatedAge} ago · {loading ? 'updating…' : 'could not update'}{/if}
-		</p>
-	{/if}
+	{#if outdated}<OutdatedTab what="Numbers" readAt={dashData.readAt} {now} updating={loading} />{/if}
 	<!-- One row: what is looked at, for which brand, as which accounts — and when each was read. -->
 	<h1 class="hidden">Dashboard</h1>
 	<div class="toolbar">
@@ -3072,63 +3065,9 @@
 		z-index: 5;
 	}
 
-	/* Numbers from the last visit: a tab at the top says how old, and they stand back
-	   until the fresh ones are in — the counts and curves only, never a
+	/* Numbers from the last visit stand back until the fresh ones are in
+	   (OutdatedTab says how old) — the counts and curves only, never a
 	   platform's mark, which their brands forbid fading. */
-	.outdated {
-		position: fixed;
-		top: 0;
-		/* The middle of what is right of the rail. */
-		left: calc(50% + var(--nav-w) / 2);
-		z-index: 60;
-		transform: translateX(-50%);
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin: 0;
-		padding: 4px 16px 5px;
-		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--bg-elev));
-		border-top: none;
-		border-radius: 0 0 10px 10px;
-		background: color-mix(in srgb, var(--warn) 14%, var(--bg-elev));
-		font-size: 12px;
-		line-height: 1.4;
-		white-space: nowrap;
-		color: var(--warn);
-	}
-
-	/* The rail lies across the top there. */
-	@media (max-width: 860px) {
-		.outdated {
-			left: 50%;
-		}
-	}
-
-	.outdated i {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-
-	.outdated.failed {
-		border-color: color-mix(in srgb, var(--danger) 45%, var(--bg-elev));
-		background: color-mix(in srgb, var(--danger) 14%, var(--bg-elev));
-		color: var(--danger);
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		.outdated:not(.failed) i {
-			animation: waiting 1.2s ease-in-out infinite;
-		}
-	}
-
-	@keyframes waiting {
-		50% {
-			opacity: 0.25;
-		}
-	}
-
 	.row:not(.cols) .num.cell:not(.jcell),
 	.row:not(.cols) .c-curve,
 	.periods :global(.bignum) {

@@ -834,7 +834,8 @@ top as you scroll. Ratio View, editing, the periods, Jestr, the curve,
 before today: 14 days, or 7 to 14 from *Show N days*. Each upload is one small
 box of its platforms' icons in its hour, past ones without a fill, and the
 current hour is marked in pink; hover a box to read every post of that upload,
-with its product name beside the date.
+with its product name beside the date. Like the Dashboard it opens on what
+your last visit showed while it reads the schedule afresh; *Edit* waits for that.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
 to move that platform's post, or a box's grip (its left edge; none on an upload that is
 already out) to move the whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it

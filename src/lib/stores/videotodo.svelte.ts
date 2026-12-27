@@ -44,6 +44,8 @@ class VideoTodoStore {
 	#uploads = $state<UploadRow[]>([]);
 	#reels = $state<TodoReelRow[]>([]);
 	#state = $state<TodoState | null>(null);
+	/** The list was read since the page opened. */
+	ready = $derived(this.#state !== null);
 	/** `kind:id` being saved: a poll landing mid-save must not bring the line back. */
 	#marking = $state<string[]>([]);
 	#busy = false;

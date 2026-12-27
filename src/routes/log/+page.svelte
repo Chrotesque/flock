@@ -8,6 +8,8 @@
 	import { toneOf, depthOf } from '$lib/workerlog';
 	import { actionWords, wordKey } from '$lib/logwords';
 	import { CHANGES } from '$lib/changelog';
+	import { isOld, keepLarge, keptLarge } from '$lib/pagecache';
+	import OutdatedTab from '$lib/components/OutdatedTab.svelte';
 	import type { LogCategory, LogEntry, WorkerLine } from '$lib/types';
 
 	brands.load();
@@ -42,7 +44,24 @@
 	/** The second bar's choice, a `wordKey`; null for every action. */
 	let word = $state<string | null>(null);
 
+	/* The last visit's lines (pagecache.ts), shown at once while they are read afresh. */
+	const CACHE_KEY = 'log';
+	let readAt = $state(0);
+	/** Read since the page opened; the worker's lines are live from then on. */
+	let fresh = $state(false);
+	const outdated = $derived(!fresh && isOld(readAt, Date.now()));
+
+	async function restore() {
+		const kept = await keptLarge<{ entries: LogEntry[]; workerLines: WorkerLine[] }>(CACHE_KEY);
+		if (!kept || fresh) return;
+		entries = kept.value.entries;
+		workerLines = kept.value.workerLines;
+		timings = uploadRowTimings(entries, [], []);
+		readAt = kept.at;
+	}
+
 	async function load() {
+		const at = Date.now();
 		loading = true;
 		error = null;
 		workerError = null;
@@ -55,10 +74,16 @@
 		if (worker.status === 'fulfilled') workerLines = worker.value;
 		else
 			workerError = worker.reason instanceof Error ? worker.reason.message : String(worker.reason);
+		if (actions.status === 'fulfilled') {
+			fresh = true;
+			readAt = at;
+			void keepLarge(CACHE_KEY, { entries: actions.value, workerLines: worker.status === 'fulfilled' ? worker.value : [] }, at);
+		}
 		loading = false;
 	}
 
 	$effect(() => {
+		void restore();
 		void load();
 	});
 
@@ -199,6 +224,7 @@
 </script>
 
 <div class="page">
+	{#if outdated}<OutdatedTab what="Log" {readAt} now={Date.now()} updating={loading} />{/if}
 	<header class="head">
 		<div>
 			<h1>Log</h1>

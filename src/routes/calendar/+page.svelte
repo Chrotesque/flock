@@ -18,6 +18,8 @@
 	import { productLabel } from '$lib/product';
 	import { addDays, dayStart, isoDate, makeTime, minuteOf } from '$lib/format';
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
+	import OutdatedTab from '$lib/components/OutdatedTab.svelte';
+	import { isOld, keepLarge, keptLarge } from '$lib/pagecache';
 	import { brands } from '$lib/stores/brands.svelte';
 	import { DaysShown } from '$lib/stores/daysshown.svelte';
 	import type { PlatformId, UploadTarget } from '$lib/types';
@@ -91,6 +93,24 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
+	/* ---- the last visit's schedule (pagecache.ts) ----
+	 *
+	 * Shown at once while the fresh one is read. Only to look at: a post may
+	 * have moved or gone out since, so nothing can be edited until then.
+	 */
+	const CACHE_KEY = 'calendar';
+	/** When what is shown was read, in ms; 0 with nothing yet. */
+	let readAt = $state(0);
+	/** The schedule was read since the page opened; from then on it is followed live. */
+	let fresh = $state(false);
+	let now = $state(Date.now());
+	const outdated = $derived(!fresh && isOld(readAt, now));
+
+	$effect(() => {
+		const clock = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(clock);
+	});
+
 	/* ---- edit mode ----
 	 *
 	 * The calendar opens read-only. Editing here rewrites rows that are already
@@ -110,6 +130,7 @@
 	}
 
 	function onEditClick() {
+		if (!fresh) return;
 		if (editing) {
 			editing = false;
 			menu = null;
@@ -274,7 +295,31 @@
 		}
 	}
 
-	function toEntry(target: UploadTarget, now: number): Entry | null {
+	/** What toEntry reads, and so what is kept for the next visit. */
+	type Kept = Pick<
+		UploadTarget,
+		| 'id' | 'job' | 'platform' | 'title' | 'description' | 'status' | 'scheduled_at' | 'handle' | 'request'
+		| 'remote_url' | 'brand' | 'brand_name' | 'product' | 'submission'
+	>;
+
+	const toKept = (t: UploadTarget): Kept => ({
+		id: t.id,
+		job: t.job,
+		platform: t.platform,
+		title: t.title,
+		description: t.description,
+		status: t.status,
+		scheduled_at: t.scheduled_at,
+		handle: t.handle,
+		request: t.request,
+		remote_url: t.remote_url,
+		brand: t.brand,
+		brand_name: t.brand_name,
+		product: t.product,
+		submission: t.submission
+	});
+
+	function toEntry(target: Kept, now: number): Entry | null {
 		if (!isPlatformId(target.platform)) return null;
 		const at = new Date(target.scheduled_at);
 		if (Number.isNaN(at.getTime())) return null;
@@ -304,17 +349,31 @@
 		};
 	}
 
+	function show(targets: Kept[], at: number) {
+		// In the registry's order, so an upload's icons always line up the same way.
+		entries = targets
+			.map((target) => toEntry(target, Date.now()))
+			.filter((entry): entry is Entry => entry !== null)
+			.sort((a, b) => PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform));
+		readAt = at;
+	}
+
+	/** The last visit's schedule, unless the read was quicker. */
+	async function restore() {
+		const kept = await keptLarge<Kept[]>(CACHE_KEY);
+		if (!kept || fresh) return;
+		show(kept.value, kept.at);
+	}
+
 	async function load() {
+		const at = Date.now();
 		loading = true;
 		error = null;
 		try {
-			const now = Date.now();
-			const targets = await listTargets();
-			// In the registry's order, so an upload's icons always line up the same way.
-			entries = targets
-				.map((target) => toEntry(target, now))
-				.filter((entry): entry is Entry => entry !== null)
-				.sort((a, b) => PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform));
+			const targets = (await listTargets()).map(toKept);
+			fresh = true;
+			show(targets, at);
+			void keepLarge(CACHE_KEY, targets, at);
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
 		} finally {
@@ -323,6 +382,7 @@
 	}
 
 	$effect(() => {
+		void restore();
 		void load();
 	});
 
@@ -394,14 +454,16 @@
 
 <svelte:window onkeydown={(e) => { if (linking && e.key === 'Escape') linking = null; }} />
 <div class="page" class:linking={Boolean(linking)}>
+{#if outdated}<OutdatedTab what="Schedule" {readAt} {now} updating={loading} />{/if}
 <DeviceGate what="The calendar">
 		{#if error}
 			<p class="banner error">
 				Could not reach PocketBase — {error}
 				<button class="btn sm" onclick={load} disabled={loading}>Try again</button>
 			</p>
-		{:else if loading && entries.length === 0}
-			<p class="banner">Loading…</p>
+		{/if}
+		{#if !readAt}
+			{#if !error}<p class="banner">Loading…</p>{/if}
 		{:else}
 			{#if linking}
 				<!-- Bottom right, over days still to come, which are mostly empty. -->
@@ -516,7 +578,8 @@
 			class:on={editing}
 			aria-pressed={editing}
 			aria-label={editing ? 'Stop editing' : armed ? 'Press again to edit' : 'Edit'}
-			title={editing ? 'Stop editing' : armed ? 'Press again to edit' : 'Move, release, edit or delete what is scheduled (press twice)'}
+			disabled={!fresh}
+			title={!fresh ? 'Editing opens once the schedule is read afresh' : editing ? 'Stop editing' : armed ? 'Press again to edit' : 'Move, release, edit or delete what is scheduled (press twice)'}
 			onclick={onEditClick}
 			onblur={disarm}
 		>

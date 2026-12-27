@@ -7,7 +7,8 @@
 	 * A PC that is off gets a red dot; a whole red tile is for the one that publishes. While
 	 * one is at work a line under them says at what, in the room the rail
 	 * keeps there anyway, so nothing moves. They only show: dark, a full border
-	 * while the worker runs and a dashed one while it does not.
+	 * while the worker runs and a dashed one while it does not. A grey dot
+	 * until the heartbeats are read.
 	 */
 	let {
 		dots,
@@ -92,6 +93,12 @@
 	.off .dot {
 		background: var(--danger);
 		box-shadow: 0 0 6px rgba(248, 113, 113, 0.45);
+	}
+
+	/* Not read yet. */
+	.unknown .dot {
+		background: var(--text-faint);
+		box-shadow: none;
 	}
 
 	.word {

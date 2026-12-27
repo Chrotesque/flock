@@ -39,7 +39,8 @@ export interface WorkerBeat {
 
 export type WorkerBeats = Partial<Record<WorkerRole, WorkerBeat | null>>;
 
-export type DotState = 'up' | 'down' | 'covering';
+/** `unknown`: no heartbeat read yet since the page opened. */
+export type DotState = 'up' | 'down' | 'covering' | 'unknown';
 
 export interface WorkerDot {
 	role: WorkerRole;
@@ -98,8 +99,8 @@ export function ago(ms: number): string {
 
 export interface WorkerTile {
 	name: string;
-	look: 'up' | 'off' | 'down' | 'covering';
-	/** Said instead of the dot: green while it runs, red for a PC that is off; '' for those. */
+	look: 'up' | 'off' | 'down' | 'covering' | 'unknown';
+	/** Said instead of the dot: green while it runs, red for a PC that is off, grey until it is read; '' for those. */
 	word: string;
 }
 
@@ -110,7 +111,7 @@ export interface WorkerTile {
 export function tileOf(dot: WorkerDot): WorkerTile {
 	const name = { all: 'Worker', local: 'PC', nas: 'NAS' }[dot.role];
 	if (dot.state === 'covering') return { name, look: 'covering', word: 'Covering' };
-	if (dot.state === 'up') return { name, look: 'up', word: '' };
+	if (dot.state === 'up' || dot.state === 'unknown') return { name, look: dot.state, word: '' };
 	return dot.role === 'local' ? { name, look: 'off', word: '' } : { name, look: 'down', word: 'Down' };
 }
 
@@ -149,7 +150,11 @@ function dot(role: WorkerRole, beat: WorkerBeat | null | undefined, now: number)
 	return { role, state: 'up', title: `${name}${on}: running` };
 }
 
-export function workerView(beats: WorkerBeats, now: number): WorkerView {
+/**
+ * With `known` false the beats are the last visit's: they say which workers
+ * there are, but nothing about how they are now, so none is called down.
+ */
+export function workerView(beats: WorkerBeats, now: number, known = true): WorkerView {
 	const present = (Object.values(beats).filter(Boolean) as WorkerBeat[]).sort(
 		(a, b) => lastSeen(b) - lastSeen(a)
 	);
@@ -157,6 +162,10 @@ export function workerView(beats: WorkerBeats, now: number): WorkerView {
 	const split = Boolean(newest && newest.role !== 'all');
 
 	const roles: WorkerRole[] = split ? ['local', 'nas'] : ['all'];
+	if (!known) {
+		const dots = roles.map((role): WorkerDot => ({ role, state: 'unknown', title: `${NAMES[role]}: not read yet` }));
+		return { dots, lines: [], tasks: [], notes: [] };
+	}
 	const dots = roles.map((role) => dot(role, beats[role], now));
 
 	const alive = roles.map((role) => beats[role]).filter((b): b is WorkerBeat => isAlive(b, now));

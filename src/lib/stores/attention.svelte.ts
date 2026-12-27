@@ -28,6 +28,8 @@ class AttentionStore {
 		return this.#targets;
 	}
 	#status = $state<StatsStatus | null>(null);
+	/** The posts were read since the page opened. */
+	ready = $state(false);
 	#dismissed = $state<string[]>([]);
 	/** Keys being saved: shown as gone at once, back if the save fails. */
 	#dismissing = $state<string[]>([]);
@@ -103,6 +105,7 @@ class AttentionStore {
 			const stored = readDismissed(dismissed);
 			this.#dismissed = addDismissed(stored, ...this.#dismissed.filter((k) => !stored.includes(k)));
 			this.#now = new Date();
+			this.ready = true;
 		} catch {
 			// Unreachable PocketBase: the list stays as it was until the next read.
 		} finally {

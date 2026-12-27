@@ -27,6 +27,9 @@ class Celebrations {
 	/** The hidden marks are in, so no hidden test is counted while they load. */
 	#hiddenRead = $state(false);
 
+	/** What it goes by was read since the page opened. */
+	ready = $derived(!CELEBRATING || (this.#rows !== null && this.#hiddenRead && !general.loading));
+
 	items = $derived.by((): Celebration[] => {
 		if (!CELEBRATING || !this.#rows || !accounts.loaded || !this.#hiddenRead) return [];
 		if (brands.loading || brands.list.length === 0) return [];

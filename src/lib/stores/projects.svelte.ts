@@ -12,11 +12,15 @@ import {
 	saveProjectDraft,
 	subscribeProjects
 } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { readFlockPaste } from '../flockpaste';
 import { extensionApplyPaste, extensionPasteKeys } from '../extensions';
 import { logAction } from '../log';
 import { listedProjects, readSavedDraft, readVideos, type SavedDraft } from '../projects';
 import type { ProjectRow } from '../types';
+
+/** Where this browser keeps the sidebar's list between visits (pagecache.ts). */
+const LISTED_KEY = 'projects';
 
 interface SavedState {
 	json: string;
@@ -54,6 +58,8 @@ class ProjectsStore {
 	start(): () => void {
 		if (this.#started) return () => {};
 		this.#started = true;
+		// The last visit's list, until the rows are read; opening one reads its row anyway.
+		this.rows = keptSmall<ProjectRow[]>(LISTED_KEY) ?? [];
 		void this.refresh();
 		const stop = subscribeProjects((action, row) => {
 			if (action === 'delete') this.rows = this.rows.filter((r) => r.id !== row.id);
@@ -69,7 +75,12 @@ class ProjectsStore {
 	}
 
 	async refresh() {
-		this.rows = await loadProjects();
+		try {
+			this.rows = await loadProjects();
+			keepSmall(LISTED_KEY, $state.snapshot(this.listed));
+		} catch {
+			// Not reached, or a PocketBase without the collection: the list stays as it was.
+		}
 	}
 
 	#merge(row: ProjectRow) {
