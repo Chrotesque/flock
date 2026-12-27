@@ -77,6 +77,20 @@ class VideoTodoStore {
 		this.#state ? splitDismissed(this.#all, this.#state, this.#now) : { lines: [], dismissed: [] as DismissedLine[] }
 	);
 
+	#paid = $derived(
+		new Map(this.#stats.map((s) => [s.video_id, s.data?.paidProductPlacementDetails?.hasPaidProductPlacement === true]))
+	);
+
+	/** Whether YouTube reports a video as paid promotion; undefined for one not read here. */
+	paidOnYouTube(videoId: string): boolean | undefined {
+		return this.#paid.get(videoId);
+	}
+
+	/** An Instagram post's label was marked done here. */
+	labelled(target: string): boolean {
+		return this.#state?.instagram.includes(target) ?? false;
+	}
+
 	/** What the list shows and the sidebar's box counts. */
 	lines = $derived(this.#split.lines);
 	/** Taken off by hand in the last 7 days, newest first: offered back (v0.22.11). */

@@ -42,6 +42,8 @@ export interface ExtensionPage {
 	icon?: string;
 	/** A filled mark in place of `icon`, a brand's logo say: its path and the viewBox that is drawn in. */
 	logo?: { viewBox: string; path: string };
+	/** The mark of what the page is about, filled, for where flock itself shows it (`jestrMark`). */
+	mark?: { viewBox: string; path: string };
 	/** Its place among the extension pages, lowest first; 100 when left out, and equal ones in extension order. */
 	order?: number;
 	/** Smaller links under it, in this order. */
@@ -199,6 +201,11 @@ export function shownExtensionPages(): ExtensionPage[] {
  */
 export function jestrOn(): boolean {
 	return activeExtensions().some((ext) => ext.pages?.some((p) => p.id === 'jestr'));
+}
+
+/** Jestr's mark, brought by the same page; null without one. */
+export function jestrMark(): { viewBox: string; path: string } | null {
+	return activeExtensions().flatMap((ext) => ext.pages ?? []).find((p) => p.id === 'jestr')?.mark ?? null;
 }
 
 const running = new Map<string, void | (() => void)>();

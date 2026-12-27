@@ -23,8 +23,18 @@
 	import { brands } from '$lib/stores/brands.svelte';
 	import { DaysShown } from '$lib/stores/daysshown.svelte';
 	import type { PlatformId, UploadTarget } from '$lib/types';
+	import { isCampaignUpload, isPaid, isTrialPost, markOptions } from '$lib/postmarks';
+	import { TRIALS_SETTING } from '$lib/trialreel';
+	import { colourHex } from '$lib/formattest';
+	import { jestrMark, jestrOn } from '$lib/extensions';
+	import { settings } from '$lib/stores/settings.svelte';
+	import { videoTodo } from '$lib/stores/videotodo.svelte';
+	import { formatTests } from '$lib/stores/formattests.svelte';
+	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
 
 	brands.load();
+	// Which brands have trial reels.
+	settings.load();
 
 	// Whose releases are shown: any brands, every one to begin with — looking at
 	// every brand's week is the point of a calendar. The filter from before the
@@ -77,6 +87,11 @@
 		product: string;
 		/** The job's submission; '' for none. */
 		submission: string;
+		/** What its marks in the hover card go by (postmarks.ts). */
+		options: Record<string, unknown>;
+		error: string;
+		/** The job's format test; '' for the usual way. */
+		formatTest: string;
 		/** A TikTok post sent to the creator's inbox as a draft rather than posted. */
 		draft: boolean;
 	}
@@ -299,7 +314,7 @@
 	type Kept = Pick<
 		UploadTarget,
 		| 'id' | 'job' | 'platform' | 'title' | 'description' | 'status' | 'scheduled_at' | 'handle' | 'request'
-		| 'remote_url' | 'brand' | 'brand_name' | 'product' | 'submission'
+		| 'remote_url' | 'brand' | 'brand_name' | 'product' | 'submission' | 'options' | 'error' | 'format_test'
 	>;
 
 	const toKept = (t: UploadTarget): Kept => ({
@@ -316,7 +331,10 @@
 		brand: t.brand,
 		brand_name: t.brand_name,
 		product: t.product,
-		submission: t.submission
+		submission: t.submission,
+		options: markOptions(t.options) as UploadTarget['options'],
+		error: t.error,
+		format_test: t.format_test
 	});
 
 	function toEntry(target: Kept, now: number): Entry | null {
@@ -344,6 +362,9 @@
 			brandName: target.brand_name ?? '',
 			product: target.product ?? '',
 			submission: target.submission ?? '',
+			options: target.options ?? {},
+			error: target.error ?? '',
+			formatTest: target.format_test ?? '',
 			// A TikTok draft: the worker marks its handle (tiktok.mjs).
 			draft: (target.handle as { draft?: unknown } | null)?.draft === true
 		};
@@ -391,6 +412,36 @@
 		void gonePosts.load().catch(() => {});
 		return gonePosts.subscribe();
 	});
+
+	// The hover card's marks: campaigns marked on the Dashboard, and the format tests.
+	$effect(() => {
+		void jestrCampaigns.load().catch(() => {});
+		void formatTests.load();
+		const stops = [jestrCampaigns.subscribe(), formatTests.subscribe()];
+		return () => stops.forEach((stop) => stop());
+	});
+
+	const paidFacts = {
+		youtube: (id: string) => videoTodo.paidOnYouTube(id),
+		labelled: (id: string) => videoTodo.labelled(id)
+	};
+
+	function hasTrials(entry: Entry): boolean {
+		return entry.platform === 'instagram' && settings.get('instagram', entry.brand)?.defaults[TRIALS_SETTING] === true;
+	}
+
+	function marksOf(entry: Entry): { paid: boolean | null; trial: boolean | null } {
+		const trial = isTrialPost(entry);
+		return { paid: isPaid(entry, paidFacts), trial: trial || hasTrials(entry) ? trial : null };
+	}
+
+	/** The test an upload is in, in its colour; "Standard" for the usual way; null with format tests off. */
+	function formatOf(posts: Entry[]): { name: string; colour: string } | null {
+		if (!formatTests.enabled || !formatTests.available) return null;
+		const id = posts.find((p) => p.formatTest)?.formatTest;
+		const test = id ? formatTests.list.find((t) => t.id === id) : undefined;
+		return test ? { name: test.name, colour: colourHex(test.colour) } : { name: 'Standard', colour: '' };
+	}
 
 	function isGoneEntry(entry: Entry): boolean {
 		return entry.status === 'published' && Boolean(goneByLink(gonePosts.posts, entry.platform, entry.remote_url));
@@ -557,15 +608,18 @@
 <!-- Hovering an upload's box: every post of that upload, wherever it sits. -->
 {#snippet uploadTip(items: Entry[])}
 	{@const first = items[0]}
+	{@const posts = entries.filter((entry) => (first.submission ? entry.submission === first.submission : entry.job === first.job))}
 	<UploadTip
 		date={first.date}
-		posts={entries
-			.filter((entry) => (first.submission ? entry.submission === first.submission : entry.job === first.job))
+		posts={[...posts]
 			.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at) || PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
-			.map((entry) => ({ ...entry, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry) }))}
+			.map((entry) => ({ ...entry, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry), ...marksOf(entry) }))}
 		brand={labelBrands ? brandOf(first) : ''}
 		product={productLabel(first.product)}
 		submission={submissionSize(first)}
+		jestr={jestrOn() ? isCampaignUpload(posts, jestrCampaigns.marks) : null}
+		jestrLogo={jestrMark()}
+		format={formatOf(posts)}
 	/>
 {/snippet}
 

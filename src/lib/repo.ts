@@ -1334,13 +1334,13 @@ export async function listTargets(jobId?: string): Promise<UploadTarget[]> {
 	const rows = await pb.collection('upload_targets').getFullList({
 		sort: 'scheduled_at',
 		expand: 'job',
-		fields: '*,expand.job.brand,expand.job.brand_name,expand.job.product,expand.job.submission',
+		fields: '*,expand.job.brand,expand.job.brand_name,expand.job.product,expand.job.submission,expand.job.format_test',
 		...(jobId ? { filter: `job="${jobId}"` } : {})
 	});
 	return rows.map((row) => {
-		const job = (row.expand?.job ?? {}) as { brand?: string; brand_name?: string; product?: string; submission?: string };
+		const job = (row.expand?.job ?? {}) as { brand?: string; brand_name?: string; product?: string; submission?: string; format_test?: string };
 		const { expand: _expand, ...rest } = row;
-		return { ...rest, brand: job.brand ?? '', brand_name: job.brand_name ?? '', product: job.product ?? '', submission: job.submission ?? '' };
+		return { ...rest, brand: job.brand ?? '', brand_name: job.brand_name ?? '', product: job.product ?? '', submission: job.submission ?? '', format_test: job.format_test ?? '' };
 	}) as unknown as UploadTarget[];
 }
 

@@ -24,6 +24,10 @@
 		noteKind?: '' | 'busy' | 'warn';
 		/** Gone from its platform (goneposts.ts): one line, no text. */
 		gone?: boolean;
+		/** Declared as paid for; null where the platform has no such thing. */
+		paid?: boolean | null;
+		/** An Instagram trial reel; null where the brand has none. */
+		trial?: boolean | null;
 	}
 
 	let {
@@ -31,7 +35,10 @@
 		date,
 		brand = '',
 		product = '',
-		submission = 0
+		submission = 0,
+		jestr = null,
+		jestrLogo = null,
+		format = null
 	}: {
 		posts: Post[];
 		date: string;
@@ -40,6 +47,11 @@
 		product?: string;
 		/** How many uploads its submission holds; 0 when in none. */
 		submission?: number;
+		/** Marked as a Jestr campaign; null where that says nothing. */
+		jestr?: boolean | null;
+		jestrLogo?: { viewBox: string; path: string } | null;
+		/** The format it tests, in the test's colour ('' for the usual way); null without format tests. */
+		format?: { name: string; colour: string } | null;
 	} = $props();
 
 	function day(iso: string): string {
@@ -67,6 +79,20 @@
 		<div class="head">
 			<PlatformIcon platform={post.platform} size={13} />
 			<span class="name">{PLATFORMS[post.platform].label}</span>
+			{#if typeof post.paid === 'boolean' && !post.gone}
+				<span class="mark" class:on={post.paid} role="img" aria-label={post.paid ? 'Marked as paid' : 'Not marked as paid'}>
+					<svg viewBox="0 0 10 10" width="9" height="9" fill="none" aria-hidden="true">
+						<path d="M6.9 3.3C6.6 2.7 5.9 2.4 5 2.4c-1.1 0-1.9.6-1.9 1.4 0 .9.9 1.1 1.9 1.3s1.9.4 1.9 1.3c0 .8-.8 1.4-1.9 1.4-.9 0-1.6-.3-1.9-.9M5 1.3v7.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+					</svg>
+				</span>
+			{/if}
+			{#if typeof post.trial === 'boolean' && !post.gone}
+				<span class="mark trial" class:on={post.trial} role="img" aria-label={post.trial ? 'Trial reel' : 'Not a trial reel'}>
+					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" aria-hidden="true">
+						<path d="M6 3h12M6 21h12M7 3v3c0 3 5 4 5 6s-5 3-5 6v3M17 3v3c0 3-5 4-5 6s5 3 5 6v3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+				</span>
+			{/if}
 			{#if post.status}
 				<span class="status" class:bad={post.status === 'failed' || post.status === 'past due' || post.gone}>
 					{post.status}
@@ -90,6 +116,24 @@
 		{/if}
 	</section>
 {/each}
+
+{#if jestr !== null || format}
+	<div class="foot">
+		{#if jestr !== null}
+			<span class="jestr" role="img" aria-label={jestr ? 'A Jestr campaign' : 'Not a Jestr campaign'}>
+				{#if jestrLogo}
+					<svg viewBox={jestrLogo.viewBox} width="16" height="15" aria-hidden="true"><path d={jestrLogo.path} fill="currentColor" fill-rule="evenodd" /></svg>
+				{:else}Jestr{/if}
+				<svg class={jestr ? 'yes' : 'no'} viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+					<path d={jestr ? 'M3 8.5l3.4 3.4L13 4.8' : 'M4 4l8 8M12 4l-8 8'} stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+				</svg>
+			</span>
+		{/if}
+		{#if format}
+			<span class="format" style:color={format.colour || null}>{format.name}</span>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.top {
@@ -137,16 +181,77 @@
 		border-top: 1px solid var(--border);
 	}
 
+	/* A post on another day says a lot: its time then goes below, never off the edge. */
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 7px;
+		gap: 3px 7px;
 		margin-bottom: 4px;
 	}
 
 	.name {
 		font-size: 11.5px;
 		font-weight: 620;
+		color: var(--text-dim);
+	}
+
+	/* Lit when it is so, faint when not. */
+	.mark {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: var(--surface-2);
+		color: var(--text-faint);
+	}
+
+	.mark.on {
+		background: var(--ok);
+		color: var(--bg);
+	}
+
+	/* Blue, so it is not read as a second $. */
+	.mark.trial.on {
+		background: #60a5fa;
+	}
+
+	/* The upload as a whole, under its last post. */
+	.foot {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-top: 9px;
+		padding-top: 8px;
+		border-top: 1px solid var(--border);
+		font-size: 11.5px;
+		font-weight: 620;
+	}
+
+	.jestr {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: #c4a1ff;
+	}
+
+	.yes {
+		color: var(--ok);
+	}
+
+	.no {
+		color: var(--danger);
+	}
+
+	.format {
+		min-width: 0;
+		margin-left: auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		color: var(--text-dim);
 	}
 

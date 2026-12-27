@@ -230,6 +230,8 @@ export interface UploadTarget {
 	product?: string;
 	/** The job's submission (submissions on the Dashboard); '' for none. */
 	submission?: string;
+	/** The job's format test (formattest.ts); '' for none. */
+	format_test?: string;
 	created: string;
 	updated: string;
 }
