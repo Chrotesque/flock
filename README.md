@@ -948,10 +948,10 @@ open the list over the page.
   connected channel is listed with a *Jestr* button; press it once the video is
   linked on [Jestr](https://jestr.gg). A scheduled video's button works once it
   is public.
-- With several brands, the chips at the top (*Finishing steps for*) choose
+- With several brands, the sidebar's brand selector, while the list is open, chooses
   whose finishing steps and Jestr buttons are listed; the brands left out show
-  only posts that failed or were never sent. The choice applies to every
-  computer using flock.
+  only posts that failed or were never sent. The choice is kept with
+  your profile.
 - Settings → *Other* can hide it, for a clean screen recording, say.
   Nothing on it is lost.
 

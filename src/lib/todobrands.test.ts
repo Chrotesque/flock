@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followedChannels, followedItems, followedLines, follows, readTodoBrands, toggled } from './todobrands';
+import { followedChannels, followedItems, followedLines, follows, readTodoBrands } from './todobrands';
 import type { Attention } from './attention';
 import type { Account, Brand } from './types';
 import type { TodoLine } from './videotodo';
@@ -44,13 +44,7 @@ describe('readTodoBrands', () => {
 	});
 });
 
-describe('toggled', () => {
-	it('starts from every brand, and keeps the app’s order', () => {
-		expect(toggled(all, null, 'moon')).toEqual(['owls', 'fern']);
-		expect(toggled(all, ['fern'], 'owls')).toEqual(['owls', 'fern']);
-		expect(toggled(all, ['owls'], 'owls')).toEqual([]);
-	});
-
+describe('follows', () => {
 	it('follows every brand with nothing chosen', () => {
 		expect(follows(null, 'fern')).toBe(true);
 		expect(follows(['owls'], 'fern')).toBe(false);

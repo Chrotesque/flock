@@ -53,6 +53,18 @@ export interface BrandPage {
 }
 
 /**
+ * A choice of brands that is not the page's, for the selector to show while a
+ * panel covers the page: To finish has its own, and what the page under it has
+ * in view (an upload being composed, say) must not move with it.
+ */
+export interface BorrowedPick {
+	/** The brands ticked, in the app's order. */
+	picked: string[];
+	/** The new ticks; 'all' for every brand there is or will be. */
+	set: (ids: string[] | 'all') => void;
+}
+
+/**
  * The brands, and what the page on screen has in view.
  *
  * Each page keeps its own choice, per browser: a page says which it is and
@@ -68,6 +80,8 @@ class BrandStore {
 	/** The page on screen, by the name its choice is kept under, and what it asked for. */
 	page = $state('');
 	#asked = $state.raw<BrandPage>({ mode: 'none' });
+	/** Set while a panel has the selector. */
+	borrowed = $state.raw<BorrowedPick | null>(null);
 	#picks = $state.raw<Record<string, BrandPick>>(storedPicks());
 	#loading: Promise<void> | null = null;
 

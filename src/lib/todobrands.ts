@@ -23,13 +23,6 @@ export function follows(chosen: string[] | null, brand: string): boolean {
 	return chosen === null || chosen.includes(brand);
 }
 
-/** The ticks with one brand switched, in the app's order of `all`. */
-export function toggled(all: { id: string }[], chosen: string[] | null, id: string): string[] {
-	const now = chosen ?? all.map((b) => b.id);
-	const next = now.includes(id) ? now.filter((b) => b !== id) : [...now, id];
-	return all.filter((b) => next.includes(b.id)).map((b) => b.id);
-}
-
 /**
  * The followed brands' YouTube channels, which the video lines are on; null
  * when every brand is followed, so nothing is left out.

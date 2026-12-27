@@ -624,6 +624,8 @@
 		margin-top: auto;
 		margin-bottom: 22px;
 		display: grid;
+		/* Never wider than the rail, however long the brands named in it. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 14px;
 		padding-top: 18px;
 	}

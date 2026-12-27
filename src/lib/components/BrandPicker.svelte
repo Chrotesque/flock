@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { brands } from '$lib/stores/brands.svelte';
-	import { pickedWords } from '$lib/brands';
+	import { pickedWords, toggledBrands } from '$lib/brands';
 
 	/**
 	 * Which brand the page shows (v0.27.4, the user's design): one menu in the
@@ -10,7 +10,8 @@
 	 * several together, every brand has a tick box and the menu says so and
 	 * stays open; everywhere else it is an ordinary menu. What a page allows
 	 * is its own call (`brands.enter`), as is what it had in view last.
-	 * On a phone the Dashboard draws it itself (`compact`).
+	 * On a phone the Dashboard draws it itself (`compact`). While To finish is
+	 * open it shows and sets that list's brands instead (`brands.borrowed`).
 	 */
 	let {
 		up = false,
@@ -25,19 +26,25 @@
 	let root = $state<HTMLElement | null>(null);
 	let trigger = $state<HTMLButtonElement | null>(null);
 
-	const many = $derived(brands.mode === 'many');
-	const none = $derived(brands.mode === 'none');
+	const borrowed = $derived(brands.borrowed);
+	/** Told apart from `borrowed`, which is new with every tick. */
+	const lent = $derived(borrowed !== null);
+	const many = $derived(borrowed !== null || brands.mode === 'many');
+	const none = $derived(borrowed === null && brands.mode === 'none');
+	const picked = $derived(borrowed ? borrowed.picked : brands.picked);
+	const all = $derived(picked.length === brands.list.length);
 	const words = $derived(
 		none
 			? 'Every brand'
 			: pickedWords(
-					brands.picked.map((id) => brands.byId(id)?.name ?? ''),
+					picked.map((id) => brands.byId(id)?.name ?? ''),
 					brands.list.length
-				)
+				) || 'No brand'
 	);
 
-	// Another page may allow something else: start it closed.
+	// Another page, or a panel over it, may allow something else: start it closed.
 	$effect(() => {
+		void lent;
 		void page.url.pathname;
 		void page.url.search;
 		open = false;
@@ -56,8 +63,19 @@
 	}
 
 	function only(id: string) {
-		brands.select(id);
+		if (borrowed) borrowed.set([id]);
+		else brands.select(id);
 		close(true);
+	}
+
+	function toggle(id: string) {
+		if (borrowed) borrowed.set(toggledBrands(picked, brands.ordered.map((b) => b.id), id));
+		else brands.toggle(id);
+	}
+
+	function every() {
+		if (borrowed) borrowed.set('all');
+		else brands.selectAll();
 	}
 
 	function onDown(event: PointerEvent) {
@@ -116,8 +134,8 @@
 					<p class="how"><strong>Tick as many as you like</strong>, or press a name for just that one.</p>
 				{/if}
 				{#each brands.ordered as brand (brand.id)}
-					{@const on = brands.picked.includes(brand.id)}
-					{@const why = brands.locked(brand.id)}
+					{@const on = picked.includes(brand.id)}
+					{@const why = borrowed ? '' : brands.locked(brand.id)}
 					<div class="row" class:on>
 						{#if many}
 							<button
@@ -126,8 +144,8 @@
 								role="checkbox"
 								aria-checked={on}
 								aria-label={brand.name}
-								title={on ? (brands.several ? `Take ${brand.name} out` : 'One brand stays ticked') : `Add ${brand.name}`}
-								onclick={() => brands.toggle(brand.id)}
+								title={on ? (picked.length > 1 ? `Take ${brand.name} out` : 'One brand stays ticked') : `Add ${brand.name}`}
+								onclick={() => toggle(brand.id)}
 							>
 								<span
 									>{#if on}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"
@@ -143,11 +161,11 @@
 							title={why || (many ? `Only ${brand.name}` : brand.name)}
 							onclick={() => only(brand.id)}>{brand.name}</button
 						>
-						{@render brands.tools?.(brand)}
+						{#if !borrowed}{@render brands.tools?.(brand)}{/if}
 					</div>
 				{/each}
 				{#if many}
-					<button class="every" disabled={brands.all} onclick={() => brands.selectAll()}>All brands</button>
+					<button class="every" disabled={all} onclick={every}>All brands</button>
 				{/if}
 			</div>
 		{/if}
@@ -157,6 +175,7 @@
 <style>
 	.picker {
 		position: relative;
+		min-width: 0;
 		z-index: 30;
 	}
 
@@ -194,9 +213,11 @@
 		color: var(--text-faint);
 	}
 
+	/* Beside the arrow, away from the tag. */
 	.words {
 		flex: 1;
 		min-width: 0;
+		text-align: right;
 		font-size: 13px;
 		font-weight: 600;
 		overflow: hidden;

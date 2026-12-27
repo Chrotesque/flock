@@ -419,9 +419,9 @@ class GeneralStore {
 	#brandNames: Record<string, string> = {};
 
 	/** The brands To finish follows (todobrands.ts), by id, and their names for the log. */
-	setTodoBrands(ids: string[], names: Record<string, string>) {
+	setTodoBrands(ids: string[] | null, names: Record<string, string>) {
 		this.#brandNames = { ...this.#brandNames, ...names };
-		this.value.todoBrands = [...ids];
+		this.value.todoBrands = ids && [...ids];
 		this.queueSave();
 		this.#queueLog();
 	}
