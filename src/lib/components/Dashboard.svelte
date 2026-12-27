@@ -2144,7 +2144,7 @@
 						{#if own.icon}
 							<svg class="ownicon" viewBox={own.icon.viewBox} width="11" height="11" role="img" aria-label={own.title}><path d={own.icon.path} /></svg>
 						{/if}
-						{own.text}
+						{#if own.text}<span class:faint={own.faint}>{own.text}</span>{/if}
 						{#if own.sign === 'unknown'}
 							<span class="ownask" aria-hidden="true">?</span>
 						{:else if own.sign}
@@ -4493,6 +4493,10 @@
 	.ownicon {
 		flex: none;
 		fill: currentColor;
+	}
+
+	.own .faint {
+		opacity: 0.65;
 	}
 
 	.ownask {

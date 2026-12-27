@@ -140,6 +140,8 @@ export interface VideoNote {
 	icon?: { viewBox: string; path: string };
 	/** '' for the marks alone. */
 	text: string;
+	/** The words fainter, when the sign after them is what matters. */
+	faint?: boolean;
 	/** After the words: a green check, a red cross or a question mark. */
 	sign?: 'ok' | 'bad' | 'unknown';
 	title: string;
