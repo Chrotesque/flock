@@ -133,8 +133,8 @@
 	}
 
 	/**
-	 * The To finish card (a worker's tile too) opens the panel over the content
-	 * area, spreading from its own height on the content area's left edge.
+	 * The To finish card opens the panel over the content area, spreading
+	 * from its own height on the content area's left edge.
 	 */
 	let content = $state<HTMLElement | null>(null);
 
@@ -429,7 +429,7 @@
 					<BrandPicker up />
 				{/if}
 
-				<WorkerTiles dots={workers.view.dots} tasks={workers.view.tasks} now={workers.now} onopen={toggleTodo} />
+				<WorkerTiles dots={workers.view.dots} tasks={workers.view.tasks} now={workers.now} />
 			</div>
 
 			<nav class="utility">

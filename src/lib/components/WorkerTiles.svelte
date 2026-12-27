@@ -6,19 +6,17 @@
 	 * before): a tile each, PC and NAS, or one for a setup with a lone worker.
 	 * A PC that is off gets a red dot; a whole red tile is for the one that publishes. While
 	 * one is at work a line under them says at what, in the room the rail
-	 * keeps there anyway, so nothing moves. A press opens To finish, whose
-	 * Worker section has it all.
+	 * keeps there anyway, so nothing moves. They only show: dark, a full border
+	 * while the worker runs and a dashed one while it does not.
 	 */
 	let {
 		dots,
 		tasks,
-		now,
-		onopen
+		now
 	}: {
 		dots: WorkerDot[];
 		tasks: WorkerTask[];
 		now: number;
-		onopen: (event: MouseEvent) => void;
 	} = $props();
 
 	const PC = 'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM7 20h10M9 16v4M15 16v4';
@@ -32,13 +30,13 @@
 	<div class="tiles" class:one={dots.length === 1}>
 		{#each dots as dot (dot.role)}
 			{@const tile = tileOf(dot)}
-			<button class="tile {tile.look}" title={dot.title} aria-label={dot.title} onclick={onopen}>
+			<div class="tile {tile.look}" role="img" title={dot.title} aria-label={dot.title}>
 				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
 					<path d={dot.role === 'local' ? PC : SERVER} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
 				</svg>
 				<span class="name">{tile.name}</span>
 				{#if tile.word}<span class="word">{tile.word}</span>{:else}<span class="dot"></span>{/if}
-			</button>
+			</div>
 		{/each}
 	</div>
 	{#if words}<p class="work" title={words}>{words}</p>{/if}
@@ -69,19 +67,11 @@
 		padding: 0 10px;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-		font: inherit;
 		font-size: 13px;
 		font-weight: 560;
-		color: var(--text);
+		color: var(--text-dim);
 		white-space: nowrap;
-		transition:
-			border-color 0.14s,
-			background 0.14s;
-	}
-
-	.tile:hover {
-		background: var(--surface-3);
+		cursor: default;
 	}
 
 	.tile svg {
@@ -110,10 +100,9 @@
 		font-weight: 500;
 	}
 
-	.off {
+	.off,
+	.down {
 		border-style: dashed;
-		background: transparent;
-		color: var(--text-dim);
 	}
 
 	.down {
