@@ -1,5 +1,6 @@
 import { pb } from '../pb';
 import { setSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { deviceName, logAction } from '../log';
 import { commentOf, commentsByPost, readComments, withComment, type VideoComment } from '../videocomments';
 
@@ -17,7 +18,10 @@ class VideoComments {
 	#byPost = $derived(commentsByPost(this.list));
 
 	async load() {
-		this.list = await readStored();
+		if (this.list.length === 0) this.list = readComments(keptSmall(KEY));
+		const stored = await readStored();
+		this.list = stored;
+		keepSmall(KEY, { comments: stored });
 	}
 
 	of(keys: string[]): VideoComment | null {

@@ -373,6 +373,17 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 	}
 }
 
+/**
+ * A setting's value, null when there is none — and thrown when it could not
+ * be read, which `getSetting` answers with its fallback. For whatever is kept
+ * for the next visit (pagecache.ts) or written back whole: a page closed
+ * while it loads has its reads cut off, and that is not an empty setting.
+ */
+export async function readSetting(key: string): Promise<unknown> {
+	const rows = await pb.collection('app_settings').getList(1, 1, { filter: pb.filter('key = {:key}', { key }) });
+	return rows.items[0]?.value ?? null;
+}
+
 export async function setSetting(key: string, value: unknown): Promise<void> {
 	assertDeviceNamed();
 	try {

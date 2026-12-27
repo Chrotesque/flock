@@ -1,5 +1,6 @@
 import { newId } from '../id';
-import { getSetting, setSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
+import { readSetting, setSetting } from '../repo';
 import { currentUserId, logAction } from '../log';
 import { personalPart, sharedPart, userSettingKey, withPersonal } from '../users';
 import { settle, LOG_SETTLE_MS } from '../settle';
@@ -45,6 +46,9 @@ export const DEFAULT_GENERAL: GeneralSettings = {
 	showFormatTests: true
 };
 
+/** Not read: asked for again after this long. */
+const RETRY_MS = 5_000;
+
 /**
  * App-wide settings, stored as a single JSON blob under the `general` key in
  * `app_settings`. Deliberately one row rather than a column per setting: this
@@ -63,6 +67,7 @@ class GeneralStore {
 
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#loaded = false;
+	#retry: ReturnType<typeof setTimeout> | undefined;
 
 	// The log describes what changed, so it needs the last state it reported on
 	// to compare against — not the state of the previous save.
@@ -74,52 +79,68 @@ class GeneralStore {
 	/** What each row last held, so a save writes only the row that changed. */
 	#written = { shared: '', personal: '' };
 
+	/** Shows what the rows hold, this user's own keys over the shared ones. */
+	#show(shared: unknown, own: unknown) {
+		const stored = withPersonal(shared, own) as Partial<GeneralSettings>;
+		// Rebuilt field by field rather than spread, so a key added to
+		// DEFAULT_GENERAL later cannot come back undefined and a key since
+		// removed (defaultReleaseTime, now per-platform) is not carried
+		// forward and written back on the next save.
+		this.value = {
+			destinations: Array.isArray(stored.destinations) ? stored.destinations : [],
+			defaultDestinationId: stored.defaultDestinationId ?? null,
+			// One list since the NAS watch folder and the local ones merged;
+			// a row from before is read into it (folders.ts).
+			watchFolders: migrateWatchFolders(stored as Record<string, unknown>, newId),
+			importFolderId: typeof stored.importFolderId === 'string' ? stored.importFolderId : null,
+			projectFolders: readFolders(stored.projectFolders),
+			complianceBranding: stored.complianceBranding ?? true,
+			brandSelector: stored.brandSelector === 'low' ? 'low' : 'top',
+			calendarProducts: stored.calendarProducts === true,
+			showTodo: stored.showTodo !== false,
+			todoBrands: readTodoBrands(stored.todoBrands),
+			timeZones: Array.isArray(stored.timeZones) ? stored.timeZones : [],
+			dashboardColumns: readColumns(stored.dashboardColumns),
+			dashboardBoxes: readLayouts(stored.dashboardBoxes),
+			formatTests: stored.formatTests !== false,
+			showFormatTests: stored.showFormatTests !== false
+		};
+	}
+
 	async load(force = false) {
 		if (this.#loaded && !force) return;
+		// Another profile's now, perhaps: nothing is saved until it is read.
+		this.#loaded = false;
+		clearTimeout(this.#retry);
 		this.loading = true;
+		// As the last visit left them until read, for looking at only: nothing
+		// is saved before the read (`queueSave`), or it would write them back.
+		const cached = `general:${currentUserId()}`;
+		const kept = keptSmall<{ shared: unknown; own: unknown }>(cached);
+		if (kept) this.#show(kept.shared, kept.own);
 		try {
-			const shared = await getSetting<unknown>(GENERAL_KEY, {});
+			const shared = (await readSetting(GENERAL_KEY)) ?? {};
 			// This browser's user's own keys over the shared row (users.ts);
 			// a user with no row yet reads the shared ones.
 			const user = currentUserId();
-			const own = user ? await getSetting<unknown>(userSettingKey('user_prefs', user), null) : null;
-			const stored = withPersonal(shared, own) as Partial<GeneralSettings>;
+			const own = user ? await readSetting(userSettingKey('user_prefs', user)) : null;
 			this.#stored = shared;
-			// Rebuilt field by field rather than spread, so a key added to
-			// DEFAULT_GENERAL later cannot come back undefined and a key since
-			// removed (defaultReleaseTime, now per-platform) is not carried
-			// forward and written back on the next save.
-			this.value = {
-				destinations: Array.isArray(stored.destinations) ? stored.destinations : [],
-				defaultDestinationId: stored.defaultDestinationId ?? null,
-				// One list since the NAS watch folder and the local ones merged;
-				// a row from before is read into it (folders.ts).
-				watchFolders: migrateWatchFolders(stored as Record<string, unknown>, newId),
-				importFolderId: typeof stored.importFolderId === 'string' ? stored.importFolderId : null,
-				projectFolders: readFolders(stored.projectFolders),
-				complianceBranding: stored.complianceBranding ?? true,
-				brandSelector: stored.brandSelector === 'low' ? 'low' : 'top',
-				calendarProducts: stored.calendarProducts === true,
-				showTodo: stored.showTodo !== false,
-				todoBrands: readTodoBrands(stored.todoBrands),
-				timeZones: Array.isArray(stored.timeZones) ? stored.timeZones : [],
-				dashboardColumns: readColumns(stored.dashboardColumns),
-				dashboardBoxes: readLayouts(stored.dashboardBoxes),
-				formatTests: stored.formatTests !== false,
-				showFormatTests: stored.showFormatTests !== false
-			};
+			this.#show(shared, own);
+			keepSmall(cached, { shared, own });
 			this.#loaded = true;
 			this.#logged = $state.snapshot(this.value);
 			this.#written = this.#parts(this.#logged);
 			this.error = null;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : String(err);
+			this.#retry = setTimeout(() => void this.load(), RETRY_MS);
 		} finally {
 			this.loading = false;
 		}
 	}
 
 	queueSave() {
+		if (!this.#loaded) return;
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = setTimeout(() => {
 			this.#timer = null;

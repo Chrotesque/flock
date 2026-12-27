@@ -1,5 +1,6 @@
 import { pb } from '../pb';
-import { findSetting, getSetting, setSetting } from '../repo';
+import { readSetting, setSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { currentUserId, logAction } from '../log';
 import { PLATFORMS } from '../platforms';
 import { userSettingKey } from '../users';
@@ -19,9 +20,9 @@ const ownKey = () => userSettingKey('dashboard_hidden', currentUserId());
 
 /** The marks as this browser's user reads them: their own row, else the shared one. */
 async function readMarks(): Promise<{ marks: HiddenPosts; own: boolean }> {
-	const own = currentUserId() ? await findSetting(ownKey()) : null;
-	if (own && own.value != null) return { marks: readHidden(own.value), own: true };
-	return { marks: readHidden(await getSetting<unknown>(SHARED_KEY, null)), own: false };
+	const own = currentUserId() ? await readSetting(ownKey()) : null;
+	if (own != null) return { marks: readHidden(own), own: true };
+	return { marks: readHidden(await readSetting(SHARED_KEY)), own: false };
 }
 
 class HiddenVideos {
@@ -34,7 +35,13 @@ class HiddenVideos {
 	async load(force = false) {
 		if (this.#loaded && !force) return;
 		this.#loaded = true;
-		const read = await readMarks();
+		const cached = `hidden:${currentUserId()}`;
+		if (!force) this.marks = readHidden(keptSmall(cached));
+		const read = await readMarks().catch((err) => {
+			this.#loaded = false;
+			throw err;
+		});
+		keepSmall(cached, read.marks);
 		this.marks = read.marks;
 		this.#own = read.own;
 	}

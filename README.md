@@ -763,6 +763,9 @@ on the one before and red where it fell, the stronger the bigger the change;
   The ring around it fills with the day's YouTube units; it turns yellow once
   only a press reads YouTube, and red, without a press, once nothing does until
   the quota resets.
+- **It opens on the numbers of your last visit** in this browser while it reads
+  fresh ones. Numbers older than five minutes are dimmed, and a tab at the top
+  edge says how old they are; it turns red when they could not be updated.
 - **The status icon** (ⓘ, top right): green when all is well, yellow when a
   limit is half used, orange when it is nearly used, red on an error or a
   limit used up. Hover it for when each platform was last read, YouTube's

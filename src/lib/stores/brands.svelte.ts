@@ -7,6 +7,7 @@ import {
 	setBrandAccounts
 } from '../repo';
 import type { Snippet } from 'svelte';
+import { keepSmall, keptSmall } from '../pagecache';
 import {
 	nextBrandName,
 	orderBrands,
@@ -78,8 +79,12 @@ class BrandStore {
 
 	async #fetch() {
 		this.loading = true;
+		// Shown from the last visit until read (pagecache.ts).
+		if (this.list.length === 0) this.list = keptSmall<Brand[]>('brands') ?? [];
 		try {
-			this.list = await ensureBrands();
+			const list = await ensureBrands();
+			this.list = list;
+			keepSmall('brands', list);
 			this.error = null;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : String(err);

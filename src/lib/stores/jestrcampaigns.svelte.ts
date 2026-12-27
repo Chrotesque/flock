@@ -1,5 +1,6 @@
 import { pb } from '../pb';
-import { getSetting, setSetting } from '../repo';
+import { readSetting, setSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { logAction } from '../log';
 import { NO_MARKS, mark, readMarks, type CampaignMarks, type CampaignPosts } from '../jestrcampaign';
 
@@ -19,7 +20,13 @@ class JestrCampaigns {
 	async load() {
 		if (this.#loaded) return;
 		this.#loaded = true;
-		this.marks = readMarks(await getSetting<unknown>(KEY, null));
+		this.marks = readMarks(keptSmall(KEY));
+		const stored = await readSetting(KEY).catch((err) => {
+			this.#loaded = false;
+			throw err;
+		});
+		this.marks = readMarks(stored);
+		keepSmall(KEY, stored);
 	}
 
 	/** Marks or unmarks one video; logged against its title. */
@@ -27,7 +34,7 @@ class JestrCampaigns {
 		const before = this.marks;
 		this.marks = mark(this.marks, posts, on);
 		try {
-			const stored = readMarks(await getSetting<unknown>(KEY, null));
+			const stored = readMarks(await readSetting(KEY));
 			const next = mark(stored, posts, on);
 			await setSetting(KEY, next);
 			this.marks = next;

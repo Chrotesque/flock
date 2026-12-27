@@ -1,4 +1,5 @@
 import { loadAccounts, requestTikTokCheck } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { accountFor, accountLabel, offerFor, type Offer } from '../accounts';
 import { brands } from './brands.svelte';
 import type { Account, InstagramAccount, PlatformId, TikTokCreator } from '../types';
@@ -92,8 +93,12 @@ class AccountsStore {
 
 	/** Re-reads the accounts, keeping what it has if the read fails. */
 	async refresh(): Promise<void> {
+		// Shown from the last visit until read; `loaded` waits for the read.
+		if (!this.loaded && this.list.length === 0) this.list = keptSmall<Account[]>('accounts') ?? [];
 		try {
-			this.list = await loadAccounts();
+			const list = await loadAccounts();
+			this.list = list;
+			keepSmall('accounts', list);
 		} catch {
 			// A failed read leaves the previous list in place.
 		} finally {

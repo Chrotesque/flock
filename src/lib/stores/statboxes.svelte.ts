@@ -1,5 +1,6 @@
 import { pb } from '../pb';
-import { getSetting, setSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
+import { readSetting, setSetting } from '../repo';
 import { logAction } from '../log';
 import { FLOCK_BOXES, boxName, boxSummary, readStatBoxes, wholeBox, type StatBox } from '../statbox';
 
@@ -12,7 +13,7 @@ import { FLOCK_BOXES, boxName, boxSummary, readStatBoxes, wholeBox, type StatBox
 const KEY = 'dashboard_boxes';
 
 async function readRow(): Promise<StatBox[]> {
-	return readStatBoxes(await getSetting<unknown>(KEY, null));
+	return readStatBoxes(await readSetting(KEY));
 }
 
 class StatBoxes {
@@ -39,8 +40,11 @@ class StatBoxes {
 	load(force = false): Promise<void> {
 		if (this.#loading && !force) return this.#loading;
 		this.#loading = (async () => {
+			if (!this.loaded) this.custom = readStatBoxes(keptSmall(KEY));
 			try {
-				this.custom = await readRow();
+				const boxes = await readRow();
+				this.custom = boxes;
+				keepSmall(KEY, { boxes });
 				this.error = '';
 			} catch (err) {
 				this.error = err instanceof Error ? err.message : String(err);

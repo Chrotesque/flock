@@ -1,5 +1,6 @@
 import { pb } from '../pb';
-import { getSetting } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
+import { readSetting } from '../repo';
 import { GONE_KEY, NONE_GONE, readGone, type GonePosts } from '../goneposts';
 
 /**
@@ -13,7 +14,13 @@ class GonePostsStore {
 	async load(force = false) {
 		if (this.#loaded && !force) return;
 		this.#loaded = true;
-		this.posts = readGone(await getSetting<unknown>(GONE_KEY, null));
+		if (!force) this.posts = readGone(keptSmall(GONE_KEY));
+		const stored = await readSetting(GONE_KEY).catch((err) => {
+			this.#loaded = false;
+			throw err;
+		});
+		this.posts = readGone(stored);
+		keepSmall(GONE_KEY, stored);
 	}
 
 	/** Returns the unsubscribe. */

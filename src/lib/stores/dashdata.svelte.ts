@@ -8,6 +8,7 @@ import {
 	type DashboardReel,
 	type DashboardVideo
 } from '../repo';
+import { keepLarge, keptLarge } from '../pagecache';
 import type { DashTarget } from '../dashboard';
 import type { StatsStatus } from '../types';
 import type { FollowerState } from '../followers';
@@ -46,34 +47,89 @@ export interface TtStatsStatus {
 }
 
 /**
- * What the dashboard reads, kept between openings: it opens on the last
- * numbers at once and reads fresh ones straight away (Dashboard.svelte, which
- * also keeps them current through realtime while open), so it never opens
- * empty and never stale for long. Nothing is read while it is closed.
+ * What the dashboard reads, kept between openings and, in this browser,
+ * between visits (pagecache.ts): it opens on the last numbers at once and
+ * reads fresh ones straight away (Dashboard.svelte, which also keeps them
+ * current through realtime while open, and says how old they are until
+ * then). Nothing is read while it is closed.
+ *
+ * Every field is replaced whole, never changed in place, so none is a deep
+ * proxy: the samples run to megabytes, and the cache takes them as they are.
  */
+const CACHE_KEY = 'dashboard';
+/** An open page puts its numbers away this often, and whenever it is left. */
+const KEEP_EVERY_MS = 10 * 60_000;
+
+interface DashSnapshot {
+	videos: DashboardVideo[];
+	reels: DashboardReel[];
+	targets: (DashTarget & { brand: string })[];
+	status: StatsStatus | null;
+	igStatus: IgStatsStatus | null;
+	fbStatus: FbStatsStatus | null;
+	ttStatus: TtStatsStatus | null;
+	followers: FollowerState[];
+}
+
 class DashData {
-	videos = $state<DashboardVideo[]>([]);
-	reels = $state<DashboardReel[]>([]);
-	targets = $state<(DashTarget & { brand: string })[]>([]);
-	status = $state<StatsStatus | null>(null);
-	igStatus = $state<IgStatsStatus | null>(null);
-	fbStatus = $state<FbStatsStatus | null>(null);
-	ttStatus = $state<TtStatsStatus | null>(null);
+	videos = $state.raw<DashboardVideo[]>([]);
+	reels = $state.raw<DashboardReel[]>([]);
+	targets = $state.raw<(DashTarget & { brand: string })[]>([]);
+	status = $state.raw<StatsStatus | null>(null);
+	igStatus = $state.raw<IgStatsStatus | null>(null);
+	fbStatus = $state.raw<FbStatsStatus | null>(null);
+	ttStatus = $state.raw<TtStatsStatus | null>(null);
 	/** Every account's follower record (followers.ts). */
-	followers = $state<FollowerState[]>([]);
+	followers = $state.raw<FollowerState[]>([]);
+	/** There are numbers to show, fresh or from the last visit. */
 	loaded = $state(false);
+	/** When what is shown was read, in ms; 0 with nothing yet. */
+	readAt = $state(0);
 	loading = $state(false);
 	error = $state('');
 
 	#running: Promise<void> | null = null;
+	#restoring: Promise<void> | null = null;
+	#keptAt = 0;
 
 	/** One read at a time; asking again meanwhile waits for the one running. */
 	refresh(): Promise<void> {
+		this.#restoring ??= this.#restore();
 		this.#running ??= this.#read().finally(() => (this.#running = null));
 		return this.#running;
 	}
 
+	/** The last visit's numbers, unless the read was quicker. */
+	async #restore() {
+		const kept = await keptLarge<DashSnapshot>(CACHE_KEY);
+		if (!kept || this.readAt > 0) return;
+		this.#show(kept.value, kept.at);
+		this.#keptAt = kept.at;
+	}
+
+	#show(s: DashSnapshot, at: number) {
+		this.videos = s.videos;
+		this.reels = s.reels;
+		this.targets = s.targets;
+		this.status = s.status;
+		this.igStatus = s.igStatus;
+		this.fbStatus = s.fbStatus;
+		this.ttStatus = s.ttStatus;
+		this.followers = s.followers;
+		this.readAt = at;
+		this.loaded = true;
+	}
+
+	/** Puts the numbers away for the next visit, when they are newer than those kept by `every`. */
+	keep(every = 0) {
+		if (!this.readAt || this.readAt - this.#keptAt <= every) return;
+		this.#keptAt = this.readAt;
+		const { videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers } = this;
+		void keepLarge(CACHE_KEY, { videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers } satisfies DashSnapshot, this.readAt);
+	}
+
 	async #read() {
+		const at = Date.now();
 		this.loading = true;
 		try {
 			const [videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers] = await Promise.all([
@@ -87,14 +143,21 @@ class DashData {
 				loadFollowerStates(),
 				storageUsage.load()
 			]);
-			this.videos = videos;
-			this.reels = reels;
-			this.targets = targets;
-			this.status = status;
-			this.igStatus = igStatus;
-			this.fbStatus = fbStatus;
-			this.ttStatus = ttStatus;
-			this.followers = followers;
+			// All but the videos and the uploads answer a failed read with nothing: what is held stays then.
+			this.#show(
+				{
+					videos,
+					reels: reels.length ? reels : this.reels,
+					targets,
+					status: status ?? this.status,
+					igStatus: igStatus ?? this.igStatus,
+					fbStatus: fbStatus ?? this.fbStatus,
+					ttStatus: ttStatus ?? this.ttStatus,
+					followers: followers.length ? followers : this.followers
+				},
+				at
+			);
+			this.keep(KEEP_EVERY_MS);
 			this.error = '';
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : String(err);

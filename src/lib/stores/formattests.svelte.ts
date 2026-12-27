@@ -6,6 +6,7 @@ import {
 	subscribeFormatTests,
 	updateFormatTest
 } from '../repo';
+import { keepSmall, keptSmall } from '../pagecache';
 import { brandTests, type FormatTest } from '../formattest';
 import { general } from './general.svelte';
 
@@ -33,8 +34,15 @@ class FormatTests {
 	load(force = false): Promise<void> {
 		if (this.#loading && !force) return this.#loading;
 		this.#loading = (async () => {
+			const kept = this.loaded ? null : keptSmall<FormatTest[]>('format_tests');
+			if (kept) {
+				this.list = kept;
+				this.available = true;
+			}
 			try {
-				this.list = await loadFormatTests();
+				const list = await loadFormatTests();
+				this.list = list;
+				keepSmall('format_tests', list);
 				this.available = true;
 				this.error = '';
 			} catch (err) {
