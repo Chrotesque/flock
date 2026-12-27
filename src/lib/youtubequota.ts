@@ -122,19 +122,40 @@ export function refreshDue(status: StatsStatus | null | undefined, now: number, 
 	return now - last >= REFRESH_STALE_MS;
 }
 
-/** What the status popup says of a stop, with when it lifts in the viewer's own time. */
-export function stopWords(stop: ReturnType<typeof stopToday>, quota: QuotaToday, now: number): string {
-	if (!stop) return '';
+/** Whole minutes until the quota resets, never 0 while there is any time left. */
+function minutesToReset(now: number): number {
+	return Math.max(1, Math.ceil((nextPacificMidnight(now) - now) / 60_000));
+}
+
+/** "5h 12m" until the quota resets, "12m" in the last hour. */
+export function resetsIn(now: number): string {
+	const minutes = minutesToReset(now);
+	const h = Math.floor(minutes / 60);
+	return h ? `${h}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+/** What the status popup says of a stop, a line each, with when it lifts in the viewer's own time. */
+export function stopLines(stop: ReturnType<typeof stopToday>, quota: QuotaToday, now: number): string[] {
+	if (!stop) return [];
 	const at = new Date(nextPacificMidnight(now)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	const resumes = `Resumes at midnight Pacific (${at} here).`;
+	const minutes = minutesToReset(now);
+	const wait = minutes >= 60 ? resetsIn(now) : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+	const resumes = `Resumes in ${wait} at ${at}`;
 	const n = (v: number) => v.toLocaleString();
 	if (stop === 'auto') {
-		return `Automatic reads stopped at ${n(quota.budget)} units; Refresh still reads until ${n(quota.ceiling)}. ${resumes}`;
+		return [`Automatic reads stopped at ${n(quota.budget)} units`, `Refresh still reads until ${n(quota.ceiling)} units`, resumes];
 	}
 	if (stop === 'ceiling') {
-		return `Reads stopped at ${n(quota.ceiling)} units; the rest is kept for playlist adds, renames and Calendar edits. ${resumes}`;
+		return [`Reads stopped at ${n(quota.ceiling)} units`, 'The rest is kept for playlist adds, renames and Calendar edits', resumes];
 	}
-	return `YouTube says today's quota is used up. ${resumes}`;
+	return ["YouTube says today's quota is used up", resumes];
+}
+
+/** The same as sentences in one run, where there is only a line for it. */
+export function stopWords(stop: ReturnType<typeof stopToday>, quota: QuotaToday, now: number): string {
+	return stopLines(stop, quota, now)
+		.map((line) => `${line}.`)
+		.join(' ');
 }
 
 /* ---- How often the stats are read, and what a day costs at that pace ----

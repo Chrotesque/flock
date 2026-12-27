@@ -95,7 +95,7 @@
 		subscribeTargets,
 		toDashboardVideo
 	} from '$lib/repo';
-	import { UPLOADS_A_DAY, quotaToday, refreshDue, stopToday, stopWords, type QuotaRow } from '$lib/youtubequota';
+	import { UPLOADS_A_DAY, quotaToday, refreshDue, resetsIn, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
 	import { formatBytes, formatDuration, shortCount } from '$lib/format';
 	import StatBoxCard from './StatBoxCard.svelte';
 	import { statBoxes } from '$lib/stores/statboxes.svelte';
@@ -1607,7 +1607,9 @@
 		const inView = (p: StatPlatform) => view.platforms.includes(p);
 		if (ytBeat && inView('youtube')) {
 			const { quota } = ytBeat;
-			const limit = { used: quota.units, total: quota.ceiling, words: 'units used today' };
+			// Until a stop holds, the row itself says when the day starts over.
+			const words = `units used today${ytBeat.stop ? '' : `, resets in ${resetsIn(now)}`}`;
+			const limit = { used: quota.units, total: quota.ceiling, words };
 			lines.push({
 				platform: 'youtube',
 				who: brands.multiple ? 'All Brands' : accountOf('youtube'),
@@ -1616,7 +1618,7 @@
 				error: ytBeat.error,
 				detail: ytBeat.detail,
 				limit,
-				note: stopWords(ytBeat.stop, quota, now),
+				note: stopLines(ytBeat.stop, quota, now).join('\n'),
 				costs: { rows: quota.rows, uploads: quota.uploads }
 			});
 		}
@@ -3388,6 +3390,8 @@
 
 	.serror,
 	.snote {
+		/* A stop's lines, one under the other. */
+		white-space: pre-line;
 		color: var(--level);
 		line-height: 1.45;
 	}

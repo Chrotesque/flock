@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T08:46:31+01:00', version: '0.28.6', line: 'Changed: Status > Quota' },
 	{ at: '2026-12-26T19:42:48+01:00', version: '0.28.5', line: 'Changed: Sidebar > Projects' },
 	{ at: '2026-12-26T19:05:52+01:00', version: '0.28.5', line: 'Added: JSON > Trial Reels' },
 	{ at: '2026-12-26T17:24:54+01:00', version: '0.28.3', line: 'Changed: Planner > Refresh' },

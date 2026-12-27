@@ -12,7 +12,9 @@ import {
 	quotaToday,
 	readQuotaHistory,
 	refreshDue,
+	resetsIn,
 	secondsWords,
+	stopLines,
 	stopToday,
 	stopWords
 } from './youtubequota';
@@ -113,12 +115,32 @@ describe('the stops and the Refresh button', () => {
 		expect(refreshDue(yesterday, NOW)).toBe(false);
 	});
 
-	it('says which stop holds and when it lifts', () => {
+	it('says which stop holds and when it lifts, a line each', () => {
+		const q = quotaToday(status({ ceiling: 9490 }), NOW)!;
+		expect(stopLines('', q, NOW)).toEqual([]);
+		const [auto, refresh, resumes, ...more] = stopLines('auto', q, NOW);
+		expect(auto).toBe('Automatic reads stopped at 8,000 units');
+		expect(refresh).toBe('Refresh still reads until 9,490 units');
+		expect(resumes).toMatch(/^Resumes in 4h 36m at \S/);
+		expect(more).toEqual([]);
+		expect(stopLines('ceiling', q, NOW)[0]).toBe('Reads stopped at 9,490 units');
+		expect(stopLines('exhausted', q, NOW)[0]).toBe("YouTube says today's quota is used up");
+	});
+
+	it('counts the last hour in minutes', () => {
+		const q = quotaToday(status(), NOW)!;
+		const reset = nextPacificMidnight(NOW);
+		expect(stopLines('auto', q, reset - 29 * MIN)[2]).toMatch(/^Resumes in 29 minutes at /);
+		expect(stopLines('auto', q, reset - 20_000)[2]).toMatch(/^Resumes in 1 minute at /);
+		expect(resetsIn(reset - 29 * MIN)).toBe('29m');
+		expect(resetsIn(reset - 60 * MIN)).toBe('1h 0m');
+		expect(resetsIn(NOW)).toBe('4h 36m');
+	});
+
+	it('puts the lines in one run as sentences', () => {
 		const q = quotaToday(status(), NOW)!;
 		expect(stopWords('', q, NOW)).toBe('');
-		expect(stopWords('auto', q, NOW)).toMatch(/^Automatic reads stopped at 8,000 units; Refresh still reads until 9,000\. Resumes at midnight Pacific \(.+ here\)\.$/);
-		expect(stopWords('ceiling', q, NOW)).toMatch(/^Reads stopped at 9,000 units; the rest is kept for/);
-		expect(stopWords('exhausted', q, NOW)).toMatch(/^YouTube says today's quota is used up\./);
+		expect(stopWords('auto', q, NOW)).toMatch(/^Automatic reads stopped at 8,000 units\. Refresh still reads until 9,000 units\. Resumes in .+\.$/);
 	});
 });
 
