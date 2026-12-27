@@ -1,7 +1,7 @@
 import { getSetting, getStatsStatus, loadDashTargets, setSetting, subscribeTargets } from '../repo';
 import { logAction } from '../log';
 import { PLATFORMS } from '../platforms';
-import { addDismissed, attentionItems, DISMISSED_KEY, hasFailure, readDismissed, type Attention } from '../attention';
+import { addDismissed, attentionItems, DISMISSED_KEY, failures, readDismissed, type Attention } from '../attention';
 import type { DashTarget } from '../dashboard';
 import type { StatsStatus } from '../types';
 import { accounts } from './accounts.svelte';
@@ -50,7 +50,7 @@ class AttentionStore {
 	);
 
 	/** A post did not go out. */
-	failed = $derived(hasFailure(this.items));
+	failed = $derived(failures(this.items));
 
 	#busy = false;
 	#again = false;

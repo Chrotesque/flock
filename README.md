@@ -416,8 +416,10 @@ The worker keeps retrying for five minutes.
 - **Never run an `all` worker beside the others.** One worker per role runs on
   a machine; starting a second does nothing.
 
-The sidebar shows one dot per worker (PC left, NAS right): green running, red
-stopped, amber with a ring while the PC does the NAS worker's work as well.
+The sidebar shows a tile per worker, *PC* and *NAS* (or one, *Worker*): a green
+dot while it runs, grey *Off* for a PC that is off, red *Down* for the one that
+publishes, amber *Covering* while the PC does the NAS worker's work as well.
+Under them stands what is being done right now; a click opens *To finish*.
 
 #### Without Node: a single program
 
@@ -457,7 +459,7 @@ without a window:
 - It logs to `flock-worker.log` beside itself. If it cannot start (no config,
   flock out of reach for five minutes, one already running), a message box
   says why.
-- Hovering a worker dot in the sidebar shows the machine and the worker's
+- Hovering a worker's tile in the sidebar shows the machine and the worker's
   version.
 
 Local folders are paths on the worker's own machine: after moving the worker,
@@ -758,6 +760,9 @@ on the one before and red where it fell, the stronger the bigger the change;
   copy to play. A number that has moved since you opened the
   dashboard turns green, as in `940 (+9)`; the refresh button (the two
   arrows at the top right) resets those.
+  The ring around it fills with the day's YouTube units; it turns yellow once
+  only a press reads YouTube, and red, without a press, once nothing does until
+  the quota resets.
 - **The status icon** (ⓘ, top right): green when all is well, yellow when a
   limit is half used, orange when it is nearly used, red on an error or a
   limit used up. Hover it for when each platform was last read, YouTube's
@@ -887,13 +892,13 @@ times, each within two seconds. The worker does it within seconds:
   posted again on the new account.
 - TikTok posts are not moved.
 
-**To finish**, in the sidebar, is a box for what needs attention and for
-YouTube videos with something left to do by hand: green with a check when
-nothing needs doing now, a yellow-to-pink outline with an exclamation mark when
-something does, and **solid red, slowly pulsing, when a post did not go out**
+**To finish**, in the sidebar, is a card for what needs attention and for
+YouTube videos with something left to do by hand: a green check when
+nothing needs doing now, a yellow-to-pink border with an exclamation mark when
+something does, and **red, slowly pulsing, when a post did not go out**
 (it failed, or its slot passed and it was never sent). It turns **gold, with a
 wobbling medal, when a video is doing far better than usual** (below); only red
-outranks that. The number under it is how many things are listed. Click it to
+outranks that. Its second line says what is listed. Click it to
 open the list over the page.
 
 - **Needs attention** comes first, for every brand: failed posts, posts never

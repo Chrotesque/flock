@@ -4,7 +4,7 @@ import {
 	attentionItems,
 	canRetry,
 	DISMISSED_CAP,
-	hasFailure,
+	failures,
 	readDismissed,
 	retryWhen,
 	systemProblems,
@@ -123,7 +123,7 @@ describe('targetProblems: a missing cover', () => {
 			label
 		);
 		expect(problems).toEqual([]);
-		expect(hasFailure(targetProblems([target({ platform: 'instagram', status: 'published', error: note })], NOW, label))).toBe(false);
+		expect(failures(targetProblems([target({ platform: 'instagram', status: 'published', error: note })], NOW, label))).toBe(0);
 	});
 });
 
@@ -244,7 +244,7 @@ describe('attentionItems', () => {
 	});
 });
 
-describe('hasFailure', () => {
+describe('failures', () => {
 	it('is a failed post or one that missed its slot, nothing milder', () => {
 		const items = targetProblems(
 			[
@@ -254,9 +254,9 @@ describe('hasFailure', () => {
 			NOW,
 			label
 		);
-		expect(hasFailure(items)).toBe(true);
-		expect(hasFailure(items.filter((i) => i.kind !== 'unsent'))).toBe(false);
-		expect(hasFailure([])).toBe(false);
+		expect(failures(items)).toBeGreaterThan(0);
+		expect(failures(items.filter((i) => i.kind !== 'unsent'))).toBe(0);
+		expect(failures([])).toBe(0);
 	});
 });
 
@@ -288,7 +288,7 @@ describe('an Instagram reel the worker is still uploading ahead (worker/igprep.m
 		expect(items.map((i) => [i.kind, i.level, i.key])).toEqual([['retrying', 'warn', 'retrying:r']]);
 		expect(items[0].text).toBe('instagram: "Clip" is late — Instagram keeps refusing the upload');
 		expect(items[0].detail).toMatch(/^Tried 7 times since \d\d:\d\d; flock keeps trying until \d\d:\d\d .* Last answer: Instagram refused/);
-		expect(hasFailure(items)).toBe(false);
+		expect(failures(items)).toBe(0);
 	});
 	it('says nothing before its slot', () => {
 		expect(targetProblems([target({ platform: 'instagram', scheduled_at: iso(now + H), prep })], NOW, label)).toEqual([]);

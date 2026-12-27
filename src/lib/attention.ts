@@ -288,9 +288,9 @@ export function attentionItems(
 		.sort(byLevel);
 }
 
-/** A post did not go out: the sidebar box turns red and pulses. */
-export function hasFailure(items: Attention[]): boolean {
-	return items.some((item) => item.kind === 'failed' || item.kind === 'unsent');
+/** How many posts did not go out: with any, the sidebar's card turns red and pulses. */
+export function failures(items: Attention[]): number {
+	return items.filter((item) => item.kind === 'failed' || item.kind === 'unsent').length;
 }
 
 /* ---- retrying ---- */

@@ -35,6 +35,7 @@
 	import { releasesWithHidden } from '$lib/hiddenvideos';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { formatTests } from '$lib/stores/formattests.svelte';
+	import { EDIT_ICON, REFRESH_ICON } from '$lib/toolicons';
 	import FormatTestOverview from './FormatTestOverview.svelte';
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
@@ -2359,7 +2360,7 @@
 						onclick={() => (testOverview = true)}
 					>
 						<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-							<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
+							<path d={EDIT_ICON} />
 						</svg>
 					</button>
 				</div>
@@ -2421,7 +2422,7 @@
 					<span class="ask" aria-hidden="true">?</span>
 				{:else}
 					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-						<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
+						<path d={EDIT_ICON} />
 					</svg>
 				{/if}
 			</button>
@@ -2565,8 +2566,7 @@
 					</svg>
 				{/if}
 				<svg class="glyph" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-					<path d="M13.2 6.4A5.4 5.4 0 0 0 3.3 5.1M2.8 9.6a5.4 5.4 0 0 0 9.9 1.3" />
-					<path d="M3.1 2.4v2.9H6M12.9 13.6v-2.9H10" />
+					<path d={REFRESH_ICON} />
 				</svg>
 			</button>
 		</div>
@@ -3314,9 +3314,7 @@
 		z-index: 30;
 		display: grid;
 		gap: 12px;
-		width: max-content;
-		min-width: 280px;
-		max-width: min(400px, calc(100vw - 40px));
+		width: min(410px, calc(100vw - 40px));
 		padding: 12px 14px;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius);
@@ -3939,9 +3937,9 @@
 		box-shadow: 0 0 0 3px rgba(255, 46, 138, 0.25);
 	}
 
-	/* 50px clear on both sides (with the row's 8px gap): Ratio View before it, the status after. */
+	/* 20px clear on both sides (with the row's 8px gap): Ratio View before it, the status after. */
 	.icon.edit {
-		margin: 0 42px;
+		margin: 0 12px;
 	}
 
 	.edit.on {
@@ -5243,7 +5241,6 @@
 		.pop {
 			left: auto;
 			right: -38px;
-			min-width: 0;
 			width: calc(100vw - 16px);
 		}
 		/* The list: the date and the sums on the grid, each row's title on a line of its own above them. */

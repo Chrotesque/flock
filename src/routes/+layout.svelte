@@ -24,8 +24,9 @@
 	import { onMount, untrack } from 'svelte';
 	import { extensionSwitches } from '$lib/stores/extensions.svelte';
 	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions, type ExtensionPage } from '$lib/extensions';
-	import { CELEBRATE_MARK, CELEBRATE_PLACE, TODO_MARKS } from '$lib/todoicon';
-	import { wobble } from '$lib/wobble';
+	import { todoWords, type TodoCardState } from '$lib/todoicon';
+	import TodoCard from '$lib/components/TodoCard.svelte';
+	import WorkerTiles from '$lib/components/WorkerTiles.svelte';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
 	import { phone } from '$lib/stores/phone.svelte';
 	import { changeLines } from '$lib/appupdate';
@@ -132,8 +133,8 @@
 	}
 
 	/**
-	 * The To finish tile opens the panel over the content area, spreading
-	 * from the tile's own height on the content area's left edge.
+	 * The To finish card (a worker's tile too) opens the panel over the content
+	 * area, spreading from its own height on the content area's left edge.
 	 */
 	let content = $state<HTMLElement | null>(null);
 
@@ -149,7 +150,7 @@
 	 * public one to link on Jestr. A greyed Jestr button, an upload on its way
 	 * and YouTube's paid-promotion reading are not — the last only informs,
 	 * and "not ticked" is right for a video without any. A post that did not
-	 * go out outranks all of it: the box turns red and pulses.
+	 * go out outranks all of it: the card turns red and pulses.
 	 */
 	let needsDoing = $derived(
 		attention.items.length > 0 ||
@@ -157,16 +158,25 @@
 				(line) => line.studio.length > 0 || line.jestr === 'open' || line.instagram?.state === 'open'
 			)
 	);
-	let postFailed = $derived(attention.failed);
+	let postFailed = $derived(attention.failed > 0);
 	/**
-	 * A submission doing far better than usual (celebrate.ts): the box turns
+	 * A submission doing far better than usual (celebrate.ts): the card turns
 	 * gold with a wobbling medal. A post that did not go out still outranks
 	 * it; it outranks what needs doing, being rare and gone with a click on
-	 * its row, after which the box is what it was.
+	 * its row, after which the card is what it was.
 	 */
 	let celebrating = $derived(celebrations.items.length > 0);
-	let gold = $derived(celebrating && !postFailed && !todoPanel.open);
-	let todoCount = $derived(attention.items.length + celebrations.items.length + videoTodo.lines.length);
+	let todoState = $derived<TodoCardState>(
+		todoPanel.open ? 'open' : postFailed ? 'failed' : celebrating ? 'gold' : needsDoing ? 'due' : 'idle'
+	);
+	let todoLine = $derived(
+		todoWords(todoState, {
+			failed: attention.failed,
+			attention: attention.items.length - attention.failed,
+			best: celebrations.items.length,
+			videos: videoTodo.lines.length
+		})
+	);
 
 	let todoLabel = $derived.by(() => {
 		const parts: string[] = [];
@@ -347,24 +357,16 @@
 			{/if}
 
 			<!-- What needs attention and videos with something left to do by hand
-			     — set in Studio, linked on Jestr — as one icon centred in the free
-			     stretch between the main links and the worker: a muted green box
-			     with a check cut out when nothing needs doing, a yellow-to-pink
-			     outline round an exclamation mark when something does, filled red
-			     with the mark cut out, slowly pulsing, when a post did not go out,
-			     filled purple with a back arrow while open. The list itself opens
-			     over the content area (TodoPanel). Rules in attention.ts and
-			     videotodo.ts; the marks in todoicon.ts, which TodoIcon draws small
-			     where Settings → Other explains them (and can hide it). -->
+			     — set in Studio, linked on Jestr — as one card centred in the free
+			     stretch between the main links and the worker, saying what waits
+			     (TodoCard, which Settings → Other explains and can hide). The list
+			     itself opens over the content area (TodoPanel). Rules in
+			     attention.ts and videotodo.ts, the words in todoicon.ts. -->
 			{#if general.value.showTodo}
 				<section class="todo" aria-label="To finish">
 					<button
 						id="todo-tile"
-						class="tile"
-						class:open={todoPanel.open}
-						class:failed={postFailed && !todoPanel.open}
-						class:gold
-						class:due={needsDoing && !postFailed && !gold}
+						class="todocard"
 						onclick={toggleTodo}
 						aria-expanded={todoPanel.open}
 						aria-controls="todo-panel"
@@ -373,61 +375,13 @@
 							? 'Close To finish (Esc)'
 							: postFailed
 								? 'To finish: a post did not go out'
-								: gold
+								: todoState === 'gold'
 									? 'To finish: a video is doing far better than usual'
 									: needsDoing
 										? 'To finish: something needs doing'
 										: 'To finish: nothing to do right now'}
 					>
-						<span class="tileart">
-							<!-- Gold, the whole box wobbles and throws sparks off its edges (wobble.ts). -->
-							<span class="tilebox" use:wobble={{ active: gold, strength: 0.35, sparks: 9, from: 58, to: 102, thick: 2.2, long: 9 }}>
-								<svg class="tileicon" viewBox="0 0 48 48" width="128" height="128" fill="none" aria-hidden="true">
-									<defs>
-										<!-- In the icon's own units: an exclamation mark is a
-										     line with no width, which a box-relative gradient
-										     would not paint at all. -->
-										<linearGradient id="todo-due" gradientUnits="userSpaceOnUse" x1="4" y1="44" x2="44" y2="4">
-											<stop offset="0" style="stop-color: var(--warn)" />
-											<stop offset="1" style="stop-color: var(--pink)" />
-										</linearGradient>
-									</defs>
-									{#if todoPanel.open}
-										<!-- Open: filled purple, the way back cut out of it. -->
-										<rect class="box open" x="4" y="4" width="40" height="40" rx="11" />
-										<path class="neg back" d={TODO_MARKS.back} stroke-linecap="round" stroke-linejoin="round" />
-									{:else if postFailed}
-										<!-- A post did not go out: filled red, the exclamation
-										     mark cut out of it. -->
-										<rect class="box failed" x="4" y="4" width="40" height="40" rx="11" />
-										<path class="neg bang" d={TODO_MARKS.bang} stroke-linecap="round" />
-									{:else if gold}
-										<!-- A submission doing far better than usual: filled gold,
-										     the medal cut out of it. -->
-										<rect class="box gold" x="4" y="4" width="40" height="40" rx="11" />
-										<g transform={CELEBRATE_PLACE}>
-											{#each CELEBRATE_MARK as d (d)}
-												<path class="neg medal" {d} stroke-linecap="round" stroke-linejoin="round" />
-											{/each}
-										</g>
-									{:else if needsDoing}
-										<!-- Something to do: the colour on the border, a thick
-										     exclamation mark in the middle. -->
-										<rect class="box due" x="5.5" y="5.5" width="37" height="37" rx="10" stroke="url(#todo-due)" />
-										<path class="bangmark" d={TODO_MARKS.bang} stroke="url(#todo-due)" stroke-linecap="round" />
-									{:else}
-										<!-- Nothing to do: muted green, the check cut out of it. -->
-										<rect class="box idle" x="4" y="4" width="40" height="40" rx="11" />
-										<path class="neg" d={TODO_MARKS.check} stroke-linecap="round" stroke-linejoin="round" />
-									{/if}
-								</svg>
-							</span>
-							<!-- Where it opens, shown on hover; open, the box itself points back. -->
-							<svg class="tilearrow" viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-								<path d="M9 5.5l6.5 6.5L9 18.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
-							</svg>
-						</span>
-						<span class="tilecount" aria-hidden="true">{todoCount}</span>
+						<TodoCard state={todoState} words={todoLine} live />
 					</button>
 				</section>
 			{/if}
@@ -476,16 +430,7 @@
 					<BrandPicker up />
 				{/if}
 
-				<section class="worker" aria-label="Worker status">
-					<div class="workerhead">
-						<span class="workername">Worker</span>
-						<span class="dots">
-							{#each workers.view.dots as dot (dot.role)}
-								<span class="dot {dot.state}" title={dot.title} aria-label={dot.title}></span>
-							{/each}
-						</span>
-					</div>
-				</section>
+				<WorkerTiles dots={workers.view.dots} tasks={workers.view.tasks} now={workers.now} onopen={toggleTodo} />
 			</div>
 
 			<nav class="utility">
@@ -789,356 +734,25 @@
 		letter-spacing: 0;
 	}
 
-	/* The way into the To finish panel: a box with no button chrome round
-	   it. Muted green with a check cut out when nothing needs doing; a yellow-to-pink
-	   border round a thick exclamation mark when something does; filled red
-	   with the mark cut out, pulsing, when a post did not go out; filled
-	   purple with a back arrow cut out while open. Hovered (or focused) it
-	   brightens and glows with a bloom that settles, and an arrow shows on
-	   its right, pointing to where the panel opens. */
-	.tile {
-		--glow: 101, 124, 115;
-		--glow-2: 80, 98, 91;
-		--arrow: #849a91;
-		position: relative;
-		align-self: center;
-		display: grid;
-		justify-items: center;
-		gap: 6px;
+	/* The way into the To finish panel: the card is all there is to see of it. */
+	.todocard {
+		display: block;
+		width: 100%;
 		padding: 0;
 		border: none;
 		background: none;
-		color: var(--text-faint);
 		font: inherit;
 		cursor: pointer;
 	}
 
-	.tile:focus-visible {
+	.todocard:focus-visible {
 		outline: none;
-	}
-
-	.tileart {
-		position: relative;
-		display: flex;
-		align-items: center;
-		/* The arrow's room hangs to the right without pushing the box off
-		   centre, and is kept while hidden, so nothing moves when it shows. */
-		margin-right: -28px;
-		gap: 6px;
-	}
-
-	.tileicon,
-	.tilearrow {
-		display: block;
-		overflow: visible;
-		transition:
-			opacity 0.2s,
-			filter 0.25s,
-			transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-	}
-
-	/* Strokes keep their pixel width at any size. */
-	.tileicon *,
-	.tilearrow path {
-		vector-effect: non-scaling-stroke;
-		transition:
-			fill 0.2s,
-			opacity 0.2s,
-			stroke-width 0.2s;
-	}
-
-	.tile.due {
-		--glow: 251, 191, 36;
-		--glow-2: 255, 77, 158;
-		--arrow: var(--pink-soft);
-	}
-
-	.tile.open {
-		--glow: 168, 85, 247;
-		--glow-2: 168, 85, 247;
-	}
-
-	/* Nothing needs attention: green, but quiet — barely green, and a
-	   little faded until the pointer is on it. */
-	.box.idle {
-		fill: #50625b;
-		opacity: 0.75;
-	}
-
-	.box.due {
-		stroke-width: 5px;
-	}
-
-	.box.open {
-		fill: var(--purple);
-	}
-
-	/* A mark cut out of a filled box: the rail's own dark. */
-	.neg {
-		stroke: var(--bg-elev);
-		stroke-width: 9px;
-	}
-
-	.neg.back {
-		stroke-width: 9.5px;
-	}
-
-	.bangmark {
-		stroke-width: 11px;
-	}
-
-	.tile.due .tileicon {
-		filter: drop-shadow(0 0 5px rgba(var(--glow), 0.35)) drop-shadow(0 0 12px rgba(var(--glow-2), 0.25));
-	}
-
-	.tile.open .tileicon {
-		filter: drop-shadow(0 0 8px rgba(var(--glow), 0.65)) drop-shadow(0 0 22px rgba(var(--glow-2), 0.4));
-	}
-
-	/* A post did not go out: pure red, breathing slowly, so it never reads as
-	   the yellow-to-pink "something to do". Before the hover rules, which
-	   win on the same footing: hovered it holds still and glows like the
-	   others. */
-	.tile.failed {
-		--glow: 255, 40, 40;
-		--glow-2: 255, 40, 40;
-		--arrow: #ff5a5a;
-	}
-
-	.box.failed {
-		fill: #ff2828;
-	}
-
-	.neg.bang {
-		stroke-width: 10px;
-	}
-
-	.tile.failed .tileicon {
-		animation: alarm 2.8s ease-in-out infinite;
-	}
-
-	.tile.failed .tilecount {
-		color: #ff6464;
-	}
-
-	@keyframes alarm {
-		0%,
-		100% {
-			opacity: 1;
-			filter: drop-shadow(0 0 6px rgba(var(--glow), 0.6)) drop-shadow(0 0 18px rgba(var(--glow-2), 0.35));
-		}
-		50% {
-			opacity: 0.62;
-			filter: drop-shadow(0 0 1px rgba(var(--glow), 0.15)) drop-shadow(0 0 3px rgba(var(--glow-2), 0.1));
-		}
-	}
-
-	/* A submission doing far better than usual (celebrate.ts): filled gold
-	   with the medal cut out, its glow breathing on the red alarm's rhythm
-	   without the box fading, and the whole box wobbling with sparks off its
-	   edges (wobble.ts, on .tilebox). Before the hover rules, like the red. */
-	.tile.gold {
-		--glow: 242, 193, 78;
-		--glow-2: 255, 215, 106;
-		--arrow: var(--gold-soft);
-	}
-
-	.tilebox {
-		position: relative;
-		display: block;
-	}
-
-	.box.gold {
-		fill: var(--gold);
-	}
-
-	.neg.medal {
-		stroke-width: 8px;
-	}
-
-	.tile.gold .tileicon {
-		animation: goldbreath 2.8s ease-in-out infinite;
-	}
-
-	.tile.gold .tilecount {
-		color: var(--gold);
-	}
-
-	@keyframes goldbreath {
-		0%,
-		100% {
-			filter: drop-shadow(0 0 6px rgba(var(--glow), 0.6)) drop-shadow(0 0 18px rgba(var(--glow-2), 0.35));
-		}
-		50% {
-			filter: drop-shadow(0 0 3px rgba(var(--glow), 0.3)) drop-shadow(0 0 9px rgba(var(--glow-2), 0.18));
-		}
-	}
-
-	.tile:hover .tileicon,
-	.tile:focus-visible .tileicon {
-		filter: drop-shadow(0 0 7px rgba(var(--glow), 0.65)) drop-shadow(0 0 20px rgba(var(--glow-2), 0.45));
-		animation: tilebloom 0.7s ease-out;
-	}
-
-	.tile.open:hover .tileicon,
-	.tile.open:focus-visible .tileicon {
-		filter: drop-shadow(0 0 10px rgba(var(--glow), 0.85)) drop-shadow(0 0 28px rgba(var(--glow-2), 0.55));
-	}
-
-	.tile:hover .box.idle,
-	.tile:focus-visible .box.idle {
-		fill: #657c73;
-		opacity: 1;
-	}
-
-	.tile:hover .box.due,
-	.tile:focus-visible .box.due {
-		stroke-width: 6.5px;
-	}
-
-	.tile:hover .bangmark,
-	.tile:focus-visible .bangmark {
-		stroke-width: 12.5px;
-	}
-
-	.tile:hover .box.open,
-	.tile:focus-visible .box.open {
-		fill: #b56ef9;
-	}
-
-	.tile:hover .box.failed,
-	.tile:focus-visible .box.failed {
-		fill: #ff4040;
-	}
-
-	.tile:hover .box.gold,
-	.tile:focus-visible .box.gold {
-		fill: var(--gold-soft);
-	}
-
-	/* The arrow: hidden until the pointer is on the box, then sliding in,
-	   in the box's own colour. */
-	.tilearrow {
-		color: var(--arrow);
-		opacity: 0;
-		transform: translateX(-6px);
-	}
-
-	.tilearrow path {
-		stroke-width: 3px;
-	}
-
-	.tile:hover .tilearrow,
-	.tile:focus-visible .tilearrow {
-		opacity: 1;
-		transform: none;
-		filter: drop-shadow(0 0 5px rgba(var(--glow-2), 0.7));
-	}
-
-	/* Open, the box carries the way back itself. */
-	.tile.open .tilearrow {
-		opacity: 0;
-		transform: translateX(-6px);
-	}
-
-	@keyframes tilebloom {
-		0% {
-			filter: drop-shadow(0 0 0 rgba(var(--glow), 0)) drop-shadow(0 0 0 rgba(var(--glow-2), 0));
-		}
-		40% {
-			filter: drop-shadow(0 0 12px rgba(var(--glow), 0.9)) drop-shadow(0 0 32px rgba(var(--glow-2), 0.65));
-		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.update {
 			animation: none;
 		}
-
-		.tile:hover .tileicon,
-		.tile:focus-visible .tileicon {
-			animation: none;
-		}
-		/* Still red or gold, and glowing, just not breathing. */
-		.tile.failed .tileicon,
-		.tile.gold .tileicon {
-			animation: none;
-			filter: drop-shadow(0 0 6px rgba(var(--glow), 0.6)) drop-shadow(0 0 18px rgba(var(--glow-2), 0.35));
-		}
-		.tilearrow {
-			transition: opacity 0.2s;
-			transform: none;
-		}
-	}
-
-	/* How many videos are on the list, the only words under the box. */
-	.tilecount {
-		min-width: 26px;
-		padding: 2px 10px;
-		border-radius: 999px;
-		text-align: center;
-		font-size: 13.5px;
-		font-weight: 650;
-		background: var(--surface-2);
-		color: var(--text-dim);
-		transition: color 0.2s;
-	}
-
-	.tile:hover .tilecount,
-	.tile:focus-visible .tilecount,
-	.tile.open .tilecount {
-		color: var(--text);
-	}
-
-	.worker {
-		padding: 0 11px;
-		min-width: 0;
-	}
-
-	.workerhead {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		margin-bottom: 4px;
-	}
-
-	.workername {
-		font-size: 17px;
-		font-weight: 650;
-		letter-spacing: -0.01em;
-		color: var(--text);
-	}
-
-	.dots {
-		display: flex;
-		gap: 6px;
-	}
-
-	.dot {
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		cursor: help;
-	}
-
-	.dot.up {
-		background: var(--ok);
-		box-shadow: 0 0 6px rgba(52, 211, 153, 0.55);
-	}
-
-	.dot.down {
-		background: var(--danger);
-		box-shadow: 0 0 6px rgba(248, 113, 113, 0.45);
-	}
-
-	/* The PC worker doing the NAS worker's share as well: amber, and ringed,
-	   so it reads as "carrying more" rather than merely another colour. */
-	.dot.covering {
-		background: var(--warn);
-		box-shadow:
-			0 0 0 2px var(--bg),
-			0 0 0 3.5px var(--warn),
-			0 0 8px rgba(251, 191, 36, 0.6);
 	}
 
 	.alert {

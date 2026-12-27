@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, dialogHost, workerView, STALE_MS, type WorkerBeat } from './workerstatus';
+import { ago, dialogHost, tileOf, workWords, workerView, STALE_MS, type WorkerBeat } from './workerstatus';
 
 const now = Date.parse('2026-10-04T12:00:00Z');
 const beat = (role: WorkerBeat['role'], msAgo: number, extra: Partial<WorkerBeat> = {}): WorkerBeat => ({
@@ -103,5 +103,35 @@ describe('dialogHost', () => {
 	it('is null when no worker that opens dialogs is running', () => {
 		expect(dialogHost({ local: beat('local', STALE_MS + 1000, { host: 'Studio-PC' }), nas: beat('nas', 1000) }, now)).toBeNull();
 		expect(dialogHost({ local: beat('local', 1000, { host: 'Studio-PC', stoppedAt: new Date(now).toISOString() }) }, now)).toBeNull();
+	});
+});
+
+describe('tileOf', () => {
+	it('is grey for a PC that is off and red for the worker that publishes', () => {
+		expect(tileOf({ role: 'local', state: 'down', title: '' })).toEqual({ name: 'PC', look: 'off', word: 'Off' });
+		expect(tileOf({ role: 'nas', state: 'down', title: '' })).toEqual({ name: 'NAS', look: 'down', word: 'Down' });
+		expect(tileOf({ role: 'all', state: 'down', title: '' })).toEqual({ name: 'Worker', look: 'down', word: 'Down' });
+	});
+
+	it('is a dot while running, and says so when the PC covers', () => {
+		expect(tileOf({ role: 'nas', state: 'up', title: '' })).toEqual({ name: 'NAS', look: 'up', word: '' });
+		expect(tileOf({ role: 'local', state: 'covering', title: '' }).word).toBe('Covering');
+	});
+});
+
+describe('workWords', () => {
+	it('is empty with nothing in hand', () => {
+		expect(workWords([], now)).toBe('');
+	});
+
+	it('leads with the upload under way and counts the rest', () => {
+		const tasks = [{ text: 'Copying "a" to the NAS' }, { text: 'Publishing to YouTube', progress: 42.6 }];
+		expect(workWords(tasks, now)).toBe('Uploading to YouTube 43% · 1 more');
+	});
+
+	it('says when a held release goes out', () => {
+		const until = new Date(now + 60_000).toISOString();
+		expect(workWords([{ text: 'Publishing to Instagram', until }], now)).toMatch(/^Publishing to Instagram · out at /);
+		expect(workWords([{ text: 'Publishing to Instagram', until: new Date(now - 60_000).toISOString() }], now)).toBe('Publishing to Instagram');
 	});
 });

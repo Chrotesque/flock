@@ -2,6 +2,7 @@
 	import WeekCalendar from '$lib/components/WeekCalendar.svelte';
 	import PostCard from '$lib/components/PostCard.svelte';
 	import DaysSelect from '$lib/components/DaysSelect.svelte';
+	import { EDIT_ICON, REFRESH_ICON } from '$lib/toolicons';
 	import UploadTip from '$lib/components/UploadTip.svelte';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { goneByLink } from '$lib/goneposts';
@@ -358,8 +359,6 @@
 	 */
 	let onGrid = $derived(ofBrand.filter((entry) => !isGoneEntry(entry)));
 
-	let upcoming = $derived(ofBrand.filter((entry) => !entry.past).length);
-	let released = $derived(ofBrand.filter((entry) => entry.past).length);
 
 	/** Named on the card only while cards of several brands share the grid. */
 	let labelBrands = $derived(brands.several);
@@ -445,9 +444,8 @@
 				groupTip={uploadTip}
 				groupLabel={editing || general.value.calendarProducts ? (items) => productLabel(items[0]?.product ?? '') : undefined}
 				card={cardFor}
-				center={actions}
-				start={editing ? editBannerStart : undefined}
-				toolbar={legend}
+				start={daysAndBanner}
+				toolbar={actions}
 				candrag={canMove}
 				lockedWhy={(entry) => lockReason(entry)}
 				{landWhy}
@@ -509,36 +507,53 @@
 	/>
 {/snippet}
 
-<!-- In the middle of the week's bar: the buttons. -->
+<!-- At the right end of the bar, as on the Dashboard. -->
 {#snippet actions()}
-	<button class="btn sm" onclick={load} disabled={loading}>Refresh</button>
-	<button class="btn sm edit" class:armed class:on={editing} onclick={onEditClick} onblur={disarm}>
-		{#if editing}
-			STOP
-		{:else if armed}
-			Edit?
-		{:else}
-			Edit
-		{/if}
-	</button>
+	<div class="tools">
+		<button
+			class="btn icon edit"
+			class:armed
+			class:on={editing}
+			aria-pressed={editing}
+			aria-label={editing ? 'Stop editing' : armed ? 'Press again to edit' : 'Edit'}
+			title={editing ? 'Stop editing' : armed ? 'Press again to edit' : 'Move, release, edit or delete what is scheduled (press twice)'}
+			onclick={onEditClick}
+			onblur={disarm}
+		>
+			{#if editing}
+				<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect class="fill" x="3.5" y="3.5" width="9" height="9" rx="1.5" /></svg>
+			{:else if armed}
+				<span class="ask" aria-hidden="true">?</span>
+			{:else}
+				<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d={EDIT_ICON} /></svg>
+			{/if}
+		</button>
+		<button class="btn icon" class:spinning={loading} onclick={load} disabled={loading} aria-label="Refresh" title="Read the schedule again">
+			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d={REFRESH_ICON} /></svg>
+		</button>
+	</div>
 {/snippet}
 
-<!-- While editing, in the bar's two gaps either side of the middle: after
-     Today, and before the counts. -->
-{#snippet editBanner(side: 'start' | 'end')}
-	<div class="editbanner {side}">
+<!-- After Today: how many days, and while editing the banner over the rest of the bar. -->
+{#snippet daysAndBanner()}
+	<span class="howmany"><DaysSelect {days} /></span>
+	{#if editing}{@render editBanner()}{/if}
+{/snippet}
+
+{#snippet editBanner()}
+	<div class="editbanner">
 		<span class="editlabel">EDITING<span class="rest">{' '}SCHEDULE</span></span>
-		<button class="info" aria-label="What editing the schedule means" aria-describedby="edit-help-{side}">
+		<button class="info" aria-label="What editing the schedule means" aria-describedby="edit-help">
 			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
 				<circle class="ring" cx="8" cy="8" r="6.9" />
 				<circle class="dot" cx="8" cy="4.9" r="1" />
 				<path class="stem" d="M8 7.3v4.4" />
 			</svg>
 		</button>
-		<div class="editpop" id="edit-help-{side}" role="tooltip">
+		<div class="editpop" id="edit-help" role="tooltip">
 			<p class="lead">
 				The schedule can be changed while this shows. Every change is saved the moment it is made;
-				STOP only locks the calendar again.
+				the stop button only locks the calendar again.
 			</p>
 			<ul>
 				<li><strong>One post:</strong> drag a platform's icon to another hour. It keeps its minutes.</li>
@@ -575,24 +590,6 @@
 	</div>
 {/snippet}
 
-{#snippet editBannerStart()}
-	{@render editBanner('start')}
-{/snippet}
-
-{#snippet legend()}
-	{#if editing}
-		{@render editBanner('end')}
-	{/if}
-	<div class="legend">
-		<span class="count">{upcoming} upcoming</span>
-		{#if released > 0}
-			<span class="sep">·</span>
-			<span class="count muted">{released} past</span>
-		{/if}
-	</div>
-	<DaysSelect {days} />
-{/snippet}
-
 <style>
 	/* Full width, like the upload page: the days share whatever the window
 	   gives, and the layout's own 40px keeps them off the edges. */
@@ -601,10 +598,65 @@
 		margin: 0;
 	}
 
-	.sm {
+	/* The Dashboard's icon buttons. */
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.icon {
 		flex: none;
-		padding: 6px 12px;
-		font-size: 12px;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border-radius: var(--radius-sm);
+		color: var(--text-dim);
+	}
+
+	.icon:hover:not(:disabled) {
+		color: var(--text);
+	}
+
+	.icon svg path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.icon svg .fill {
+		fill: currentColor;
+	}
+
+	.ask {
+		font-size: 16px;
+		font-weight: 800;
+		line-height: 1;
+	}
+
+	/* Loading, only the arrows turn; the button keeps its look. */
+	.spinning:disabled {
+		opacity: 1;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.spinning svg {
+			animation: spin 0.9s linear infinite;
+		}
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	/* The bar's own gap is enough. */
+	.howmany {
+		flex: none;
+		margin-left: -14px;
 	}
 
 	.edit.armed {
@@ -620,9 +672,8 @@
 		color: #fff;
 	}
 
-	/* The edit banner, in the bar: it fills the gap it sits in, as tall as
-	   the week's arrows (on both sides, though the counts' side is lower),
-	   with the label in its middle. */
+	/* The edit banner, in the bar: it fills the room up to the buttons, as
+	   tall as the week's arrows, with the label in its middle. */
 	.editbanner {
 		position: relative;
 		flex: 1 1 0;
@@ -650,7 +701,7 @@
 		letter-spacing: 0.04em;
 	}
 
-	/* The gaps narrow with the window: the label shortens to EDITING, then
+	/* The room narrows with the window: the label shortens to EDITING, then
 	   leaves the (i) alone, rather than being cut off mid-word. The widths
 	   are the words plus the gap and the (i), measured. */
 	.editbanner {
@@ -742,8 +793,7 @@
 		outline-offset: 2px;
 	}
 
-	/* Under the banner, over the grid: from its left edge after Today, from
-	   its right edge before the counts, so it opens towards the middle. */
+	/* Under the banner, over the grid. */
 	.editpop {
 		position: absolute;
 		top: calc(100% + 8px);
@@ -767,11 +817,6 @@
 			opacity 0.14s,
 			transform 0.14s,
 			visibility 0s 0.14s;
-	}
-
-	.editbanner.end .editpop {
-		left: auto;
-		right: 0;
 	}
 
 	.info:hover ~ .editpop,
@@ -902,19 +947,4 @@
 		color: var(--danger);
 	}
 
-	.legend {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		font-size: 11.5px;
-		color: var(--text-dim);
-	}
-
-	.count.muted {
-		color: var(--text-faint);
-	}
-
-	.sep {
-		opacity: 0.5;
-	}
 </style>

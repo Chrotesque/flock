@@ -26,7 +26,7 @@
 	import { templates } from '$lib/stores/templates.svelte';
 	import { tagSets } from '$lib/stores/tagsets.svelte';
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
-	import TodoIcon from '$lib/components/TodoIcon.svelte';
+	import TodoCard from '$lib/components/TodoCard.svelte';
 	import { VERSION } from '$lib/version';
 	import { EXTENSION_ICON, activeExtensions, extensionDashboardSettings, extensionsActive, extensionTabs, installedExtensions } from '$lib/extensions';
 	import BackgroundSwitch from '$lib/components/BackgroundSwitch.svelte';
@@ -495,16 +495,16 @@
 								onchange={(next) => general.setShowTodo(next)}
 							/>
 							<p class="otherhint">
-								The box in the sidebar; the number under it counts what is on the list. Off, it is
+								The card in the sidebar; its line says what is on the list. Off, it is
 								hidden for your profile — other profiles keep their own — and nothing on the
 								list is lost.
 							</p>
-							<!-- The sidebar box's states, drawn small (TodoIcon). -->
+							<!-- The sidebar card's states (TodoCard). -->
 							<ul class="todolegend">
-								<li><TodoIcon state="idle" /><span>Nothing left to finish.</span></li>
-								<li><TodoIcon state="due" /><span>Something to do by hand, like a step in Studio.</span></li>
-								<li><TodoIcon state="failed" /><span>A post did not go out. Pulses until retried or dismissed.</span></li>
-								<li><TodoIcon state="open" /><span>The list is open. Click the box again to close it.</span></li>
+								<li><TodoCard state="idle" words="All done" /><span>Nothing left to finish.</span></li>
+								<li><TodoCard state="due" words="8 videos" /><span>Something to do by hand, like a step in Studio.</span></li>
+								<li><TodoCard state="failed" words="1 post failed · 8 videos" /><span>A post did not go out. Pulses until retried or dismissed.</span></li>
+								<li><TodoCard state="open" words="Close the list" /><span>The list is open. Click the card again to close it.</span></li>
 							</ul>
 
 							<Checkbox
@@ -1000,16 +1000,17 @@
 	.todolegend {
 		display: grid;
 		gap: 9px;
-		margin: 2px 0 0;
+		margin: 2px 0 14px;
 		padding: 0;
 		list-style: none;
 	}
 
 	/* Plain lines, not the section list's boxed rows (`li` below). */
 	.todolegend li {
-		display: flex;
+		display: grid;
+		grid-template-columns: 204px minmax(0, 1fr);
 		align-items: center;
-		gap: 12px;
+		gap: 14px;
 		padding: 0;
 		border: 0;
 		border-radius: 0;

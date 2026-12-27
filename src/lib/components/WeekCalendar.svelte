@@ -1334,6 +1334,12 @@
 		margin-left: auto;
 	}
 
+	/* With nothing in the middle, what follows Today may fill the bar. */
+	.bar:not(.centred) .side:first-child {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
 	/* With something in the middle, it sits in the middle of the whole bar
 	   whatever the two ends hold. */
 	.bar.centred {

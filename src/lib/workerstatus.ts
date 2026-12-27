@@ -96,6 +96,36 @@ export function ago(ms: number): string {
 	return `${Math.floor(hours / 24)} d ago`;
 }
 
+export interface WorkerTile {
+	name: string;
+	look: 'up' | 'off' | 'down' | 'covering';
+	/** Said instead of the green dot; '' while it simply runs. */
+	word: string;
+}
+
+/**
+ * A worker's tile in the sidebar. A PC that is off is an everyday thing
+ * (grey); only the worker that publishes is missed when it is down (red).
+ */
+export function tileOf(dot: WorkerDot): WorkerTile {
+	const name = { all: 'Worker', local: 'PC', nas: 'NAS' }[dot.role];
+	if (dot.state === 'covering') return { name, look: 'covering', word: 'Covering' };
+	if (dot.state === 'up') return { name, look: 'up', word: '' };
+	return dot.role === 'local' ? { name, look: 'off', word: 'Off' } : { name, look: 'down', word: 'Down' };
+}
+
+/** The work in hand as one short line, the upload under way first; '' when there is none. */
+export function workWords(tasks: WorkerTask[], now: number): string {
+	if (tasks.length === 0) return '';
+	const task = tasks.find((t) => t.progress !== undefined) ?? tasks[0];
+	let words = task.text;
+	if (task.progress !== undefined) words = `${words.replace(/^Publishing to /, 'Uploading to ')} ${Math.round(task.progress)}%`;
+	else if (task.until && Date.parse(task.until) > now) {
+		words += ` · out at ${new Date(task.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+	}
+	return tasks.length > 1 ? `${words} · ${tasks.length - 1} more` : words;
+}
+
 function lastSeen(beat: WorkerBeat): number {
 	return Math.max(time(beat.beatAt), time(beat.stoppedAt)) || time(beat.beatAt);
 }
