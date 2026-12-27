@@ -130,7 +130,7 @@
 			</span>
 		{/if}
 		{#if format}
-			<span class="format" style:color={format.colour || null}>{format.name}</span>
+			<span class="format">Format: <span class="formatname" style:color={format.colour || null}>{format.name}</span></span>
 		{/if}
 	</div>
 {/if}
@@ -252,7 +252,11 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		color: var(--text-dim);
+		color: var(--text-faint);
+	}
+
+	.formatname {
+		color: var(--text);
 	}
 
 	.status {
