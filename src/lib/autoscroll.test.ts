@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeVelocity, EDGE_PX, MAX_STEP_PX } from './autoscroll';
+import { edgeVelocity, EDGE_PX, MAX_STEP_PX, pannedDays } from './autoscroll';
 
 describe('edgeVelocity', () => {
 	const top = 100;
@@ -30,5 +30,22 @@ describe('edgeVelocity', () => {
 	it('has nothing to say for a degenerate box', () => {
 		expect(edgeVelocity(10, 50, 50)).toBe(0);
 		expect(edgeVelocity(10, 0, 100, 0)).toBe(0);
+	});
+});
+
+describe('pannedDays', () => {
+	it('moves a day per column, later ones when pulled left', () => {
+		expect(pannedDays(-100, 100)).toBe(1);
+		expect(pannedDays(260, 100)).toBe(-3);
+	});
+
+	it('passes a column at its half and stays put before', () => {
+		expect(pannedDays(-49, 100)).toBe(0);
+		expect(pannedDays(-51, 100)).toBe(1);
+		expect(pannedDays(20, 100)).toBe(0);
+	});
+
+	it('does nothing without a width', () => {
+		expect(pannedDays(50, 0)).toBe(0);
 	});
 });

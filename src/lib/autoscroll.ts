@@ -25,3 +25,11 @@ export function edgeVelocity(
 	if (fromBottom < edge) return maxStep * (1 - Math.max(0, fromBottom) / edge);
 	return 0;
 }
+
+/**
+ * How many days a grid held and pulled `dx` pixels sideways has moved: one per
+ * column's width, a column passing at its half. Pulled left, later days come.
+ */
+export function pannedDays(dx: number, column: number): number {
+	return column > 0 ? -Math.round(dx / column) || 0 : 0;
+}

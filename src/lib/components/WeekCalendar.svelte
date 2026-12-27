@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends { id: string; date: string; time: string }">
-	import { edgeVelocity } from '$lib/autoscroll';
+	import { edgeVelocity, pannedDays } from '$lib/autoscroll';
 	import { portal } from '$lib/portal';
 	import { dayLanes, laneKey, type DayLanes, type LaneBox } from '$lib/lanes';
 	import { general } from '$lib/stores/general.svelte';
@@ -559,6 +559,64 @@
 		over = hit?.dataset.cell ?? null;
 	}
 
+	/* ---- the middle mouse button ----
+	 *
+	 * Takes hold of the grid, as in the Jestr-Planner: sideways it pulls other
+	 * days into view, one per column's width, and up or down it scrolls
+	 * whatever scrolls here — the grid, or the page round it with `allHours` —
+	 * since the browser's own middle-button scrolling is held back for it.
+	 */
+	let calendarEl = $state<HTMLElement | null>(null);
+	let panning = $state(false);
+	let pan: { pointerId: number; x: number; y: number; from: Date; column: number; box: Element | null; top: number } | null = null;
+
+	const pansFrom = (event: MouseEvent) => event.button === 1 && !dragging && !(event.target as Element).closest('a, select');
+
+	/** The nearest thing round the grid's cells that has more to show above or below. */
+	function scrollsDown(): Element | null {
+		for (let el: Element | null = scroller; el; el = el.parentElement) {
+			if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+		}
+		return null;
+	}
+
+	function startPan(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || !pansFrom(event) || !calendarEl) return;
+		const heads = [...calendarEl.querySelectorAll<HTMLElement>('.dayhead')];
+		const box = scrollsDown();
+		pan = {
+			pointerId: event.pointerId,
+			x: event.clientX,
+			y: event.clientY,
+			from: weekStart,
+			column: heads.reduce((sum, head) => sum + head.offsetWidth, 0) / Math.max(1, heads.length),
+			box,
+			top: box?.scrollTop ?? 0
+		};
+		panning = true;
+		closeTip();
+		picker = null;
+		try {
+			calendarEl.setPointerCapture(event.pointerId);
+		} catch {
+			// No live pointer to capture (a synthetic event).
+		}
+	}
+
+	function movePan(event: PointerEvent) {
+		if (!pan || event.pointerId !== pan.pointerId) return;
+		if (pan.box) pan.box.scrollTop = pan.top - (event.clientY - pan.y);
+		if (!rolling) return;
+		const next = addDays(pan.from, pannedDays(event.clientX - pan.x, pan.column));
+		if (isoDate(next) !== isoDate(weekStart)) weekStart = next;
+	}
+
+	function endPan(event: PointerEvent) {
+		if (!pan || event.pointerId !== pan.pointerId) return;
+		pan = null;
+		panning = false;
+	}
+
 	/* ---- where the card would land ----
 	 *
 	 * A label beside the held card naming the slot under the pointer, in
@@ -744,7 +802,7 @@
 	let tipTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function openTip(event: MouseEvent, items: T[]) {
-		if (dragging) return;
+		if (dragging || panning) return;
 		const node = event.currentTarget as HTMLElement;
 		closeTip();
 		tipTimer = setTimeout(() => {
@@ -1081,8 +1139,16 @@
 								</div>
 {/snippet}
 
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="calendar card"
+	class:panning
+	bind:this={calendarEl}
+	onpointerdown={startPan}
+	onpointermove={movePan}
+	onpointerup={endPan}
+	onlostpointercapture={endPan}
+	onmousedown={(e) => pansFrom(e) && e.preventDefault()}
 	class:zoned={Boolean(zone)}
 	class:dragging={Boolean(dragging)}
 	class:many={dayCount > 10}
@@ -1409,6 +1475,12 @@
 
 	.calendar.zoned {
 		--gutter: 132px;
+	}
+
+	.calendar.panning,
+	.calendar.panning :global(*) {
+		cursor: grabbing !important;
+		user-select: none;
 	}
 
 	.calendar.dragging {
