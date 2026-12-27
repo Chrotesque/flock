@@ -37,7 +37,6 @@
 		brandName,
 		releases,
 		links,
-		creating = false,
 		onchanged
 	}: {
 		open?: boolean;
@@ -47,8 +46,6 @@
 		releases: Release[];
 		/** The brand's uploads: which test and submission each is in. */
 		links: TestLink[];
-		/** Opens on the form for a new test. */
-		creating?: boolean;
 		/** After videos were put in or taken out: the Dashboard re-reads its uploads. */
 		onchanged?: () => void;
 	} = $props();
@@ -64,17 +61,15 @@
 	let error = $state('');
 	let busy = $state(false);
 
-	// Each opening: the form when asked for, else the first running test open.
+	// Each opening: every test folded; the form while there is none yet.
 	$effect(() => {
 		if (!open) return;
 		now = Date.now();
-		making = creating || untrack(() => tests.length === 0);
+		making = untrack(() => tests.length === 0);
 		editing = '';
+		expanded = '';
 		adding = '';
 		error = '';
-	});
-	$effect(() => {
-		if (open && !expanded && tests.length) expanded = tests[0].id;
 	});
 
 	const comparisons = $derived(

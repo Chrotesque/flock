@@ -11,9 +11,10 @@ import {
 	projectPace,
 	quotaToday,
 	readQuotaHistory,
-	refreshDue,
+	refreshState,
 	resetsIn,
 	secondsWords,
+	shareWords,
 	stopLines,
 	stopToday,
 	stopWords
@@ -94,34 +95,34 @@ describe('quotaToday', () => {
 });
 
 describe('the stops and the Refresh button', () => {
-	const read = (minutesAgo: number) => new Date(NOW - minutesAgo * MIN).toISOString();
-
-	it('turns red once the automatic reads stopped and the numbers are five minutes old', () => {
-		expect(refreshDue(status({ stopped: 'auto', polledAt: read(4) }), NOW)).toBe(false);
-		expect(refreshDue(status({ stopped: 'auto', polledAt: read(5) }), NOW)).toBe(true);
+	it('fills the ring up to the automatic stop', () => {
+		const spent = (units: number, over = {}) => status({ quota: { day: '2026-10-22', units, kinds: {}, uploads: 0 }, ...over });
+		expect(refreshState(spent(2000), NOW)).toEqual({ state: 'running', progress: 0.25 });
+		// Edits can take the day past it before the worker says it stopped.
+		expect(refreshState(spent(8100), NOW)).toEqual({ state: 'running', progress: 1 });
+		expect(refreshState(spent(2000, { budget: 0 }), NOW).progress).toBeNull();
+		expect(refreshState(null, NOW)).toEqual({ state: 'running', progress: null });
 	});
 
-	it('goes grey for five minutes when pressed, whether or not the read came', () => {
-		const old = status({ stopped: 'auto', polledAt: read(20) });
-		expect(refreshDue(old, NOW, NOW - 2 * MIN)).toBe(false);
-		expect(refreshDue(old, NOW, NOW - 6 * MIN)).toBe(true);
+	it('asks for a press once the automatic reads stop, and for none past the ceiling', () => {
+		expect(refreshState(status({ stopped: 'auto' }), NOW).state).toBe('manual');
+		expect(refreshState(status({ stopped: 'ceiling' }), NOW).state).toBe('full');
+		expect(refreshState(status({ stopped: 'exhausted' }), NOW).state).toBe('full');
 	});
 
-	it('stays grey while the reads run, past the ceiling, and for a stop said yesterday', () => {
-		expect(refreshDue(status({ polledAt: read(20) }), NOW)).toBe(false);
-		expect(refreshDue(status({ stopped: 'ceiling', polledAt: read(20) }), NOW)).toBe(false);
-		const yesterday = status({ stopped: 'auto', polledAt: read(600), quota: { day: '2026-10-21', units: 8000, kinds: {}, uploads: 0 } });
+	it('starts over with the new day, whatever was said yesterday', () => {
+		const yesterday = status({ stopped: 'ceiling', quota: { day: '2026-10-21', units: 9000, kinds: {}, uploads: 0 } });
 		expect(stopToday(yesterday, NOW)).toBe('');
-		expect(refreshDue(yesterday, NOW)).toBe(false);
+		expect(refreshState(yesterday, NOW)).toEqual({ state: 'running', progress: 0 });
 	});
 
 	it('says which stop holds and when it lifts, a line each', () => {
 		const q = quotaToday(status({ ceiling: 9490 }), NOW)!;
 		expect(stopLines('', q, NOW)).toEqual([]);
-		const [auto, refresh, resumes, ...more] = stopLines('auto', q, NOW);
+		const [auto, refresh, resets, ...more] = stopLines('auto', q, NOW);
 		expect(auto).toBe('Automatic reads stopped at 8,000 units');
 		expect(refresh).toBe('Refresh still reads until 9,490 units');
-		expect(resumes).toMatch(/^Resumes in 4h 36m at \S/);
+		expect(resets).toMatch(/^Resets in 4h 36m at \S/);
 		expect(more).toEqual([]);
 		expect(stopLines('ceiling', q, NOW)[0]).toBe('Reads stopped at 9,490 units');
 		expect(stopLines('exhausted', q, NOW)[0]).toBe("YouTube says today's quota is used up");
@@ -130,8 +131,8 @@ describe('the stops and the Refresh button', () => {
 	it('counts the last hour in minutes', () => {
 		const q = quotaToday(status(), NOW)!;
 		const reset = nextPacificMidnight(NOW);
-		expect(stopLines('auto', q, reset - 29 * MIN)[2]).toMatch(/^Resumes in 29 minutes at /);
-		expect(stopLines('auto', q, reset - 20_000)[2]).toMatch(/^Resumes in 1 minute at /);
+		expect(stopLines('auto', q, reset - 29 * MIN)[2]).toMatch(/^Resets in 29 minutes at /);
+		expect(stopLines('auto', q, reset - 20_000)[2]).toMatch(/^Resets in 1 minute at /);
 		expect(resetsIn(reset - 29 * MIN)).toBe('29m');
 		expect(resetsIn(reset - 60 * MIN)).toBe('1h 0m');
 		expect(resetsIn(NOW)).toBe('4h 36m');
@@ -140,7 +141,7 @@ describe('the stops and the Refresh button', () => {
 	it('puts the lines in one run as sentences', () => {
 		const q = quotaToday(status(), NOW)!;
 		expect(stopWords('', q, NOW)).toBe('');
-		expect(stopWords('auto', q, NOW)).toMatch(/^Automatic reads stopped at 8,000 units\. Refresh still reads until 9,000 units\. Resumes in .+\.$/);
+		expect(stopWords('auto', q, NOW)).toMatch(/^Automatic reads stopped at 8,000 units\. Refresh still reads until 9,000 units\. Resets in .+\.$/);
 	});
 });
 
@@ -222,5 +223,19 @@ describe('the history of what the units went on', () => {
 		expect(by.move).toMatchObject({ today: 0, typical: 0, most: 255 });
 		expect(by.playlist).toMatchObject({ typical: 0, most: 100 });
 		expect(rows.some((r) => r.kind === 'other')).toBe(false);
+	});
+});
+
+describe('the share of the day', () => {
+	it('is whole percent, never rounded up to a limit not reached', () => {
+		expect(shareWords(1993, 9490)).toBe('21%');
+		expect(shareWords(9489, 9490)).toBe('99%');
+		expect(shareWords(9490, 9490)).toBe('100%');
+	});
+
+	it('says a few units are more than none', () => {
+		expect(shareWords(18, 9490)).toBe('<1%');
+		expect(shareWords(0, 9490)).toBe('0%');
+		expect(shareWords(5, 0)).toBe('0%');
 	});
 });

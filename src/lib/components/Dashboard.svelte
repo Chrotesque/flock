@@ -95,7 +95,7 @@
 		subscribeTargets,
 		toDashboardVideo
 	} from '$lib/repo';
-	import { UPLOADS_A_DAY, quotaToday, refreshDue, resetsIn, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
+	import { UPLOADS_A_DAY, quotaToday, refreshState, resetsIn, shareWords, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
 	import { formatBytes, formatDuration, shortCount } from '$lib/format';
 	import StatBoxCard from './StatBoxCard.svelte';
 	import { statBoxes } from '$lib/stores/statboxes.svelte';
@@ -314,15 +314,30 @@
 	}
 
 	/* Refresh. Once the day's units stop YouTube's automatic reads (the stats
-	 * budget), it also asks the worker to read every channel now, and it turns
-	 * red when those numbers are five minutes old (youtubequota.ts). A press
-	 * greys it for five minutes, whether or not the read comes. */
-	let refreshPressedAt = $state(0);
+	 * budget), it also asks the worker to read every channel now. The button
+	 * shows how far the day is (youtubequota.ts `refreshState`): a ring filling
+	 * up to that stop, yellow after it, red and dead once a press would read
+	 * nothing either. */
 	let refreshing = $state(false);
-	const refreshRed = $derived(refreshDue(status, now, refreshPressedAt));
+	const refreshLook = $derived(refreshState(status, now));
+	const refreshWords = $derived.by(() => {
+		const quota = quotaToday(status, now);
+		const n = (v: number | undefined) => (v ?? 0).toLocaleString();
+		if (refreshLook.state === 'full') {
+			const why = `YouTube is not read again today: ${n(quota?.units)} units are used. Resets in ${resetsIn(now)}`;
+			return { label: `Refresh is off. ${why}`, title: why };
+		}
+		if (refreshLook.state === 'manual') {
+			return {
+				label: "Refresh: YouTube's automatic reads have stopped for today",
+				title: `YouTube's automatic reads stopped at ${n(quota?.budget)} units. Press to read its numbers now, and reset the change markers`
+			};
+		}
+		const used = refreshLook.progress === null ? '' : `. The ring: ${n(quota?.units)} of the ${n(quota?.budget)} units YouTube is read by itself with today`;
+		return { label: 'Refresh', title: `Read everything again, and reset the change markers${used}` };
+	});
 
 	async function onRefresh() {
-		refreshPressedAt = Date.now();
 		if (stopToday(status, Date.now()) === 'auto') {
 			refreshing = true;
 			try {
@@ -507,41 +522,11 @@
 		const test = formatTests.byId(testOf(r));
 		return test && test.status === 'active' && test.brand === brands.currentId ? test : null;
 	}
-	let testMenu = $state(false);
 	let testOverview = $state(false);
-	let testCreating = $state(false);
-
-	function pressFormatTest() {
-		if (brandTestList.length === 0) {
-			testCreating = true;
-			testOverview = true;
-		} else testMenu = !testMenu;
-	}
-
-	function openOverview() {
-		testMenu = false;
-		testCreating = false;
-		testOverview = true;
-	}
-
-	$effect(() => {
-		if (!testMenu) return;
-		const close = (e: PointerEvent) => {
-			if (!(e.target as HTMLElement | null)?.closest('.ftwrap')) testMenu = false;
-		};
-		const esc = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
-				e.stopPropagation();
-				testMenu = false;
-			}
-		};
-		window.addEventListener('pointerdown', close, true);
-		window.addEventListener('keydown', esc, true);
-		return () => {
-			window.removeEventListener('pointerdown', close, true);
-			window.removeEventListener('keydown', esc, true);
-		};
-	});
+	const runningTests = $derived(brandTestList.filter((t) => t.status === 'active'));
+	// Only running tests tint their rows: without one the switch has nothing to do.
+	const testsShown = $derived(runningTests.length > 0 && general.value.showFormatTests);
+	const testCounts = $derived(`${runningTests.length} running, ${brandTestList.length - runningTests.length} completed`);
 
 	// The timeframe (the filter's days) is cut first, so the list follows it:
 	// its rows and totals, the counts in the filter, and the peers "usual" is
@@ -992,6 +977,8 @@
 
 	/** The status popup kept open by a click, so the TikTok sign-in in it is easy to reach. */
 	let statusPinned = $state(false);
+	/** What YouTube's units went on, under its line in the popup: folded until asked for. */
+	let costsOpen = $state(false);
 
 	/** One platform's part of a sum, or of the total row's sum. */
 	function cellPart(posts: Post[], col: CellCol, p: StatPlatform): string {
@@ -1594,6 +1581,8 @@
 		error: string;
 		detail: string;
 		limit: { used: number; total: number; words: string } | null;
+		/** The limit's share in words instead of a bar: YouTube's, whose line is long. */
+		share?: string;
 		note: string;
 		/** YouTube's only: what the day's units went on, and the uploads' own count. */
 		costs?: { rows: QuotaRow[]; uploads: number | null };
@@ -1608,7 +1597,7 @@
 		if (ytBeat && inView('youtube')) {
 			const { quota } = ytBeat;
 			// Until a stop holds, the row itself says when the day starts over.
-			const words = `units used today${ytBeat.stop ? '' : `, resets in ${resetsIn(now)}`}`;
+			const words = `used today${ytBeat.stop ? '' : `, resets in ${resetsIn(now)}`}`;
 			const limit = { used: quota.units, total: quota.ceiling, words };
 			lines.push({
 				platform: 'youtube',
@@ -1618,6 +1607,7 @@
 				error: ytBeat.error,
 				detail: ytBeat.detail,
 				limit,
+				share: shareWords(quota.units, quota.ceiling),
 				note: stopLines(ytBeat.stop, quota, now).join('\n'),
 				costs: { rows: quota.rows, uploads: quota.uploads }
 			});
@@ -2322,54 +2312,6 @@
 				{#if hiddenVideos.error}<span class="bad">Not saved: {hiddenVideos.error}</span>{/if}
 			</p>
 		{/if}
-		{#if testsOn && !editing}
-			<!-- Format tests: centred in the room between the brands and Ratio View. -->
-			<div class="ftslot">
-				<div class="ftwrap">
-					<button
-						class="ftbutton"
-						class:on={testMenu || testOverview}
-						aria-haspopup={brandTestList.length ? 'menu' : 'dialog'}
-						aria-expanded={brandTestList.length ? testMenu : undefined}
-						title={brandTestList.length
-							? 'Format tests: the overview, and whether their videos are tinted'
-							: 'Make a format test: videos made differently on purpose, compared with the rest'}
-						onclick={pressFormatTest}
-					>
-						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-							<path d="M6 1.8h4M6.6 1.8v4.1L2.6 12.6a1.1 1.1 0 0 0 1 1.6h8.8a1.1 1.1 0 0 0 1-1.6L9.4 5.9V1.8" />
-							<path d="M4.4 9.6h7.2" />
-						</svg>
-						Format Test
-						{#if brandTestList.some((t) => t.status === 'active')}
-							<span class="ftdots" aria-hidden="true">
-								{#each brandTestList.filter((t) => t.status === 'active').slice(0, 4) as t (t.id)}
-									<i style:background={colourHex(t.colour)}></i>
-								{/each}
-							</span>
-						{/if}
-					</button>
-					{#if testMenu}
-						<div class="ftmenu" role="menu" aria-label="Format tests">
-							<button class="ftover" role="menuitem" onclick={openOverview}>Overview</button>
-							<button
-								class="fttoggle"
-								role="menuitemcheckbox"
-								aria-checked={general.value.showFormatTests}
-								onclick={() => general.setShowFormatTests(!general.value.showFormatTests)}
-							>
-								<span class="track" aria-hidden="true"><span class="knob"></span></span>
-								Show format tests
-							</button>
-							<p class="ftnote">
-								{brandTestList.filter((t) => t.status === 'active').length} running ·
-								{brandTestList.filter((t) => t.status === 'completed').length} completed
-							</p>
-						</div>
-					{/if}
-				</div>
-			</div>
-		{/if}
 		{#if testOverview}
 			<FormatTestOverview
 				bind:open={testOverview}
@@ -2377,11 +2319,51 @@
 				brandName={brands.current?.name ?? ''}
 				{releases}
 				links={testLinks}
-				creating={testCreating}
 				onchanged={() => void dashData.refreshTargets()}
 			/>
 		{/if}
 		<div class="aside">
+			<!-- Format tests, built like Ratio View's box: the switch tints the running
+			     tests' videos, the dots are their colours, the pencil opens the overview.
+			     Left out while editing, when its line takes that room. -->
+			{#if testsOn && !editing}
+				<div class="ratiobox" class:on={testsShown}>
+					<button
+						class="ratioswitch"
+						role="switch"
+						aria-checked={testsShown}
+						disabled={runningTests.length === 0}
+						title={runningTests.length === 0
+							? 'No format test is running for this brand. The pencil makes one'
+							: `${testsShown ? "Take the format tests' colours off their videos" : "Tint each format test's videos in its colour"} (${testCounts})`}
+						onclick={() => general.setShowFormatTests(!general.value.showFormatTests)}
+					>
+						<span class="track" aria-hidden="true"><span class="knob"></span></span>
+						Format Test
+						{#if runningTests.length > 0}
+							<span class="ftdots" aria-hidden="true">
+								{#each runningTests.slice(0, 4) as t (t.id)}
+									<i style:background={colourHex(t.colour)}></i>
+								{/each}
+							</span>
+						{/if}
+					</button>
+					<button
+						class="ftedit"
+						class:on={testOverview}
+						aria-haspopup="dialog"
+						aria-label="Format tests: overview"
+						title={brandTestList.length
+							? `Format tests: compare, make and edit them (${testCounts})`
+							: 'Make a format test: videos made differently on purpose, compared with the rest'}
+						onclick={() => (testOverview = true)}
+					>
+						<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+							<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
+						</svg>
+					</button>
+				</div>
+			{/if}
 			<!-- Ratio View: a switch, and once it is on, beside it in the same box, the
 			     platforms it shows — each added or taken out with a click. The box grows
 			     to the left; its right edge stays where it is. -->
@@ -2418,6 +2400,31 @@
 					{/each}
 				</div>
 			</div>
+			<button
+				class="btn icon edit"
+				class:armed={editArmed}
+				class:on={editing}
+				class:called={Boolean(menuRow) && !editing}
+				aria-pressed={editing}
+				aria-label={editing ? 'Stop editing' : editArmed ? 'Press again to edit' : 'Edit'}
+				onclick={onEditClick}
+				onblur={disarmEdit}
+				title={editing
+					? 'Stop editing'
+					: editArmed
+						? 'Press again to edit'
+						: `Rename, hide or comment on videos with a right-click${marksJestr ? ', mark Jestr campaigns' : ''} (press twice)`}
+			>
+				{#if editing}
+					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect class="fill" x="3.5" y="3.5" width="9" height="9" rx="1.5" /></svg>
+				{:else if editArmed}
+					<span class="ask" aria-hidden="true">?</span>
+				{:else}
+					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+						<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
+					</svg>
+				{/if}
+			</button>
 			<!-- When each platform was read and what is left of the day, behind one
 			     icon coloured by the worst of it; hover or focus shows the lines. -->
 			{#if statusLines.length > 0}
@@ -2449,12 +2456,21 @@
 										<p class="serror" title={line.detail}>{line.error}</p>
 									{/if}
 									{#if line.limit}
-										<p class="slimit">
-											<span class="meter {limitLevel(line.limit.used, line.limit.total)}"
-												><i style:width="{Math.min(100, (line.limit.used / line.limit.total) * 100)}%"></i></span
-											>
-											{big(line.limit.used)} of {big(line.limit.total)} {line.limit.words}
-										</p>
+										{@const level = limitLevel(line.limit.used, line.limit.total)}
+										{#if line.share}
+											<p>
+												{big(line.limit.used)} of {big(line.limit.total)} units
+												<span class="share {level}">({line.share})</span>
+												{line.limit.words}
+											</p>
+										{:else}
+											<p class="slimit">
+												<span class="meter {level}"
+													><i style:width="{Math.min(100, (line.limit.used / line.limit.total) * 100)}%"></i></span
+												>
+												{big(line.limit.used)} of {big(line.limit.total)} {line.limit.words}
+											</p>
+										{/if}
 									{/if}
 									{#if line.note}
 										<p class="snote">{line.note}</p>
@@ -2463,28 +2479,42 @@
 										<TikTokSignin />
 									{/if}
 									{#if line.costs}
-										<!-- What the day's units went on: what each costs, and what it took today. -->
-										<div class="costs" role="table" aria-label="What today's units went on">
-											<div class="crow chead" role="row">
-												<span role="columnheader">Spent on</span>
-												<span role="columnheader">Costs</span>
-												<span role="columnheader">Today</span>
+										<!-- What the day's units went on, folded behind the arrow in the line. The press
+										     takes no focus, or the popup would stay open once the pointer leaves. -->
+										<button
+											class="costfold"
+											aria-expanded={costsOpen}
+											aria-controls="dash-costs"
+											aria-label={costsOpen ? 'Hide what the units went on' : 'Show what the units went on'}
+											title={costsOpen ? 'Hide what the units went on' : 'Show what the units went on'}
+											onmousedown={(e) => e.preventDefault()}
+											onclick={() => (costsOpen = !costsOpen)}
+										>
+											<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d={costsOpen ? 'M5 0 10 6H0Z' : 'M0 0h10L5 6Z'} /></svg>
+										</button>
+										{#if costsOpen}
+											<div class="costs" id="dash-costs" role="table" aria-label="What today's units went on">
+												<div class="crow chead" role="row">
+													<span role="columnheader">Spent on</span>
+													<span role="columnheader">Costs</span>
+													<span role="columnheader">Today</span>
+												</div>
+												{#each line.costs.rows as row (row.kind)}
+													<div class="crow" class:none={row.units === 0} role="row">
+														<span role="cell">{row.label}</span>
+														<span role="cell">{row.cost}</span>
+														<span role="cell">{whole.format(row.units)}</span>
+													</div>
+												{/each}
+												{#if line.costs.uploads !== null}
+													<div class="crow uploads" class:none={line.costs.uploads === 0} role="row">
+														<span role="cell">Uploading a video</span>
+														<span role="cell">own allowance</span>
+														<span role="cell">{whole.format(line.costs.uploads)} of {UPLOADS_A_DAY}</span>
+													</div>
+												{/if}
 											</div>
-											{#each line.costs.rows as row (row.kind)}
-												<div class="crow" class:none={row.units === 0} role="row">
-													<span role="cell">{row.label}</span>
-													<span role="cell">{row.cost}</span>
-													<span role="cell">{whole.format(row.units)}</span>
-												</div>
-											{/each}
-											{#if line.costs.uploads !== null}
-												<div class="crow uploads" class:none={line.costs.uploads === 0} role="row">
-													<span role="cell">Uploading a video</span>
-													<span role="cell">own allowance</span>
-													<span role="cell">{whole.format(line.costs.uploads)} of {UPLOADS_A_DAY}</span>
-												</div>
-											{/if}
-										</div>
+										{/if}
 									{/if}
 								</div>
 							</div>
@@ -2498,7 +2528,7 @@
 								</span>
 								<div class="sbody">
 									<p class="shead">
-										<strong>Storage</strong>{#if brands.multiple}<em>All Brands</em>{/if}
+										<strong>Cloudflare R2 Storage</strong>{#if brands.multiple}<em>All Brands</em>{/if}
 										<span class="sread">checked {ago(storageLine.usage.checkedAt)}</span>
 									</p>
 									{#if storageLine.usage.error}
@@ -2519,42 +2549,22 @@
 				</div>
 			{/if}
 			<button
-				class="btn icon edit"
-				class:armed={editArmed}
-				class:on={editing}
-				class:called={Boolean(menuRow) && !editing}
-				aria-pressed={editing}
-				aria-label={editing ? 'Stop editing' : editArmed ? 'Press again to edit' : 'Edit'}
-				onclick={onEditClick}
-				onblur={disarmEdit}
-				title={editing
-					? 'Stop editing'
-					: editArmed
-						? 'Press again to edit'
-						: `Rename, hide or comment on videos with a right-click${marksJestr ? ', mark Jestr campaigns' : ''} (press twice)`}
+				class="btn icon refresh {refreshLook.state}"
+				class:ringed={refreshLook.progress !== null}
+				class:spinning={loading || refreshing}
+				onclick={onRefresh}
+				disabled={loading || refreshing || refreshLook.state === 'full'}
+				aria-label={refreshWords.label}
+				title={refreshWords.title}
 			>
-				{#if editing}
-					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect class="fill" x="3.5" y="3.5" width="9" height="9" rx="1.5" /></svg>
-				{:else if editArmed}
-					<span class="ask" aria-hidden="true">?</span>
-				{:else}
-					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-						<path d="M10.6 2.6 13.4 5.4 5.6 13.2H2.8V10.4zM9.1 4.1 11.9 6.9" />
+				{#if refreshLook.progress !== null}
+					<!-- The day's units, filling clockwise from the top up to the automatic reads' stop. -->
+					<svg class="ring" viewBox="0 0 32 32" aria-hidden="true">
+						<circle cx="16" cy="16" r="14.5" />
+						<circle class="used" cx="16" cy="16" r="14.5" pathLength="100" stroke-dasharray="{refreshLook.progress * 100} 200" />
 					</svg>
 				{/if}
-			</button>
-			<button
-				class="btn icon refresh"
-				class:spinning={loading || refreshing}
-				class:due={refreshRed}
-				onclick={onRefresh}
-				disabled={loading || refreshing}
-				aria-label={refreshRed ? "Refresh: YouTube's numbers are over 5 minutes old" : 'Refresh'}
-				title={refreshRed
-					? `YouTube's automatic reads stopped at ${status?.budget?.toLocaleString() ?? ''} units today, and its numbers are over 5 minutes old. Press to read them now, and reset the change markers`
-					: 'Read everything again, and reset the change markers'}
-			>
-				<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+				<svg class="glyph" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
 					<path d="M13.2 6.4A5.4 5.4 0 0 0 3.3 5.1M2.8 9.6a5.4 5.4 0 0 0 9.9 1.3" />
 					<path d="M3.1 2.4v2.9H6M12.9 13.6v-2.9H10" />
 				</svg>
@@ -3072,7 +3082,7 @@
 		margin-left: auto;
 	}
 
-	/* Ratio View's box, as tall as the icon buttons beside it: the switch, and
+	/* Ratio View's box (Format Test's too), as tall as the icon buttons beside it: the switch, and
 	   once on, the platforms after it — the box grows, its right edge staying. */
 	.ratiobox {
 		flex: none;
@@ -3234,7 +3244,7 @@
 		line-height: 1;
 	}
 
-	.refresh.spinning svg {
+	.refresh.spinning .glyph {
 		animation: spin 0.9s linear infinite;
 	}
 
@@ -3245,7 +3255,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.refresh.spinning svg {
+		.refresh.spinning .glyph {
 			animation: none;
 		}
 	}
@@ -3260,19 +3270,22 @@
 
 	.info.half,
 	.sline.half,
-	.meter.half {
+	.meter.half,
+	.share.half {
 		--level: #facc15;
 	}
 
 	.info.close,
 	.sline.close,
-	.meter.close {
+	.meter.close,
+	.share.close {
 		--level: #fb923c;
 	}
 
 	.info.bad,
 	.sline.bad,
-	.meter.bad {
+	.meter.bad,
+	.share.bad {
 		--level: #ef4444;
 	}
 
@@ -3418,14 +3431,46 @@
 		background: var(--level);
 	}
 
+	/* The share of a limit, coloured once it is worth a look, as the bars are. */
+	.share.half,
+	.share.close,
+	.share.bad {
+		color: var(--level);
+	}
+
+	/* The line above the costs, broken in the middle by the arrow that unfolds them. */
+	.costfold {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		height: 16px;
+		padding: 0;
+		color: var(--text-faint);
+	}
+
+	.costfold::before,
+	.costfold::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--border);
+	}
+
+	.costfold svg {
+		flex: none;
+		fill: currentColor;
+	}
+
+	.costfold:hover {
+		color: var(--text);
+	}
+
 	/* YouTube's units by what they went on: one grid, the rows its contents. */
 	.costs {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto auto;
 		gap: 2px 14px;
-		margin-top: 4px;
-		padding-top: 7px;
-		border-top: 1px solid var(--border);
 		font-size: 11.5px;
 	}
 
@@ -3451,15 +3496,57 @@
 		padding-top: 5px;
 	}
 
-	/* Refresh, once the automatic YouTube reads have stopped and the numbers aged. */
-	.refresh.due {
+	/* The automatic reads have stopped: only a press reads YouTube now. */
+	.refresh.manual {
+		color: var(--warn);
+		border-color: var(--warn);
+		background: color-mix(in srgb, var(--warn) 12%, transparent);
+	}
+
+	.refresh.manual:hover:not(:disabled) {
+		color: #fcd34d;
+	}
+
+	/* Nothing reads YouTube until the reset, so there is nothing to press. */
+	.refresh.full,
+	.refresh.full:disabled {
 		color: #ef4444;
 		border-color: #ef4444;
 		background: color-mix(in srgb, #ef4444 12%, transparent);
+		opacity: 1;
+		cursor: not-allowed;
 	}
 
-	.refresh.due:hover:not(:disabled) {
-		color: #ff6b6b;
+	/* The ring takes the border's place, and the arrows make room for it. */
+	.refresh.ringed {
+		position: relative;
+		border-color: transparent;
+		background: none;
+	}
+
+	.refresh.ringed .glyph {
+		width: 12px;
+		height: 12px;
+	}
+
+	.refresh .ring {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		transform: rotate(-90deg);
+	}
+
+	/* On the circles: the icons' own stroke is set on every svg here. */
+	.refresh .ring circle {
+		fill: none;
+		stroke: var(--border-strong);
+		stroke-width: 2;
+	}
+
+	.refresh .ring .used {
+		stroke: var(--text-dim);
+		transition: stroke-dasharray 0.4s ease;
 	}
 
 	.banner {
@@ -3852,6 +3939,11 @@
 		box-shadow: 0 0 0 3px rgba(255, 46, 138, 0.25);
 	}
 
+	/* 50px clear on both sides (with the row's 8px gap): Ratio View before it, the status after. */
+	.icon.edit {
+		margin: 0 42px;
+	}
+
 	.edit.on {
 		background: var(--accent-grad);
 		border-color: transparent;
@@ -4008,47 +4100,27 @@
 		font-weight: 560;
 	}
 
-	/* The format test button, centred in the room between the brands and Ratio View. */
-	.ftslot {
-		flex: 1 1 0;
-		min-width: max-content;
-		display: flex;
-		justify-content: center;
-	}
-
-	.ftwrap {
-		position: relative;
-	}
-
-	.ftbutton {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		height: 32px;
-		padding: 0 13px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
+	.ftedit {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 31px;
+		height: 30px;
+		border-left: 1px solid var(--border-strong);
 		color: var(--text-dim);
-		font: inherit;
-		font-size: 12px;
-		cursor: pointer;
-		transition: border-color 0.15s, color 0.15s;
 	}
 
-	.ftbutton svg {
+	.ftedit:hover,
+	.ftedit.on {
+		color: var(--text);
+	}
+
+	.ftedit svg path {
 		fill: none;
 		stroke: currentColor;
-		stroke-width: 1.4;
+		stroke-width: 1.5;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-
-	.ftbutton:hover,
-	.ftbutton:focus-visible,
-	.ftbutton.on {
-		border-color: var(--pink);
-		color: var(--text);
 	}
 
 	.ftdots {
@@ -4060,62 +4132,6 @@
 		width: 7px;
 		height: 7px;
 		border-radius: 50%;
-	}
-
-	.ftmenu {
-		position: absolute;
-		top: calc(100% + 6px);
-		left: 50%;
-		transform: translateX(-50%);
-		min-width: 210px;
-		padding: 6px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-		box-shadow: var(--shadow);
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		z-index: 20;
-	}
-
-	.ftover,
-	.fttoggle {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		padding: 7px 10px;
-		border: 0;
-		border-radius: 6px;
-		background: none;
-		color: var(--text);
-		font: inherit;
-		font-size: 12.5px;
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.ftover:hover,
-	.fttoggle:hover,
-	.ftover:focus-visible,
-	.fttoggle:focus-visible {
-		background: var(--surface-3);
-	}
-
-	.fttoggle[aria-checked='true'] .track {
-		background: var(--accent-grad);
-		border-color: transparent;
-	}
-
-	.fttoggle[aria-checked='true'] .knob {
-		transform: translateX(13px);
-		background: #fff;
-	}
-
-	.ftnote {
-		margin: 4px 10px 2px;
-		font-size: 11px;
-		color: var(--text-faint);
 	}
 
 	/* A group's colour (a local scope's, see extensions.ts) washes its rows. */

@@ -15,8 +15,6 @@ import type { StatsStatus } from './types';
 export const GOOGLE_UNITS = 10_000;
 /** Uploads a day, a bucket of their own. */
 export const UPLOADS_A_DAY = 100;
-/** Stopped automatic reads this old turn the Refresh button red. */
-export const REFRESH_STALE_MS = 5 * 60_000;
 
 /** What each kind of work costs, in the worker's order (QUOTA_KINDS). */
 export const KINDS: { kind: string; label: string; cost: string }[] = [
@@ -103,23 +101,33 @@ export function quotaToday(status: StatsStatus | null | undefined, now: number):
 	return { units, rows, uploads, budget, ceiling };
 }
 
+/** The share of the day's units spent, "21%"; "<1%" rather than nothing for a few. */
+export function shareWords(units: number, ceiling: number): string {
+	if (!(ceiling > 0) || units <= 0) return '0%';
+	const share = (units / ceiling) * 100;
+	return share < 1 ? '<1%' : `${Math.floor(share)}%`;
+}
+
 /** Which stop holds today, if any: the worker's word, unless it was said on an earlier day. */
 export function stopToday(status: StatsStatus | null | undefined, now: number): '' | 'auto' | 'ceiling' | 'exhausted' {
 	if (!status?.stopped || !status.quota || status.quota.day !== pacificDay(now)) return '';
 	return status.stopped;
 }
 
-/**
- * Whether the Refresh button turns red: the automatic reads have stopped
- * for the day, the numbers are five minutes old, and Refresh was not pressed
- * in those five minutes. Past the ceiling a press would read nothing, so it
- * stays grey.
- */
-export function refreshDue(status: StatsStatus | null | undefined, now: number, pressedAt = 0): boolean {
-	if (stopToday(status, now) !== 'auto') return false;
-	const read = Date.parse(String(status?.polledAt ?? ''));
-	const last = Math.max(Number.isFinite(read) ? read : 0, pressedAt);
-	return now - last >= REFRESH_STALE_MS;
+export interface RefreshState {
+	/** Reads running by themselves; stopped, so only a press reads YouTube; or nothing reads it until the reset. */
+	state: 'running' | 'manual' | 'full';
+	/** How far the day is towards the automatic reads' stop, 0 to 1; null when not known. */
+	progress: number | null;
+}
+
+/** What the Dashboard's Refresh button shows: a ring that fills up to the automatic stop, then yellow, then red. */
+export function refreshState(status: StatsStatus | null | undefined, now: number): RefreshState {
+	const stop = stopToday(status, now);
+	if (stop) return { state: stop === 'auto' ? 'manual' : 'full', progress: null };
+	const quota = quotaToday(status, now);
+	if (!quota || quota.budget <= 0) return { state: 'running', progress: null };
+	return { state: 'running', progress: Math.min(1, Math.max(0, quota.units / quota.budget)) };
 }
 
 /** Whole minutes until the quota resets, never 0 while there is any time left. */
@@ -140,15 +148,15 @@ export function stopLines(stop: ReturnType<typeof stopToday>, quota: QuotaToday,
 	const at = new Date(nextPacificMidnight(now)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	const minutes = minutesToReset(now);
 	const wait = minutes >= 60 ? resetsIn(now) : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
-	const resumes = `Resumes in ${wait} at ${at}`;
+	const resets = `Resets in ${wait} at ${at}`;
 	const n = (v: number) => v.toLocaleString();
 	if (stop === 'auto') {
-		return [`Automatic reads stopped at ${n(quota.budget)} units`, `Refresh still reads until ${n(quota.ceiling)} units`, resumes];
+		return [`Automatic reads stopped at ${n(quota.budget)} units`, `Refresh still reads until ${n(quota.ceiling)} units`, resets];
 	}
 	if (stop === 'ceiling') {
-		return [`Reads stopped at ${n(quota.ceiling)} units`, 'The rest is kept for playlist adds, renames and Calendar edits', resumes];
+		return [`Reads stopped at ${n(quota.ceiling)} units`, 'The rest is kept for playlist adds, renames and Calendar edits', resets];
 	}
-	return ["YouTube says today's quota is used up", resumes];
+	return ["YouTube says today's quota is used up", resets];
 }
 
 /** The same as sentences in one run, where there is only a line for it. */
