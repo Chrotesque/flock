@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-27T14:15:45+01:00', version: '0.28.20', line: 'Changed: Planner > Post at' },
 	{ at: '2026-12-27T13:59:02+01:00', version: '0.28.19', line: 'Changed: Calendar > Format' },
 	{ at: '2026-12-27T13:48:07+01:00', version: '0.28.18', line: 'Changed: To finish > Brands' },
 	{ at: '2026-12-27T13:38:36+01:00', version: '0.28.17', line: 'Fixed: Edit > Jestr Tick' },
