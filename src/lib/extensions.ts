@@ -46,6 +46,8 @@ export interface ExtensionPage {
 	mark?: { viewBox: string; path: string };
 	/** Its place among the extension pages, lowest first; 100 when left out, and equal ones in extension order. */
 	order?: number;
+	/** It has a layout for a phone (stores/phone.svelte.ts), so it is in the phone's menu too; up to its edges there, 8px at the sides. */
+	phone?: boolean;
 	/** Smaller links under it, in this order. */
 	links?: ExtensionPageLink[];
 	/** The page itself, rendered in the content area. */

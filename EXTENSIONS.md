@@ -70,7 +70,8 @@ brands.enter('extension:hello', { mode: 'one' }); // 'one', 'many' or 'none'
 A page's `icon` is an SVG path stroked in a 24×24 box, or `logo` a filled one with
 its own viewBox. `links` adds smaller links under it: another `view` of the page (its address
 gets `&view=<view>`) or an `href` outside flock. `order` sets its place in the sidebar, lowest first (100 when left
-out).
+out). `phone: true` says the page has a layout for a phone (up to 640 pixels wide)
+and puts it in the menu there, which lists only such pages.
 
 The types, with every detail, are in [`src/lib/extensions.ts`](src/lib/extensions.ts).
 For stored settings, `getSetting` and `setSetting` in `src/lib/repo.ts` keep a

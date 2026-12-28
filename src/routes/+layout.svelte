@@ -241,10 +241,15 @@
 		}
 	];
 
-	/** The pages with a layout for a phone, in its menu. */
+	// The extensions' pages there are right now (extensions.ts `shown`).
+	const localPages = $derived(shownExtensionPages());
+
+	/** The pages with a layout for a phone, in its menu; an extension's says so itself (`phone`). */
 	const PHONE_PAGES = ['/dashboard', '/calendar'];
 	const phoneLinks = links.filter((link) => PHONE_PAGES.includes(link.href));
-	const pageName = $derived([...links, ...utilities].find((link) => isActive(link.href))?.label ?? 'Menu');
+	const pageName = $derived(
+		(isActive('/extensions') ? localPages.find((p) => isLocalActive(p.id))?.label : [...links, ...utilities].find((link) => isActive(link.href))?.label) ?? 'Menu'
+	);
 	let menuOpen = $state(false);
 
 	// Another page, Back included, closes it.
@@ -264,7 +269,7 @@
 	// loaded there opens the Dashboard. A link followed still shows its page.
 	afterNavigate((navigation) => {
 		if (NEEDS_SERVER || isActive('/dashboard')) return;
-		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect') && !PHONE_PAGES.some(isActive);
+		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect') && !PHONE_PAGES.some(isActive) && !onPhonePage;
 		if (page.url.searchParams.has('dashboard') || phoneStart) void goto(`${base}/dashboard`, { replaceState: true });
 	});
 
@@ -275,15 +280,15 @@
 		untrack(() => syncExtensions(on));
 	});
 
-	// The extensions' pages there are right now (extensions.ts `shown`).
-	const localPages = $derived(shownExtensionPages());
-
 	/** A local page's link: its own id in the address, or the first with none. */
 	function isLocalActive(id: string): boolean {
 		if (!isActive('/extensions')) return false;
 		const wanted = page.url.searchParams.get('page');
 		return localPages.some((p) => p.id === wanted) ? wanted === id : localPages[0]?.id === id;
 	}
+
+	/** An extension's page with a layout for a phone is open. */
+	const onPhonePage = $derived(localPages.some((p) => p.phone && isLocalActive(p.id)));
 
 	/** The view of a local page that is open, if one of its smaller links names it. */
 	function localView(local: ExtensionPage): string | undefined {
@@ -292,6 +297,18 @@
 		return local.links?.find((l) => l.view && l.view === wanted)?.view;
 	}
 </script>
+
+{#snippet localIcon(local: ExtensionPage, size: number)}
+	{#if local.logo}
+		<svg viewBox={local.logo.viewBox} width={size} height={size} aria-hidden="true">
+			<path d={local.logo.path} fill="currentColor" fill-rule="evenodd" />
+		</svg>
+	{:else}
+		<svg viewBox="0 0 24 24" width={size} height={size} fill="none" aria-hidden="true">
+			<path d={local.icon ?? EXTENSION_ICON} stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+		</svg>
+	{/if}
+{/snippet}
 
 <!-- The website's copy with no server named yet asks for one, and starts nothing else. -->
 {#if NEEDS_SERVER}
@@ -321,6 +338,18 @@
 										<path d={link.icon} stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
 									</svg>
 									<span class="text">{link.label}</span>
+								</a>
+							{/each}
+							{#each localPages.filter((p) => p.phone) as local (local.id)}
+								<a
+									href="{base}/extensions?page={encodeURIComponent(local.id)}"
+									class="navlink"
+									class:active={isLocalActive(local.id)}
+									aria-current={isLocalActive(local.id) ? 'page' : undefined}
+									onclick={() => (menuOpen = false)}
+								>
+									{@render localIcon(local, 20)}
+									<span class="text">{local.label}</span>
 								</a>
 							{/each}
 						</div>
@@ -358,21 +387,7 @@
 							class="navlink"
 							class:active={isLocalActive(local.id) && !localView(local)}
 						>
-							{#if local.logo}
-								<svg viewBox={local.logo.viewBox} width="18" height="18" aria-hidden="true">
-									<path d={local.logo.path} fill="currentColor" fill-rule="evenodd" />
-								</svg>
-							{:else}
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-									<path
-										d={local.icon ?? EXTENSION_ICON}
-										stroke="currentColor"
-										stroke-width="1.7"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									/>
-								</svg>
-							{/if}
+							{@render localIcon(local, 18)}
 							<span class="text">
 								{local.label}
 								<em>{local.hint ?? 'Extension'}</em>
@@ -520,7 +535,7 @@
 		<!-- The content area, clipped: the To finish panel the sidebar tile
 		     opens covers it (TodoPanel). -->
 		<div class="content" bind:this={content}>
-			<main class="scroll" class:flush={isActive('/dashboard')} class:whole={isActive('/calendar')} inert={todoPanel.open}>
+			<main class="scroll" class:flush={isActive('/dashboard') || onPhonePage} class:whole={isActive('/calendar')} inert={todoPanel.open}>
 				{@render children()}
 			</main>
 			<TodoPanel />
@@ -1155,8 +1170,8 @@
 			padding: 0;
 			background: rgba(6, 5, 12, 0.55);
 		}
-		/* Every pixel across goes to the Dashboard's list, and no padding on
-		   top, where the list's header sticks: a sticky header stops at the
+		/* Every pixel across goes to the Dashboard's list (an extension's page
+		   too), and no padding on top, where the list's header sticks: a sticky header stops at the
 		   padding's edge. The Dashboard keeps that room itself. */
 		main.flush {
 			padding: 0 8px 40px;
