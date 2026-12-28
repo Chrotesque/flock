@@ -75,6 +75,10 @@ folder, then:
 pnpm deploy
 ```
 
+Opened over https, the browser can install flock as an app with its own icon and
+window: the install button in Chrome's or Edge's address bar, *Add to Home
+Screen* on a phone.
+
 This builds the app and mirrors it into that folder. PocketBase serves it
 straight away, with no restart.
 
