@@ -21,6 +21,9 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-28T20:12:31+01:00', version: '0.28.33', line: 'Added: Phone > Calendar' },
+	{ at: '2026-12-28T20:12:31+01:00', version: '0.28.33', line: 'Added: Phone > Menu' },
+	{ at: '2026-12-28T20:12:31+01:00', version: '0.28.33', line: 'Changed: Phone > Dashboard' },
 	{ at: '2026-12-28T20:01:51+01:00', version: '0.28.32', line: 'Added: Install as an App' },
 	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Added: Dashboard > Hours' },
 	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Added: Dashboard > Renames' },

@@ -9,7 +9,8 @@
 	 * each platform's time, state and text, a title only where the platform
 	 * has one. A post on another day than the box names its day. In a
 	 * submission, every upload of it, in time order; a post gone from its
-	 * platform is a single line.
+	 * platform is a single line. The phone's Calendar shows it in a sheet
+	 * (`full`): larger, long texts opened by a tap, and a link to each post that is up.
 	 */
 	interface Post {
 		id: string;
@@ -28,6 +29,8 @@
 		paid?: boolean | null;
 		/** An Instagram trial reel; null where the brand has none. */
 		trial?: boolean | null;
+		/** Its address on the platform, for `full`; '' for none to open. */
+		link?: string;
 	}
 
 	let {
@@ -38,7 +41,8 @@
 		submission = 0,
 		jestr = null,
 		jestrLogo = null,
-		format = null
+		format = null,
+		full = false
 	}: {
 		posts: Post[];
 		date: string;
@@ -52,7 +56,12 @@
 		jestrLogo?: { viewBox: string; path: string } | null;
 		/** The format it tests, in the test's colour ('' for the usual way); null without format tests. */
 		format?: { name: string; colour: string } | null;
+		full?: boolean;
 	} = $props();
+
+	/** In the sheet a long text shows its first lines until asked for. */
+	const LONG = 180;
+	let whole = $state<Record<string, boolean>>({});
 
 	function day(iso: string): string {
 		const [y, m, d] = iso.split('-').map(Number);
@@ -60,6 +69,7 @@
 	}
 </script>
 
+<div class="tip" class:full>
 <div class="top">
 	<span class="when">{day(date)}</span>
 	{#if brand}
@@ -77,7 +87,7 @@
 	{@const hasTitle = PLATFORMS[post.platform].hasTitle}
 	<section class="post" class:gone={post.gone}>
 		<div class="head">
-			<PlatformIcon platform={post.platform} size={13} />
+			<PlatformIcon platform={post.platform} size={full ? 17 : 13} />
 			<span class="name">{PLATFORMS[post.platform].label}</span>
 			{#if typeof post.paid === 'boolean' && !post.gone}
 				<span class="mark" class:on={post.paid} role="img" aria-label={post.paid ? 'Marked as paid' : 'Not marked as paid'}>
@@ -111,7 +121,15 @@
 				<p class="title">{post.title || '(no title)'}</p>
 			{/if}
 			{#if post.description}
-				<p class="text" class:caption={!hasTitle}>{post.description}</p>
+				<p class="text" class:caption={!hasTitle} class:cut={full && post.description.length > LONG && !whole[post.id]}>{post.description}</p>
+			{/if}
+			{#if full && post.description.length > LONG}
+				<button class="more" aria-expanded={Boolean(whole[post.id])} onclick={() => (whole[post.id] = !whole[post.id])}>
+					{whole[post.id] ? 'Show less' : 'Show all'}
+				</button>
+			{/if}
+			{#if full && post.link}
+				<a class="open" href={post.link} target="_blank" rel="noopener noreferrer">Open on {PLATFORMS[post.platform].label} ↗</a>
 			{/if}
 		{/if}
 	</section>
@@ -134,6 +152,7 @@
 		{/if}
 	</div>
 {/if}
+</div>
 
 <style>
 	.top {
@@ -350,5 +369,100 @@
 		color: var(--text);
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
+	}
+
+	/* In the phone's sheet: read at arm's length. */
+	.full .when,
+	.full .brand {
+		font-size: 13px;
+	}
+
+	.full .product {
+		font-size: 15px;
+	}
+
+	.full .submission,
+	.full .foot {
+		font-size: 13px;
+	}
+
+	.full .post {
+		padding-top: 13px;
+		margin-top: 13px;
+	}
+
+	.full .head {
+		margin-bottom: 7px;
+	}
+
+	.full .name {
+		font-size: 14px;
+	}
+
+	.full .status {
+		font-size: 10px;
+	}
+
+	.full .later {
+		font-size: 12px;
+	}
+
+	.full .time {
+		font-size: 14px;
+		color: var(--text-dim);
+	}
+
+	.full .note {
+		font-size: 13px;
+	}
+
+	.full .title,
+	.full .text,
+	.full .text.caption {
+		display: block;
+		overflow-wrap: anywhere;
+		white-space: pre-line;
+	}
+
+	.full .title {
+		font-size: 15px;
+	}
+
+	.full .text,
+	.full .text.caption {
+		font-size: 14px;
+		line-height: 1.5;
+	}
+
+	/* Four lines, its line breaks folded. */
+	.full .text.cut {
+		display: -webkit-box;
+		white-space: normal;
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+	}
+
+	.more {
+		display: block;
+		min-height: 40px;
+		padding: 0;
+		font-size: 13.5px;
+		font-weight: 560;
+		color: var(--pink-soft);
+	}
+
+	.open {
+		display: inline-flex;
+		align-items: center;
+		min-height: 40px;
+		margin-top: 4px;
+		padding: 0 14px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		font-size: 13.5px;
+		font-weight: 560;
+		text-decoration: none;
+		color: var(--text);
 	}
 </style>

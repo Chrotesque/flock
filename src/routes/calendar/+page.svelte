@@ -1,5 +1,7 @@
 <script lang="ts">
 	import WeekCalendar from '$lib/components/WeekCalendar.svelte';
+	import PhoneCalendar from '$lib/components/PhoneCalendar.svelte';
+	import { phone } from '$lib/stores/phone.svelte';
 	import PostCard from '$lib/components/PostCard.svelte';
 	import DaysSelect from '$lib/components/DaysSelect.svelte';
 	import { EDIT_ICON, REFRESH_ICON } from '$lib/toolicons';
@@ -463,6 +465,12 @@
 		};
 	});
 
+	// A phone's browser stops a page out of sight, and the live updates with it:
+	// back in view, the schedule is read again.
+	function onVisible() {
+		if (phone.current && fresh && document.visibilityState === 'visible') void load();
+	}
+
 	let ofBrand = $derived(brands.all ? entries : entries.filter((entry) => brands.picked.includes(entry.brand)));
 
 	/**
@@ -503,9 +511,31 @@
 		if (entry.status === 'cancelled') return 'cancelled';
 		return entry.past ? 'past due' : '';
 	}
+
+	/** For a phone's row: only what is wrong or under way; the sheet says the rest. */
+	function flagOf(entry: Entry): { word: string; kind: 'bad' | 'warn' | 'busy' } | null {
+		const { note, noteKind } = moveNote(entry);
+		if (noteKind === 'busy') return { word: note.split(':')[0], kind: 'busy' };
+		if (noteKind === 'warn') return { word: 'Change refused', kind: 'warn' };
+		switch (statusLabel(entry)) {
+			case 'failed':
+				return { word: 'Failed', kind: 'bad' };
+			case 'past due':
+				return { word: 'Past due', kind: 'bad' };
+			case 'cancelled':
+				return { word: 'Cancelled', kind: 'warn' };
+			case 'uploading':
+				return { word: 'Uploading', kind: 'busy' };
+			case 'in the TikTok inbox':
+				return { word: 'In the TikTok inbox', kind: 'warn' };
+			default:
+				return null;
+		}
+	}
 </script>
 
 <svelte:window onkeydown={(e) => { if (linking && e.key === 'Escape') linking = null; }} />
+<svelte:document onvisibilitychange={onVisible} />
 <div class="page" class:linking={Boolean(linking)}>
 <OutdatedTab old={outdated} what="Schedule" {readAt} {now} updating={loading} />
 <DeviceGate what="The calendar">
@@ -517,6 +547,17 @@
 		{/if}
 		{#if !readAt}
 			{#if !error}<p class="banner">Loading…</p>{/if}
+		{:else if phone.current}
+			<PhoneCalendar
+				items={onGrid}
+				scope={brands.picked.join()}
+				groupOf={(entry) => entry.submission || entry.job}
+				product={(entry) => productLabel(entry.product)}
+				brandOf={(entry) => (labelBrands ? brandOf(entry) : '')}
+				{flagOf}
+				{now}
+				detail={uploadTip}
+			/>
 		{:else}
 			{#if linking}
 				<!-- Bottom right, over days still to come, which are mostly empty. -->
@@ -607,7 +648,7 @@
 	/>
 {/snippet}
 
-<!-- Hovering an upload's box: every post of that upload, wherever it sits. -->
+<!-- Hovering an upload's box, or a phone's tap on its row: every post of that upload, wherever it sits. -->
 {#snippet uploadTip(items: Entry[])}
 	{@const first = items[0]}
 	{@const posts = entries.filter((entry) => (first.submission ? entry.submission === first.submission : entry.job === first.job))}
@@ -615,13 +656,14 @@
 		date={first.date}
 		posts={[...posts]
 			.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at) || PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform))
-			.map((entry) => ({ ...entry, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry), ...marksOf(entry) }))}
+			.map((entry) => ({ ...entry, link: entry.draft ? '' : entry.remote_url, status: statusLabel(entry), gone: isGoneEntry(entry), ...moveNote(entry), ...marksOf(entry) }))}
 		brand={labelBrands ? brandOf(first) : ''}
 		product={productLabel(first.product)}
 		submission={submissionSize(first)}
 		jestr={jestrOn() ? isCampaignUpload(posts, jestrCampaigns.marks) : null}
 		jestrLogo={jestrMark()}
 		format={formatOf(posts)}
+		full={phone.current}
 	/>
 {/snippet}
 
@@ -1142,4 +1184,17 @@
 		color: var(--danger);
 	}
 
+	/* On a phone (stores/phone.svelte.ts, the same 640px) the page is the
+	   screen under the bar, edge to edge, and its list scrolls inside it. */
+	@media (max-width: 640px) {
+		.page {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+		}
+
+		.banner {
+			margin: 12px;
+		}
+	}
 </style>

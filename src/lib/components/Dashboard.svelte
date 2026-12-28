@@ -1778,6 +1778,12 @@
 	}
 
 	/** With its time, as a row says it: "Dec 28, 14:00". */
+	/** A phone's: "28.12, 14:00", short enough for the platforms beside it. */
+	const phoneDate = (at: number) => {
+		const d = new Date(at);
+		const pad = (n: number) => String(n).padStart(2, '0');
+		return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}, ${makeTime(d.getHours(), d.getMinutes())}`;
+	};
 	const releasedAt = (at: number) => `${released(at)}, ${makeTime(new Date(at).getHours(), new Date(at).getMinutes())}`;
 
 	const KIND_ONE: Record<string, string> = { short: 'Short', long: 'Long form', live: 'Live stream', other: 'Other' };
@@ -1922,6 +1928,7 @@
 	<span
 		class="num cell stack {cls}"
 		class:main
+		class:some={key === 'comments' && (row.comments ?? 0) > 0}
 		class:up={change > 0}
 		class:down={change < 0}
 		title={pops ? undefined : title || undefined}
@@ -2756,7 +2763,7 @@
 	     each carries its column's class, so the narrower lists can leave some out. -->
 	<!-- On a phone (`.mline`, `.mdate`, drawn only there) a row is two lines: the
 	     thumbnail, product and title across the whole width, and under them the
-	     release date where the title column stands, beside the sums. -->
+	     release and its platforms where the title column stands, beside the sums. -->
 	<section
 		class="card list"
 		class:ratio={ratioView}
@@ -2818,12 +2825,16 @@
 									>{/if}</span
 							>
 							{#if phone.current}{@render commentMark(r)}{/if}
+							{#if visibility !== 'public'}<span class="mnote priv {visibility}">{visibility}</span>{/if}
+							{#if r.hidden}<span class="mnote hid">hidden</span>{/if}
 						</span>
 						<span
 							class="mdate cell"
 							title="{new Date(r.at).toLocaleString()} · {span(now - r.at)} ago{r.group ? ` · ${r.group}` : ''}"
-							>{released(r.at)}{#if visibility !== 'public'}<span class="priv {visibility}"> · {visibility}</span
-								>{/if}{#if r.hidden}<span class="hid"> · hidden</span>{/if}</span
+							>{phoneDate(r.at)} -
+							<span class="micons"
+								>{#each view.platforms.filter((p) => r.posts[p]) as p (p)}<PlatformIcon platform={p} size={12} />{/each}</span
+							></span
 						>
 						{#each columns as col (col)}{@render (ratioView ? ratioCell : rowCell)(col, row)}{/each}
 					</button>
@@ -5429,8 +5440,26 @@
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
+			white-space: nowrap;
 			font-size: 11.5px;
-			color: var(--text-faint);
+			font-variant-numeric: tabular-nums;
+			color: var(--text-dim);
+		}
+		.micons {
+			display: inline-flex;
+			gap: 4px;
+			margin-left: 1px;
+			vertical-align: -2px;
+		}
+		.mnote {
+			flex: none;
+			margin-left: auto;
+			font-size: 11px;
+		}
+		/* Someone wrote something: worth a look. */
+		.some.stack {
+			font-weight: 700;
+			color: var(--pink);
 		}
 		.row > .mline,
 		.row.total > .c-video {
@@ -5490,9 +5519,7 @@
 		.row > .fit {
 			padding-left: 0;
 		}
-		.num,
-		.row > .mdate,
-		.row.cols > .colhead.left {
+		.num {
 			text-align: center;
 		}
 		.stack {
@@ -5562,7 +5589,11 @@
 			font-size: 11px;
 		}
 		.row.cols > .colhead.left {
-			justify-content: center;
+			justify-content: flex-start;
+		}
+		/* Its mark stands at the left, over the dates. */
+		.row.cols > .mdate .arrow {
+			left: 18px;
 		}
 		.row.cols > .mdate {
 			display: flex;
@@ -5593,6 +5624,19 @@
 			margin-inline: -10px;
 			padding: 10px 10px 16px;
 			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* The narrowest phones: room for all four platforms beside the date. */
+	@media (max-width: 374px) {
+		.row > .num {
+			min-width: 36px;
+		}
+		.mdate {
+			font-size: 11px;
+		}
+		.micons {
+			gap: 3px;
 		}
 	}
 </style>

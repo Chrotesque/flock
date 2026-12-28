@@ -241,18 +241,30 @@
 		}
 	];
 
+	/** The pages with a layout for a phone, in its menu. */
+	const PHONE_PAGES = ['/dashboard', '/calendar'];
+	const phoneLinks = links.filter((link) => PHONE_PAGES.includes(link.href));
+	const pageName = $derived([...links, ...utilities].find((link) => isActive(link.href))?.label ?? 'Menu');
+	let menuOpen = $state(false);
+
+	// Another page, Back included, closes it.
+	$effect(() => {
+		void page.url.href;
+		void phone.current;
+		menuOpen = false;
+	});
+
 	function isActive(href: string): boolean {
 		const path = page.url.pathname.replace(base, '') || '/';
 		return path.startsWith(href);
 	}
 
 	// An address from when the Dashboard opened over a page still leads to it.
-	// And on a phone flock is the Dashboard, the only page with a layout for
-	// one: whatever address is loaded there opens it. A link followed still
-	// shows its page.
+	// And on a phone flock is the pages with a layout for one: any other address
+	// loaded there opens the Dashboard. A link followed still shows its page.
 	afterNavigate((navigation) => {
 		if (NEEDS_SERVER || isActive('/dashboard')) return;
-		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect');
+		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect') && !PHONE_PAGES.some(isActive);
 		if (page.url.searchParams.has('dashboard') || phoneStart) void goto(`${base}/dashboard`, { replaceState: true });
 	});
 
@@ -288,9 +300,32 @@
 	<div class="shell">
 		<aside>
 			<!-- Which brand the page shows: at the top, or low above the worker
-			     (Settings → Brands). The Dashboard draws its own on a phone. -->
+			     (Settings → Brands). The Dashboard and the Calendar draw their own on a phone. -->
 			{#if general.value.brandSelector === 'top' && !phone.current}
 				<div class="picker"><BrandPicker /></div>
+			{/if}
+			{#if phone.current}
+				<!-- A phone's whole navigation: the page's name and the menu it opens. -->
+				<nav class="phonenav" aria-label="Pages">
+					<button class="burger" aria-expanded={menuOpen} aria-controls="phone-menu" aria-label="{pageName}, open the menu" onclick={() => (menuOpen = !menuOpen)}>
+						{pageName}
+						<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
+							<path d={menuOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+						</svg>
+					</button>
+					{#if menuOpen}
+						<div class="phonemenu" id="phone-menu">
+							{#each phoneLinks as link (link.href)}
+								<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)} aria-current={isActive(link.href) ? 'page' : undefined} onclick={() => (menuOpen = false)}>
+									<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+										<path d={link.icon} stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+									</svg>
+									<span class="text">{link.label}</span>
+								</a>
+							{/each}
+						</div>
+					{/if}
+				</nav>
 			{/if}
 			<nav>
 				{#each links as link (link.href)}
@@ -478,10 +513,14 @@
 			</div>
 		</aside>
 
+		{#if menuOpen}
+			<button class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => (menuOpen = false)}></button>
+		{/if}
+
 		<!-- The content area, clipped: the To finish panel the sidebar tile
 		     opens covers it (TodoPanel). -->
 		<div class="content" bind:this={content}>
-			<main class="scroll" class:flush={isActive('/dashboard')} inert={todoPanel.open}>
+			<main class="scroll" class:flush={isActive('/dashboard')} class:whole={isActive('/calendar')} inert={todoPanel.open}>
 				{@render children()}
 			</main>
 			<TodoPanel />
@@ -496,7 +535,7 @@
 	{/if}
 {/if}
 
-<svelte:document onpaste={onPaste} />
+<svelte:document onpaste={onPaste} onkeydown={(event) => { if (event.key === 'Escape') menuOpen = false; }} />
 
 <style>
 	.shell {
@@ -1050,40 +1089,81 @@
 		}
 	}
 
-	/* A phone (stores/phone.svelte.ts, the same 640px): flock is the
-	   Dashboard. The bar holds the logo, as far from the left as from the
-	   top, and the Dashboard link at the right; nothing else. The shell is
-	   the screen's height, so the Dashboard scrolls
-	   inside it and its list's header can stick to its top. */
+	/* A phone (stores/phone.svelte.ts, the same 640px). The bar holds the logo,
+	   as far from the left as from the top, and the menu at the right; nothing
+	   else. The shell is the screen's height, so the pages scroll inside it
+	   and the Dashboard's list header can stick to its top. */
 	@media (max-width: 640px) {
 		.shell {
 			grid-template-rows: auto minmax(0, 1fr);
 			height: 100vh;
 			height: 100dvh;
 		}
+		/* Over the page, for the menu to hang from. */
 		aside {
-			position: static;
+			position: relative;
+			z-index: 20;
 			flex-wrap: nowrap;
 			justify-content: space-between;
 			padding: 12px;
 		}
-		nav:not(.utility, .local) > a:not([href$='/dashboard']),
-		.local,
-		.lower,
-		.utility {
+		nav:not(.phonenav),
+		.lower {
 			display: none;
 		}
-		nav {
+		.phonenav {
 			margin-left: auto;
 		}
-		.navlink {
-			padding: 8px 12px;
+		.burger {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 44px;
+			margin: -5px -8px -5px 0;
+			padding: 0 8px;
+			border-radius: var(--radius-sm);
+			font-size: 14.5px;
+			font-weight: 600;
+		}
+		.burger svg {
+			color: var(--text-dim);
+		}
+		.phonemenu {
+			position: absolute;
+			top: calc(100% + 6px);
+			right: 8px;
+			display: grid;
+			gap: 3px;
+			width: 220px;
+			padding: 6px;
+			border: 1px solid var(--border-strong);
+			border-radius: var(--radius);
+			background: var(--surface-2);
+			box-shadow: var(--shadow);
+		}
+		.phonemenu .navlink {
+			min-height: 48px;
+			padding: 0 12px;
+		}
+		.phonemenu .text {
+			font-size: 15px;
+		}
+		.scrim {
+			position: absolute;
+			inset: 0;
+			z-index: 15;
+			padding: 0;
+			background: rgba(6, 5, 12, 0.55);
 		}
 		/* Every pixel across goes to the Dashboard's list, and no padding on
 		   top, where the list's header sticks: a sticky header stops at the
 		   padding's edge. The Dashboard keeps that room itself. */
 		main.flush {
 			padding: 0 8px 40px;
+		}
+		/* The Calendar fills it and scrolls its own list. */
+		main.whole {
+			padding: 0;
 		}
 	}
 </style>

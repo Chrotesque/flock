@@ -829,14 +829,22 @@ TikTok's numbers are read once its accounts are signed in with
 When each platform was last read, and today's YouTube quota, sit behind the
 ⓘ at the top right.
 
-**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard alone:
-the filter is the funnel, the brand one button, and the list keeps the date,
-followers, views, likes and comments, with the product name on a line above
-(the title for a video that has none) and a line between the columns. Tap a
-total for each platform's part. Each column has an icon for its name (an eye
-for views, a thumb for likes) centred over its numbers, which stays at the
-top as you scroll. Ratio View, editing, the periods, Jestr, the curve,
-*vs usual*, *Skipped* and *Engaged* are left out there.
+**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard and the
+Calendar; the menu at the top right switches between them.
+
+- *Dashboard*: the filter is the funnel, the brand one button. A row is the
+  product name (the title for a video that has none) over its release, the
+  platforms it is on, followers, views, likes and comments, which turn pink once
+  there are any. Tap a total for each platform's part. Each column has an icon
+  for its name (an eye for views, a thumb for likes), which stays at the top as
+  you scroll. Ratio View, editing, the periods, Jestr, the curve, *vs usual*,
+  *Skipped* and *Engaged* are left out there.
+- *Calendar*: a list of days, opening on today, under a strip of the week with
+  how many uploads go out on each day. Swipe the strip for other weeks, tap the
+  month's name for the whole month, tap a day to go to it, and the calendar icon
+  to come back to today. Tap an upload for every post of it, with its time, its
+  text and a link to it. It is only for looking: moving, releasing and deleting
+  need a wider screen.
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
 before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button
