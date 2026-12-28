@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameProblem, newestByPost, readTitleRequest, renameChoices, renameNotes, type TitleRequest } from './retitle';
+import { nameProblem, newestByPost, readTitleRequest, renameChoices, renameNotes, titleChange, type TitleRequest } from './retitle';
 import type { Post } from './releases';
 
 const post = (platform: Post['platform'], record: string, id: string): Post => ({
@@ -93,5 +93,17 @@ describe('renameNotes', () => {
 
 	it('reads an unknown status as waiting', () => {
 		expect(readTitleRequest({ status: 'odd' }).status).toBe('pending');
+	});
+});
+
+describe('titleChange', () => {
+	it('marks what came at the end', () => {
+		expect(titleChange('Rom ist hin', 'Rom ist hin.')).toEqual({ head: 'Rom ist hin', removed: '', added: '.', tail: '' });
+	});
+	it('marks what went, and keeps what follows', () => {
+		expect(titleChange('Nur er nicht!? 🐸', 'Nur er nicht! 🐸')).toEqual({ head: 'Nur er nicht!', removed: '?', added: '', tail: ' 🐸' });
+	});
+	it('takes another title as new', () => {
+		expect(titleChange('Something else', 'A new name')).toEqual({ head: '', removed: '', added: 'A new name', tail: '' });
 	});
 });

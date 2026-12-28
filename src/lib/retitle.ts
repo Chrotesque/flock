@@ -92,6 +92,8 @@ export interface TitleRequest {
 	error: string;
 	created: string;
 	updated: string;
+	/** Who asked: a profile's name, or an extension's. */
+	device?: string;
 }
 
 const STATUSES: RenameStatus[] = ['pending', 'done', 'failed'];
@@ -108,7 +110,8 @@ export function readTitleRequest(row: Record<string, unknown>): TitleRequest {
 		status,
 		error: text('error'),
 		created: text('created'),
-		updated: text('updated')
+		updated: text('updated'),
+		device: text('device')
 	};
 }
 
@@ -141,5 +144,26 @@ export function renameNotes(
 	return {
 		waiting: asks.filter((r) => r.status === 'pending'),
 		refused: asks.filter((r) => r.status === 'failed' && now - time(r.updated) < REFUSED_SHOWN_MS)
+	};
+}
+
+/**
+ * What a rename changed, for showing it marked: the part both titles begin
+ * with, what went, what came, and the part both end with. Titles sharing less
+ * than half of the new one are simply new.
+ */
+export function titleChange(before: string, after: string): { head: string; removed: string; added: string; tail: string } {
+	const a = [...before];
+	const b = [...after];
+	let i = 0;
+	while (i < a.length && i < b.length && a[i] === b[i]) i++;
+	let j = 0;
+	while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+	if ((i + j) * 2 < b.length) return { head: '', removed: '', added: after, tail: '' };
+	return {
+		head: b.slice(0, i).join(''),
+		removed: a.slice(i, a.length - j).join(''),
+		added: b.slice(i, b.length - j).join(''),
+		tail: b.slice(b.length - j).join('')
 	};
 }

@@ -21,6 +21,10 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Added: Dashboard > Hours' },
+	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Added: Dashboard > Renames' },
+	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Changed: Dashboard > Time' },
+	{ at: '2026-12-28T19:47:00+01:00', version: '0.28.31', line: 'Changed: Format Test > Add' },
 	{ at: '2026-12-27T17:37:55+01:00', version: '0.28.30', line: 'Added: Dashboard > Icon' },
 	{ at: '2026-12-27T17:20:41+01:00', version: '0.28.29', line: 'Changed: Dashboard > Budget' },
 	{ at: '2026-12-27T17:14:02+01:00', version: '0.28.28', line: 'Added: Dashboard > Budget' },

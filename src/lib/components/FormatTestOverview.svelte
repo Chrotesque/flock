@@ -345,12 +345,12 @@
 										{#each [...c.test].reverse() as r (r.key)}
 											<li>
 												{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
+												{#if jobsIn(r, test.id).length}
+													<button class="x" title="Take it out of the test" aria-label="Take {r.title} out" disabled={busy} onclick={() => remove(test, r)}>×</button>
+												{:else}<span></span>{/if}
 												<span class="vp" title={productOf(r)}>{productOf(r)}</span>
 												<span class="vt" title={r.title}>{r.title}</span>
 												<span class="vd" title={r.at + 7 * 86_400_000 > now ? 'Not a week old yet: not counted' : ''}>{dayShort(r.at)}{r.at + 7 * 86_400_000 > now ? ' · <1 wk' : ''}</span>
-												{#if jobsIn(r, test.id).length}
-													<button class="x" title="Take it out of the test" aria-label="Take {r.title} out" disabled={busy} onclick={() => remove(test, r)}>×</button>
-												{/if}
 											</li>
 										{/each}
 									</ul>
@@ -384,10 +384,10 @@
 											{#each addable as r (r.key)}
 												<li>
 													{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
+													<button class="plus" title="Add it to the test" aria-label="Add {r.title}" disabled={busy} onclick={() => add(test, r)}>+</button>
 													<span class="vp" title={productOf(r)}>{productOf(r)}</span>
 												<span class="vt" title={r.title}>{r.title}</span>
 													<span class="vd">{dayShort(r.at)} · {KIND_LABELS[r.kind]}</span>
-													<button class="plus" disabled={busy} onclick={() => add(test, r)}>Add</button>
 												</li>
 											{/each}
 										</ul>
@@ -727,12 +727,17 @@
 		max-height: 260px;
 		overflow-y: auto;
 		display: grid;
-		grid-template-columns: 40px minmax(0, max-content) minmax(0, 1fr) auto auto;
+		grid-template-columns: 40px auto minmax(0, max-content) minmax(0, 1fr) auto;
 		align-content: start;
 		column-gap: 10px;
 		row-gap: 4px;
 		scrollbar-width: thin;
 		scrollbar-color: var(--surface-3) transparent;
+	}
+
+	/* No button on these: the usual videos are flock's pick. */
+	.videos.base {
+		grid-template-columns: 40px minmax(0, max-content) minmax(0, 1fr) auto;
 	}
 
 	.videos::-webkit-scrollbar {
@@ -797,8 +802,11 @@
 		background: var(--surface-2);
 		color: var(--text-dim);
 		border-radius: 6px;
-		font-size: 12px;
-		padding: 1px 8px;
+		width: 22px;
+		height: 20px;
+		padding: 0;
+		font-size: 13px;
+		line-height: 1;
 		cursor: pointer;
 	}
 

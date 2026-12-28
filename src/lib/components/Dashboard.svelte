@@ -100,8 +100,9 @@
 		toDashboardVideo
 	} from '$lib/repo';
 	import { UPLOADS_A_DAY, quotaToday, refreshState, resetsIn, shareWords, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
-	import { formatBytes, formatDuration, shortCount } from '$lib/format';
+	import { formatBytes, formatDuration, makeTime, shortCount } from '$lib/format';
 	import StatBoxCard from './StatBoxCard.svelte';
+	import VideoHistory from './VideoHistory.svelte';
 	import { statBoxes } from '$lib/stores/statboxes.svelte';
 	import { users } from '$lib/stores/users.svelte';
 	import {
@@ -1776,6 +1777,9 @@
 		return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 	}
 
+	/** With its time, as a row says it: "Dec 28, 14:00". */
+	const releasedAt = (at: number) => `${released(at)}, ${makeTime(new Date(at).getHours(), new Date(at).getMinutes())}`;
+
 	const KIND_ONE: Record<string, string> = { short: 'Short', long: 'Long form', live: 'Live stream', other: 'Other' };
 	function judgementTitle(j: Judgement, release: Release): string {
 		const kind = release.kind;
@@ -2116,7 +2120,7 @@
 						>not renamed</span
 					><span class="dot">·</span>
 				{/if}
-				<span title={new Date(r.at).toLocaleString()}>{released(r.at)} · {span(now - r.at)} ago</span>
+				<span title={new Date(r.at).toLocaleString()}>{releasedAt(r.at)} · {span(now - r.at)} ago</span>
 				{#if !ratioView}
 					<span class="dot">·</span>{KIND_ONE[r.kind]}{#if r.duration > 0}&nbsp;{formatDuration(r.duration)}{/if}
 				{/if}
@@ -2909,6 +2913,7 @@
 								</div>
 							{/if}
 						{/each}
+						<VideoHistory posts={view.platforms.flatMap((p) => r.posts[p] ?? [])} runs={dashData.status?.runs ?? []} {now} />
 					</div>
 				{/if}
 			</div>

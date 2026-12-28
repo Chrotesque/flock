@@ -1636,6 +1636,20 @@ export async function listTitleRequests(since: Date): Promise<TitleRequest[]> {
 	}
 }
 
+/** Every rename asked for on these posts, by the platforms' own ids, oldest first; [] when they cannot be read. */
+export async function listVideoRenames(ids: string[]): Promise<TitleRequest[]> {
+	if (ids.length === 0) return [];
+	try {
+		const rows = await pb.collection('title_requests').getFullList<Record<string, unknown>>({
+			filter: ids.map((id) => pb.filter('video_id = {:id}', { id })).join(' || '),
+			sort: 'created'
+		});
+		return rows.map(readTitleRequest);
+	} catch {
+		return [];
+	}
+}
+
 /** Each rename as it is asked and as the worker answers it. Returns the unsubscribe. */
 export function subscribeTitleRequests(onRow: (row: TitleRequest, action: string) => void): () => void {
 	const sub = pb.collection('title_requests').subscribe('*', (e) => onRow(readTitleRequest(e.record), e.action));
