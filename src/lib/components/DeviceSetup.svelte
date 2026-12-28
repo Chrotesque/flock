@@ -181,6 +181,28 @@
 		color: var(--danger);
 	}
 
+	/* A finger's size; under 16px, iOS zooms the page into a field it opens. */
+	@media (max-width: 640px) {
+		.users {
+			gap: 8px;
+		}
+
+		.userchip {
+			min-height: 44px;
+			padding: 5px 16px;
+			font-size: 14px;
+		}
+
+		.name {
+			min-height: 44px;
+			font-size: 16px;
+		}
+
+		.sm {
+			min-height: 44px;
+		}
+	}
+
 	.hint {
 		margin: 10px 0 0;
 		font-size: 11.5px;

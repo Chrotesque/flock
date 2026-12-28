@@ -831,7 +831,9 @@ When each platform was last read, and today's YouTube quota, sit behind the
 
 **On a phone** (a screen up to 640 pixels wide) flock is the Dashboard and the
 Calendar; the menu at the top right switches between them
-and any page of an extension made for a phone.
+and any page of an extension made for a phone. It asks for a profile as it
+opens while the browser has none, and a pink dot on the menu says that a newer
+flock is out.
 
 - *Dashboard*: the filter is the funnel, the brand one button. A row is the
   product name (the title for a video that has none) over its release, the

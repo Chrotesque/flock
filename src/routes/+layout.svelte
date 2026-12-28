@@ -68,6 +68,7 @@
 	 * reload would cut it off — and an upload being composed is in memory
 	 * only, so then it takes a second click within three seconds.
 	 */
+	const RELOAD_ICON = 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4';
 	let updateArmed = $state(false);
 	let updateTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -324,14 +325,26 @@
 			{#if phone.current}
 				<!-- A phone's whole navigation: the page's name and the menu it opens. -->
 				<nav class="phonenav" aria-label="Pages">
-					<button class="burger" aria-expanded={menuOpen} aria-controls="phone-menu" aria-label="{pageName}, open the menu" onclick={() => (menuOpen = !menuOpen)}>
+					<button class="burger" aria-expanded={menuOpen} aria-controls="phone-menu" aria-label="{pageName}, open the menu{appUpdate.available ? ', update available' : ''}" onclick={() => (menuOpen = !menuOpen)}>
 						{pageName}
+						{#if appUpdate.available && !menuOpen}<span class="dot"></span>{/if}
 						<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
 							<path d={menuOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
 						</svg>
 					</button>
 					{#if menuOpen}
 						<div class="phonemenu" id="phone-menu">
+							{#if appUpdate.available}
+								<button class="phoneupdate" aria-disabled={appUpdate.uploading} onclick={reloadForUpdate}>
+									<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+										<path d={RELOAD_ICON} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+									</svg>
+									<span>
+										<strong>Update available!</strong>
+										{updateArmed || appUpdate.uploading ? updateWords.lines[0] : 'Tap to reload'}
+									</span>
+								</button>
+							{/if}
 							{#each phoneLinks as link (link.href)}
 								<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)} aria-current={isActive(link.href) ? 'page' : undefined} onclick={() => (menuOpen = false)}>
 									<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
@@ -482,7 +495,7 @@
 						</span>
 						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
 							<path
-								d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"
+								d={RELOAD_ICON}
 								stroke="currentColor"
 								stroke-width="1.8"
 								stroke-linecap="round"
@@ -1155,6 +1168,37 @@
 			border-radius: var(--radius);
 			background: var(--surface-2);
 			box-shadow: var(--shadow);
+		}
+		/* A newer flock is out: the sidebar's box is not here (.lower). */
+		.burger .dot {
+			width: 9px;
+			height: 9px;
+			margin-right: -3px;
+			border-radius: 50%;
+			background: var(--pink);
+		}
+		.phoneupdate {
+			display: flex;
+			align-items: center;
+			gap: 11px;
+			min-height: 56px;
+			padding: 6px 12px;
+			border: 1px solid var(--pink);
+			border-radius: var(--radius-sm);
+			background: var(--accent-grad-soft);
+			text-align: left;
+			font-size: 12.5px;
+			line-height: 1.35;
+			color: var(--text-dim);
+		}
+		.phoneupdate svg {
+			flex: none;
+			color: var(--pink-soft);
+		}
+		.phoneupdate strong {
+			display: block;
+			font-size: 14.5px;
+			color: var(--text);
 		}
 		.phonemenu .navlink {
 			min-height: 48px;
