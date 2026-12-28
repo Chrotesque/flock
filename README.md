@@ -840,8 +840,8 @@ flock is out.
   platforms it is on, followers, views, likes and comments, which turn pink once
   there are any. Tap a total for each platform's part. Each column has an icon
   for its name (an eye for views, a thumb for likes), which stays at the top as
-  you scroll. Ratio View, editing, the periods, Jestr, the curve, *vs usual*,
-  *Skipped* and *Engaged* are left out there.
+  you scroll. *Month over month*, Ratio View, editing, the periods, Jestr, the
+  curve, *vs usual*, *Skipped* and *Engaged* are left out there.
 - *Calendar*: a list of days, opening on today, under a strip of the week with
   how many uploads go out on each day. Swipe the strip for other weeks, tap the
   month's name for the whole month, tap a day to go to it, and the calendar icon

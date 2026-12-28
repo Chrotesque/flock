@@ -2357,14 +2357,17 @@
 	<h1 class="hidden">Dashboard</h1>
 	<div class="toolbar">
 		<DashFilter bind:filter {counts} overridden={ratioView} />
-		<button class="monthsbtn" title="Month over month" aria-label="Month over month" onclick={() => (monthsOpen = true)}>
-			<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-				<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-			</svg>
-			{#if !phone.current}Month over month{/if}
-		</button>
-		{#if phone.current}<BrandPicker compact />{/if}
-		{#if monthsOpen}
+		{#if phone.current}
+			<BrandPicker compact />
+		{:else}
+			<button class="monthsbtn" title="Month over month" onclick={() => (monthsOpen = true)}>
+				<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+					<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+				</svg>
+				Month over month
+			</button>
+		{/if}
+		{#if monthsOpen && !phone.current}
 			<BrandMonths ids={brands.picked} onclose={() => (monthsOpen = false)} />
 		{/if}
 		{#if editing}
@@ -5384,12 +5387,6 @@
 			flex-wrap: nowrap;
 			gap: 8px;
 			margin-bottom: 10px;
-		}
-		.monthsbtn {
-			justify-content: center;
-			width: 34px;
-			height: 34px;
-			padding: 0;
 		}
 		.ratiobox,
 		.edit,
