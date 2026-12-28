@@ -843,8 +843,9 @@ Calendar; the menu at the top right switches between them.
   how many uploads go out on each day. Swipe the strip for other weeks, tap the
   month's name for the whole month, tap a day to go to it, and the calendar icon
   to come back to today. Tap an upload for every post of it, with its time, its
-  text and a link to it. It is only for looking: moving, releasing and deleting
-  need a wider screen.
+  text and a link to it. *Change time*, *Release now* and *Delete* at the bottom
+  work on the posts you tick; the last two take three taps. A post that can no
+  longer be changed says why. Editing its text needs a wider screen.
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
 before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button

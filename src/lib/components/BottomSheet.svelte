@@ -9,7 +9,18 @@
 	 * down, a tap beside it, its × or Esc; whoever opens it also closes it on
 	 * Back (page.state), so `onclose` only asks.
 	 */
-	let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
+	let {
+		label,
+		onclose,
+		children,
+		footer
+	}: {
+		label: string;
+		onclose: () => void;
+		children: Snippet;
+		/** Stays at the bottom while the rest scrolls. */
+		footer?: Snippet;
+	} = $props();
 
 	/** Pulled further than this, letting go closes it. */
 	const CLOSE_PX = 90;
@@ -74,6 +85,9 @@
 		<div class="body">
 			{@render children()}
 		</div>
+		{#if footer}
+			<div class="foot">{@render footer()}</div>
+		{/if}
 	</div>
 </div>
 
@@ -152,6 +166,12 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: 0 16px calc(22px + env(safe-area-inset-bottom));
+	}
+
+	.foot {
+		flex: none;
+		padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+		border-top: 1px solid var(--border);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {

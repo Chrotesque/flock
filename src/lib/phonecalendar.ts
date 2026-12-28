@@ -1,4 +1,4 @@
-import { addDays, dayLabel, firstLine, isoDate, MONTH_NAMES, startOfWeek } from './format';
+import { addDays, dayLabel, firstLine, isoDate, makeTime, MONTH_NAMES, startOfWeek } from './format';
 
 /**
  * The phone's Calendar (PhoneCalendar.svelte): a list of days under a strip
@@ -170,4 +170,35 @@ export function cardWords(posts: AgendaPost[], product: string): { name: string;
 		posts.map((post) => firstLine(post.description.trim())).find(Boolean) ||
 		'';
 	return product ? { name: product, text } : { name: text || '(no title)', text: '' };
+}
+
+/* ---- changing posts from the sheet ---- */
+
+export interface Slot {
+	id: string;
+	date: string;
+	time: string;
+}
+
+const slotAt = (slot: Pick<Slot, 'date' | 'time'>) => new Date(`${slot.date}T${slot.time || '00:00'}`).getTime();
+
+function slotOf(at: number): Pick<Slot, 'date' | 'time'> {
+	const d = new Date(at);
+	return { date: isoDate(d), time: makeTime(d.getHours(), d.getMinutes()) };
+}
+
+/** The first of the posts to that day and time, the others as far behind it as they were. Empty without a whole day and time. */
+export function shiftedTo(posts: Slot[], date: string, time: string): Slot[] {
+	const target = slotAt({ date, time });
+	if (!date || !time || posts.length === 0 || Number.isNaN(target)) return [];
+	const first = Math.min(...posts.map(slotAt));
+	return posts.map((post) => ({ id: post.id, ...slotOf(target + slotAt(post) - first) }));
+}
+
+/** What the time picker opens on: when the first of them goes out, or the next half hour once that is too near or behind us. */
+export function pickerStart(posts: Slot[], now: number): Pick<Slot, 'date' | 'time'> {
+	const HALF_HOUR = 1_800_000;
+	const first = posts.length > 0 ? Math.min(...posts.map(slotAt)) : NaN;
+	if (first - now >= 5 * 60_000) return slotOf(first);
+	return slotOf(Math.ceil((now + 15 * 60_000) / HALF_HOUR) * HALF_HOUR);
 }

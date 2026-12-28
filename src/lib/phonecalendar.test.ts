@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agendaCards, agendaParts, cardWords, dayWords, monthPages, nearWord, pageOf, pageTitle, partOf, shiftDay, weekPages } from './phonecalendar';
+import { agendaCards, agendaParts, cardWords, dayWords, monthPages, nearWord, pageOf, pageTitle, partOf, pickerStart, shiftDay, shiftedTo, weekPages } from './phonecalendar';
 
 let n = 0;
 const post = (job: string, date: string, time: string, past = false) => ({ id: `p${n++}`, job, date, time, past, title: '', description: '' });
@@ -87,5 +87,30 @@ describe('words', () => {
 		expect(cardWords([caption, titled], 'Paper Moon')).toEqual({ name: 'Paper Moon', text: 'A title' });
 		expect(cardWords([caption], '')).toEqual({ name: 'First line', text: '' });
 		expect(cardWords([], '')).toEqual({ name: '(no title)', text: '' });
+	});
+});
+
+describe('changing the time', () => {
+	const slot = (id: string, date: string, time: string) => ({ id, date, time });
+
+	it('moves the first to the time picked and keeps the others behind it', () => {
+		const posts = [slot('y', '2026-12-29', '16:45'), slot('i', '2026-12-29', '16:31'), slot('f', '2026-12-30', '09:00')];
+		expect(shiftedTo(posts, '2026-12-31', '23:50')).toEqual([
+			slot('y', '2027-01-01', '00:04'), slot('i', '2026-12-31', '23:50'), slot('f', '2027-01-01', '16:19')
+		]);
+	});
+
+	it('moves nothing until a whole day and time are picked', () => {
+		const posts = [slot('y', '2026-12-29', '16:45')];
+		expect(shiftedTo(posts, '', '10:00')).toEqual([]);
+		expect(shiftedTo(posts, '2026-12-31', '')).toEqual([]);
+		expect(shiftedTo([], '2026-12-31', '10:00')).toEqual([]);
+	});
+
+	it('opens on the first post, or the next half hour once that is too late', () => {
+		const now = new Date(2026, 11, 28, 20, 20).getTime();
+		expect(pickerStart([slot('a', '2026-12-29', '16:00'), slot('b', '2026-12-29', '09:00')], now)).toEqual({ date: '2026-12-29', time: '09:00' });
+		expect(pickerStart([slot('a', '2026-12-28', '09:00')], now)).toEqual({ date: '2026-12-28', time: '21:00' });
+		expect(pickerStart([], new Date(2026, 11, 28, 23, 50).getTime())).toEqual({ date: '2026-12-29', time: '00:30' });
 	});
 });

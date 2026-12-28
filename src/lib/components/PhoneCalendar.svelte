@@ -1,10 +1,11 @@
-<script lang="ts" generics="T extends AgendaPost & { platform: PlatformId }">
+<script lang="ts" generics="T extends AgendaPost & ActionPost & SlotPost">
 	import { tick, untrack } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import BottomSheet from './BottomSheet.svelte';
 	import BrandPicker from './BrandPicker.svelte';
+	import PhonePostChange from './PhonePostChange.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { isoDate, relativeTo } from '$lib/format';
 	import {
@@ -20,17 +21,20 @@
 		shiftDay,
 		weekPages,
 		type AgendaCard,
-		type AgendaPost
+		type AgendaPost,
+		type Slot
 	} from '$lib/phonecalendar';
-	import { platformList } from '$lib/postactions';
-	import type { PlatformId } from '$lib/types';
+	import { actionPlan, platformList, type ActionPost, type PostAction } from '$lib/postactions';
+	import { lockReason } from '$lib/reschedule';
+	import { hourKey, takenHours, takenLines, type SlotPost } from '$lib/takenhours';
 
 	/**
 	 * The Calendar on a phone: every upload in a list of days, under a strip of
 	 * the days with how many go out on each. A tap on a day leads the list
 	 * there, scrolling the list moves the strip along, and swiping the strip
-	 * only looks around. A tap on an upload opens all of it in a sheet. Only
-	 * to look at: moving and deleting are the wide Calendar's.
+	 * only looks around. A tap on an upload opens all of it in a sheet, whose
+	 * buttons give it another time, release it now or delete it
+	 * (PhonePostChange). Editing its text is the wide Calendar's.
 	 */
 	let {
 		items,
@@ -40,6 +44,9 @@
 		brandOf,
 		flagOf,
 		now,
+		ready,
+		onmove,
+		onact,
 		detail
 	}: {
 		items: T[];
@@ -52,6 +59,12 @@
 		/** What is wrong or under way with a post, in a word or two; null for nothing. */
 		flagOf: (post: T) => { word: string; kind: 'bad' | 'warn' | 'busy' } | null;
 		now: number;
+		/** The schedule is read afresh: what stands in from the last visit is only looked at. */
+		ready: boolean;
+		/** Saves new times; answers why not, or ''. */
+		onmove: (slots: Slot[]) => Promise<string>;
+		/** Releases posts now or deletes them; throws what went wrong. */
+		onact: (action: PostAction, ids: string[]) => Promise<void>;
 		/** Everything about the upload a row is of. */
 		detail: Snippet<[T[]]>;
 	} = $props();
@@ -207,12 +220,22 @@
 
 	/* ---- the sheet: Back closes it, as it does any phone's dialog ---- */
 
+	/**
+	 * The upload whose row was tapped: every post of it, that day's first. By
+	 * the upload rather than the row, which is gone once its posts are moved
+	 * to another day.
+	 */
 	const opened = $derived.by(() => {
 		const key = page.state.calendarSheet;
 		if (!key) return null;
-		return [...days.values()].flat().find((card) => card.key === key) ?? null;
+		const day = key.slice(0, 10);
+		const posts = items.filter((post) => groupOf(post) === key.slice(11));
+		if (posts.length === 0) return null;
+		return { day, posts: [...posts.filter((post) => post.date === day), ...posts.filter((post) => post.date !== day)] };
 	});
 
+	/** What the sheet is doing: showing the posts, or changing them. */
+	let mode = $state<'' | 'move' | PostAction>('');
 	/** One step back per sheet: a second tap while it goes must not leave the page. */
 	let closing = false;
 
@@ -223,8 +246,40 @@
 	}
 
 	function open(card: AgendaCard<T>) {
-		closing = false;
+		// A double tap would put it in the history twice, and one step back leave it open.
+		if (page.state.calendarSheet) return;
 		pushState('', { calendarSheet: card.key });
+	}
+
+	$effect(() => {
+		const key = page.state.calendarSheet;
+		if (!key) {
+			closing = false;
+			mode = '';
+		} else if (!opened) {
+			// Its last post was deleted.
+			untrack(close);
+		}
+	});
+
+	/** What can still be done with the upload; its buttons are there while anything can. */
+	const can = $derived.by(() => {
+		const posts = (opened?.posts ?? []).filter((post) => !(post.status === 'scheduled' && post.past));
+		const may = (action: PostAction) => posts.some((post) => 'by' in actionPlan(action, post, now));
+		return { move: posts.some((post) => !lockReason(post, now)), release: may('release'), delete: may('delete') };
+	});
+
+	/** The brand's other videos in the hours these posts would go to. */
+	function clash(slots: Slot[]): string[] {
+		const posts = opened?.posts ?? [];
+		const taken = takenHours(items, posts[0]?.brand ?? '', { exclude: posts.map((post) => post.job), now });
+		const hours = new Set(slots.map((slot) => hourKey(slot.date, Number(slot.time.slice(0, 2)))));
+		return takenLines([...hours].flatMap((hour) => taken.get(hour) ?? []));
+	}
+
+	function onDone(day?: string) {
+		close();
+		if (day) void goTo(day);
 	}
 
 	/** Its flags, each kind of trouble once with the platforms that have it. */
@@ -366,10 +421,36 @@
 {/snippet}
 
 {#if opened}
-	<BottomSheet label="This upload's posts" onclose={close}>
-		{@render detail(opened.posts)}
+	{@const name = product(opened.posts[0]) || cardWords(opened.posts, '').name}
+	<BottomSheet label="This upload's posts" onclose={close} footer={!mode && (can.move || can.release || can.delete) ? actions : undefined}>
+		{#if mode}
+			{#key mode}
+				<PhonePostChange
+					{mode}
+					posts={opened.posts}
+					day={opened.day}
+					{name}
+					{now}
+					{clash}
+					{onmove}
+					{onact}
+					onback={() => (mode = '')}
+					ondone={onDone}
+				/>
+			{/key}
+		{:else}
+			{@render detail(opened.posts)}
+		{/if}
 	</BottomSheet>
 {/if}
+
+{#snippet actions()}
+	<div class="actions">
+		<button disabled={!ready || !can.move} onclick={() => (mode = 'move')}>Change time</button>
+		<button disabled={!ready || !can.release} onclick={() => (mode = 'release')}>Release now</button>
+		<button class="delete" disabled={!ready || !can.delete} onclick={() => (mode = 'delete')}>Delete</button>
+	</div>
+{/snippet}
 
 <style>
 	.phonecal {
@@ -714,5 +795,30 @@
 		height: 2px;
 		border-radius: 1px;
 		background: var(--pink);
+	}
+
+	.actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr auto;
+		gap: 8px;
+	}
+
+	.actions button {
+		min-height: 46px;
+		padding: 0 14px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface-2);
+		font-size: 14px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.actions button:active {
+		border-color: var(--pink);
+	}
+
+	.actions .delete {
+		color: var(--danger);
 	}
 </style>

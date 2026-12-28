@@ -270,12 +270,21 @@
 	 * one was picked. A refusal comes back as the reason, for the grid to shake
 	 * them with; none moves unless all may.
 	 */
-	async function move(ids: string[], date: string, hour: number, minute?: number): Promise<string | void> {
-		const group = ids.map((id) => entries.find((e) => e.id === id)).filter((e): e is Entry => Boolean(e));
-		const moves = group
-			.map((entry) => ({ entry, time: makeTime(hour, minute ?? minuteOf(entry.time)) }))
-			.filter(({ entry, time }) => date !== entry.date || time !== entry.time)
-			.map(({ entry, time }) => ({ entry, time, at: toInstant(date, time) }));
+	function move(ids: string[], date: string, hour: number, minute?: number): Promise<string | void> {
+		return saveMoves(
+			ids.map((id) => {
+				const entry = entries.find((e) => e.id === id);
+				return { id, date, time: makeTime(hour, minute ?? minuteOf(entry?.time ?? '')) };
+			})
+		);
+	}
+
+	/** Each post to a day and time of its own: what a phone's sheet asks for, and every drop comes down to. */
+	async function saveMoves(wanted: { id: string; date: string; time: string }[]): Promise<string | void> {
+		const moves = wanted.flatMap(({ id, date, time }) => {
+			const entry = entries.find((e) => e.id === id);
+			return entry && (date !== entry.date || time !== entry.time) ? [{ entry, date, time, at: toInstant(date, time) }] : [];
+		});
 		if (moves.length === 0) return;
 		for (const { entry, at } of moves) {
 			const refused = lockReason(entry) || landReason(entry, new Date(at));
@@ -286,7 +295,7 @@
 		// Optimistic: the cards follow the cursor immediately, and roll back if
 		// PocketBase rejects the write. A post a platform holds then shows as
 		// moving until the worker has told the platform.
-		for (const { entry, time, at } of moves) {
+		for (const { entry, date, time, at } of moves) {
 			entry.date = date;
 			entry.time = time;
 			entry.scheduled_at = at;
@@ -312,6 +321,13 @@
 			if (writing === last) void load();
 			return 'Not saved.';
 		}
+	}
+
+	/** The phone's sheet has no banner of its own to look at: the whole reason goes back to it. */
+	async function moveFromSheet(slots: { id: string; date: string; time: string }[]): Promise<string> {
+		moveError = null;
+		const refused = await saveMoves(slots);
+		return moveError ? `Not saved: ${moveError}` : (refused ?? '');
 	}
 
 	/** What toEntry reads, and so what is kept for the next visit. */
@@ -512,11 +528,16 @@
 		return entry.past ? 'past due' : '';
 	}
 
+	/** How long after its slot a post is simply on its way. */
+	const SENDING_MS = 3 * 60_000;
+
 	/** For a phone's row: only what is wrong or under way; the sheet says the rest. */
 	function flagOf(entry: Entry): { word: string; kind: 'bad' | 'warn' | 'busy' } | null {
 		const { note, noteKind } = moveNote(entry);
 		if (noteKind === 'busy') return { word: note.split(':')[0], kind: 'busy' };
 		if (noteKind === 'warn') return { word: 'Change refused', kind: 'warn' };
+		// The worker takes a post up seconds after its slot, one released now too.
+		if (entry.status === 'pending' && entry.past && now - Date.parse(entry.scheduled_at) < SENDING_MS) return { word: 'Going out', kind: 'busy' };
 		switch (statusLabel(entry)) {
 			case 'failed':
 				return { word: 'Failed', kind: 'bad' };
@@ -556,6 +577,9 @@
 				brandOf={(entry) => (labelBrands ? brandOf(entry) : '')}
 				{flagOf}
 				{now}
+				ready={fresh}
+				onmove={moveFromSheet}
+				onact={act}
 				detail={uploadTip}
 			/>
 		{:else}
