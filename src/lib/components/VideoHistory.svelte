@@ -2,7 +2,7 @@
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { PLATFORMS } from '$lib/platforms';
 	import { makeTime } from '$lib/format';
-	import { HOURS_SHOWN, HOUR_MS, UNREAD_MS, UNREAD_SLOW_MS, hourOf, hourRows, laterViews, releaseStamp, sharePercent, type ReadRun } from '$lib/hourviews';
+	import { HOURS_SHOWN, HOUR_MS, UNREAD_MS, UNREAD_SLOW_MS, hourOf, hourRows, laterViews, listedViews, releaseStamp, sharePercent, type ReadRun } from '$lib/hourviews';
 	import { type Post } from '$lib/releases';
 	import { listVideoRenames } from '$lib/repo';
 	import type { TitleRequest } from '$lib/retitle';
@@ -14,8 +14,8 @@
 	 * per video still up under its platform's heading (numbered oldest first when
 	 * a platform has several), with the way to the video and to everything the
 	 * platform reports about it over each. An hour in which flock renamed a video,
-	 * by hand or by an extension, says so at the right of its cell. The last row
-	 * is what came after the listed hours.
+	 * by hand or by an extension, says so at the right of its cell. Under them
+	 * their sum, then what came after them.
 	 */
 	let {
 		posts,
@@ -40,6 +40,7 @@
 					post,
 					n: i + 1,
 					rows: hourRows(post, now, runsOf(post), platform === 'youtube' ? UNREAD_MS : UNREAD_SLOW_MS),
+					listed: listedViews(post, now),
 					later: laterViews(post, now)
 				}));
 			// Each platform's bars against its own best hour, over all its videos.
@@ -132,6 +133,7 @@
 						<th scope="col" class:first>
 							<span class="head">
 								{#if several}<span class="n">#{n}</span>{/if}
+								<span class="total" title="All its views on {label} so far">{post.views === null ? '—' : num(post.views)}</span>
 								{#if post.url}
 									<a class="act" href={post.url} target="_blank" rel="noopener" title="Open video #{n} on {label}" aria-label="Open video #{n} on {label}">
 										<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" /></svg>
@@ -166,8 +168,14 @@
 						</tr>
 					{/each}
 				</tbody>
-				{#if showLater}
-					<tfoot>
+				<tfoot>
+					<tr class="listed">
+						<th scope="row" title="The hours above together">Sum</th>
+						{#each lanes as { post, listed, first } (post.id)}
+							<td class:first><span class="sum"><b>{listed === null ? '—' : num(listed)}</b></span></td>
+						{/each}
+					</tr>
+					{#if showLater}
 						<tr>
 							<th scope="row">Later</th>
 							{#each lanes as { post, later, first } (post.id)}
@@ -176,15 +184,15 @@
 										<span class="sum" title={later.views === null ? 'flock first read it later than that' : `Since ${stamp(post.at + HOURS_SHOWN * HOUR_MS)}`}>
 											<b>{later.views === null ? '—' : `${later.views > 0 ? '+' : ''}${num(later.views)}`}</b>
 											{#if later.share !== null}<span class="share" title="Of all its views">({sharePercent(later.share)})</span>{/if}
-											<span class="more">in {num(later.hours)} more {later.hours === 1 ? 'hour' : 'hours'}</span>
+											<span class="more">in {num(later.hours)}h</span>
 											{@render renamed(renamedIn(post, null), true)}
 										</span>
 									{/if}
 								</td>
 							{/each}
 						</tr>
-					</tfoot>
-				{/if}
+					{/if}
+				</tfoot>
 			{/if}
 		</table>
 	</div>
@@ -215,7 +223,7 @@
 	/* The hours as wide as they need, every video the same. */
 	table {
 		width: 100%;
-		min-width: calc(44px + var(--lanes) * 158px);
+		min-width: calc(44px + var(--lanes) * 196px);
 		table-layout: fixed;
 		border-collapse: collapse;
 		font-size: 12px;
@@ -290,6 +298,12 @@
 
 	.n {
 		margin-right: 3px;
+		color: var(--text-faint);
+	}
+
+	.total {
+		margin-right: 3px;
+		font-size: 13px;
 		font-weight: 650;
 		color: var(--text);
 	}
@@ -351,6 +365,11 @@
 	tfoot > tr > * {
 		padding-block: 5px;
 		border-top: 1px solid var(--border);
+	}
+
+	/* A double line closes the hours, as under a sum. */
+	tfoot > tr.listed > * {
+		border-top: 3px double var(--border-strong);
 	}
 
 	.sum {

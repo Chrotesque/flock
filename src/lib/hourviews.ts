@@ -69,6 +69,11 @@ export function hourRows(post: Pick<Post, 'at' | 'samples'>, now: number, runs: 
 	return out;
 }
 
+/** The views a post had once its listed hours were over, or has by now; null when flock was not reading it yet. */
+export function listedViews(post: Pick<Post, 'at' | 'samples'>, now: number, hours = HOURS_SHOWN): number | null {
+	return viewsAt(post, Math.min(now, post.at + hours * HOUR_MS));
+}
+
 /** What came after the hours listed. */
 export interface LaterViews {
 	/** Hours since them, the one still running counted as in the list. */

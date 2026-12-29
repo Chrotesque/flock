@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, UNREAD_SLOW_MS, gainedIn, hourOf, hourRows, laterViews, releaseStamp, sharePercent } from './hourviews';
+import { HOUR_MS, UNREAD_SLOW_MS, gainedIn, hourOf, hourRows, laterViews, listedViews, releaseStamp, sharePercent } from './hourviews';
 
 const T = Date.parse('2026-12-28T13:00:00Z');
 const at = (h: number) => T + h * HOUR_MS;
@@ -35,6 +35,13 @@ describe('gainedIn', () => {
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(-5), to: iso(1.5) }, { from: iso(1.55), to: iso(9) }])).toBe(0);
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(20), to: iso(30) }])).toBe(0);
 	});
+});
+
+it('listedViews sums the listed hours, unread ones included, up to now', () => {
+	const p = post([[0.1, 5], [13.5, 50], [20, 80]]);
+	expect(listedViews(p, at(40))).toBe(50);
+	expect(listedViews(p, at(2))).toBe(5);
+	expect(listedViews(post([[20, 80]]), at(40))).toBeNull();
 });
 
 describe('laterViews', () => {
