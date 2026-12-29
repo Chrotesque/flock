@@ -3180,8 +3180,8 @@
 								<h4>
 									From release
 									<span class="sub">
-										{#each row.curves as c (c.platform)}
-											<span><i style:background={PLATFORM_COLOURS[c.platform]}></i>{PLATFORMS[c.platform].label}</span>
+										{#each new Set(row.curves.map((c) => c.platform)) as p (p)}
+											<span><i style:background={PLATFORM_COLOURS[p]}></i>{PLATFORMS[p].label}</span>
 										{/each}
 										<span class="dash">usual for its kind, dashed</span>
 									</span>
@@ -4347,9 +4347,6 @@
 
 	/* A project's lines: set in, on a ground of their own, no border between a submission and its posts. */
 	.item.nested > .line > .row {
-		/* 6px in from the card's edge, the card showing beside it; the cells stay on the grid. */
-		margin-left: -10px;
-		padding-left: 10px;
 		padding-block: 5px;
 		background: var(--bg-elev);
 	}
@@ -4358,24 +4355,19 @@
 		font-weight: 480;
 	}
 
-	.item.nested > .details {
-		margin-left: -10px;
-		padding-left: 86px;
-	}
-
 	.item.nested .vid {
-		padding-left: 20px;
+		padding-left: 14px;
 	}
 
 	.item.nested2 .vid {
-		padding-left: 40px;
+		padding-left: 34px;
 	}
 
 	.item.nested img.thumb,
 	.item.nested span.thumb {
-		width: 42px;
-		height: 24px;
-		margin-left: 22px;
+		width: 48px;
+		height: 27px;
+		margin-left: 16px;
 	}
 
 	.item.onepost .thumb {
@@ -6057,12 +6049,6 @@
 			margin-inline: -10px;
 			padding: 10px 10px 16px;
 			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.item.nested > .line > .row,
-		.item.nested > .details {
-			margin-left: -4px;
-			padding-left: 4px;
 		}
 	}
 

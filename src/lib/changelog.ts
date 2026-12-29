@@ -21,9 +21,10 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
-	{ at: '2026-12-29T14:30:00+01:00', version: '0.30.0', line: 'Added: Dashboard > Projects' },
-	{ at: '2026-12-29T14:30:00+01:00', version: '0.30.0', line: 'Added: Upload > Project' },
-	{ at: '2026-12-29T14:30:00+01:00', version: '0.30.0', line: 'Added: Edit > Move To' },
+	{ at: '2026-12-29T14:10:00+01:00', version: '0.30.1', line: 'Fixed: Projects > Open Row' },
+	{ at: '2026-12-29T13:50:00+01:00', version: '0.30.0', line: 'Added: Dashboard > Projects' },
+	{ at: '2026-12-29T13:50:00+01:00', version: '0.30.0', line: 'Added: Upload > Project' },
+	{ at: '2026-12-29T13:50:00+01:00', version: '0.30.0', line: 'Added: Edit > Move To' },
 	{ at: '2026-12-29T12:56:04+01:00', version: '0.29.1', line: 'Changed: Format Test > Board' },
 	{ at: '2026-12-29T12:56:04+01:00', version: '0.29.1', line: 'Added: Format Test > History' },
 	{ at: '2026-12-29T12:43:24+01:00', version: '0.29.0', line: 'Added: Worker > 48 Hours' },
