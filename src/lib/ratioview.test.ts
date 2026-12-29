@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	engagedRate,
 	engagementsOf,
+	isSplitKey,
 	MIN_VIEWS,
 	percentWords,
 	perView,
+	platformValue,
 	pooledPerView,
 	rateOf,
 	rateWords,
@@ -16,7 +18,7 @@ import {
 	viewFilter,
 	vsUsual
 } from './ratioview';
-import { DEFAULT_FILTER, STAT_PLATFORMS, type Post } from './releases';
+import { DEFAULT_FILTER, STAT_PLATFORMS, type Judgement, type Post } from './releases';
 
 const post = (views: number | null, likes: number | null, comments: number | null, skipRate: number | null = null): Post => ({
 	platform: 'youtube',
@@ -30,6 +32,32 @@ const post = (views: number | null, likes: number | null, comments: number | nul
 	followers: null,
 	samples: [],
 	skipRate
+});
+
+describe('platformValue', () => {
+	const yt = { ...post(200, 10, 2, 40), followers: 3 };
+	const tt: Post = { ...post(null, null, null), platform: 'tiktok' };
+	const judgements = [{ platform: 'youtube', views: 150, usual: 100 }] as Judgement[];
+	const row = { posts: [yt, tt], judgements };
+
+	it('is what the cell shows for that platform', () => {
+		expect(platformValue(row, 'views', 'youtube')).toBe(200);
+		expect(platformValue(row, 'followers', 'youtube')).toBe(3);
+		expect(platformValue(row, 'skip', 'youtube')).toBeCloseTo(40);
+		expect(platformValue(row, 'engagedRate', 'youtube')).toBeCloseTo(6);
+		expect(platformValue(row, 'usual', 'youtube')).toBe(1.5);
+	});
+
+	it('is null without the post or the number', () => {
+		expect(platformValue(row, 'views', 'facebook')).toBeNull();
+		for (const key of ['views', 'skip', 'engagedRate', 'usual'] as const) expect(platformValue(row, key, 'tiktok')).toBeNull();
+	});
+
+	it('is asked only of columns with a number per platform', () => {
+		expect(isSplitKey('views')).toBe(true);
+		expect(isSplitKey('date')).toBe(false);
+		expect(isSplitKey('likeRate:youtube')).toBe(false);
+	});
 });
 
 describe('viewFilter', () => {

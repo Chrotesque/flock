@@ -753,8 +753,9 @@ on the one before and red where it fell, the stronger the bigger the change;
   figure, a Short until YouTube Analytics has caught up, about two days.
   *Engaged* is the engagement rate by views: likes and comments over views
   × 100, every platform together on top (weighed by views) and each below.
-  Sort by
-  any column — best first, click it again for the other way round; click a video for everything YouTube
+  Click a column's name to sort by it, best first. Where a column holds
+  several platforms' numbers, a small menu asks whether to sort by all of them
+  or by one; pick the same one again for the other way round. Click a video for everything YouTube
   and Instagram report about it, and to play it. It plays the copy flock filed
   in the upload's NAS folder, streamed by the NAS worker; a video sent from the
   browser plays from flock's own copy when the worker cannot. Click the

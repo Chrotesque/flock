@@ -855,6 +855,13 @@ describe('sortRows', () => {
 		expect(sortRows(rows, 'usual').map((x) => x.release.key)).toEqual(['old', 'mid', 'new']);
 	});
 
+	it('sorts by one platform’s own number when given it, the key’s way round', () => {
+		const own = (row: { release: Release }) => ({ new: 5, mid: null, old: 9 })[row.release.key] ?? null;
+		expect(sortRows(rows, 'views', false, own).map((x) => x.release.key)).toEqual(['old', 'new', 'mid']);
+		expect(sortRows(rows, 'views', true, own).map((x) => x.release.key)).toEqual(['new', 'old', 'mid']);
+		expect(sortRows(rows, 'skip', false, own).map((x) => x.release.key)).toEqual(['new', 'old', 'mid']);
+	});
+
 	it('sorts the skip rate fewest first, missing last', () => {
 		const skips = [
 			{ ...rows[0], skip: 45 },

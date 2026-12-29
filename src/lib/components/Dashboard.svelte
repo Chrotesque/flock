@@ -73,7 +73,9 @@
 		MIN_VIEWS,
 		engagedRate,
 		engagementsOf,
+		isSplitKey,
 		percentWords,
+		platformValue,
 		rateOf,
 		rateWords,
 		readRatioPlatforms,
@@ -101,6 +103,7 @@
 	} from '$lib/repo';
 	import { UPLOADS_A_DAY, quotaToday, refreshState, resetsIn, shareWords, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
 	import { formatBytes, formatDuration, makeTime, shortCount } from '$lib/format';
+	import SortMenu from './SortMenu.svelte';
 	import StatBoxCard from './StatBoxCard.svelte';
 	import VideoHistory from './VideoHistory.svelte';
 	import { statBoxes } from '$lib/stores/statboxes.svelte';
@@ -181,6 +184,7 @@
 	const FILTER_KEY = 'flock.dashboard.filter';
 	const SORT_KEY = 'flock.dashboard.sort';
 	const SORT_REVERSED_KEY = 'flock.dashboard.sortReversed';
+	const SORT_PLATFORM_KEY = 'flock.dashboard.sortPlatform';
 	const RATIO_KEY = 'flock.dashboard.ratioView';
 	const RATIO_PLATFORMS_KEY = 'flock.dashboard.ratioPlatforms';
 
@@ -216,7 +220,10 @@
 	$effect(() => writePref(FILTER_KEY, JSON.stringify(storedFilter(filter))));
 	// A second click on the column sorted by turns it round (worst first).
 	let reversed = $state(readPref(SORT_REVERSED_KEY) === '1');
+	// The one platform whose numbers the column sorts by, picked on its header; null is all of them.
+	let sortPlatform = $state<StatPlatform | null>(STAT_PLATFORMS.find((p) => p === readPref(SORT_PLATFORM_KEY)) ?? null);
 	$effect(() => writePref(SORT_KEY, sort));
+	$effect(() => writePref(SORT_PLATFORM_KEY, sortPlatform ?? ''));
 	$effect(() => writePref(SORT_REVERSED_KEY, reversed ? '1' : '0'));
 
 	/* Ratio View (ratioview.ts): every platform side by side, each with its
@@ -584,6 +591,16 @@
 		rates: Partial<Record<PlatformRateKey, number | null>>;
 	}
 
+	/** The platforms a column's header offers: those in view with a video in the list, for Skipped the ones that give a rate. */
+	const sortSlots = $derived(slotPlatforms(inViewList, view.platforms));
+	function sortChoices(key: SortKey): StatPlatform[] {
+		if (ratioView || !isSplitKey(key)) return [];
+		const offered = key === 'skip' ? sortSlots.filter((p) => SKIP_PLATFORMS.includes(p)) : sortSlots;
+		return offered.length > 1 ? offered : [];
+	}
+	// The picked platform as long as the column still offers it; otherwise all of them.
+	const sortedOn = $derived(sortPlatform && sortChoices(sort).includes(sortPlatform) ? sortPlatform : null);
+
 	/** How far one post's counter moved since the dashboard was opened; null when either end is unknown. */
 	function postGain(post: Post, counter: Counter): number | null {
 		const before = baseline[baseKey(post)]?.[counter];
@@ -688,7 +705,9 @@
 				skip: skipRateOf(release, view.platforms)
 			};
 		});
-		return sortRows(list, sort, reversed);
+		const key = sort;
+		const platform = sortedOn;
+		return sortRows(list, key, reversed, platform && isSplitKey(key) ? (row) => platformValue(row, key, platform) : undefined);
 	});
 
 	/* ---- Jestr campaigns (jestrcampaign.ts): a column, and marks made in Edit mode, with the integration on ---- */
@@ -978,6 +997,10 @@
 		const target = event.target as HTMLElement;
 		if (statusPinned && !target.closest('.status')) statusPinned = false;
 		if (picking && !target.closest('.boxpicker, .addbox')) picking = false;
+		if (sortMenu && !target.closest('.sortmenu, [data-sorthead]')) {
+			sortMenu = null;
+			dismissedAt = Date.now();
+		}
 		if (cell && !target.closest('.cellpop, [data-col]')) {
 			cell = null;
 			dismissedAt = Date.now();
@@ -1838,15 +1861,31 @@
 	}
 
 	/** A new column sorts best first; the one already sorted by turns round. */
-	function sortBy(key: SortKey) {
-		if (sort === key) reversed = !reversed;
+	function sortBy(key: SortKey, platform: StatPlatform | null = null) {
+		if (sort === key && sortedOn === platform) reversed = !reversed;
 		else {
 			sort = key;
 			reversed = false;
 		}
+		sortPlatform = platform;
+	}
+
+	/** The open header popup (SortMenu): which column, and the header it hangs on. */
+	let sortMenu = $state.raw<{ key: SortKey; label: string; anchor: HTMLElement } | null>(null);
+
+	/** A column with several platforms' numbers asks which to sort by; the others sort at once. */
+	function onHead(event: MouseEvent, key: SortKey, label: string) {
+		if (sortChoices(key).length === 0) {
+			sortMenu = null;
+			sortBy(key);
+		} else sortMenu = sortMenu?.key === key ? null : { key, label, anchor: event.currentTarget as HTMLElement };
 	}
 
 	function sortTitle(key: SortKey, label: string): string {
+		if (sortChoices(key).length > 0) {
+			const by = sortedOn ? ` by ${PLATFORMS[sortedOn].label}` : '';
+			return sort === key ? `Sorted${by}, ${sortWords(key, reversed)} — click to change` : `Sort by ${label.toLowerCase()}: all or one platform`;
+		}
 		return sort === key
 			? `Sorted ${sortWords(key, reversed)} — click for ${sortWords(key, !reversed)}`
 			: `Sort by ${label.toLowerCase()}, ${sortWords(key, false)}`;
@@ -1956,14 +1995,17 @@
 		class="colhead {cls}"
 		class:on={sort === key}
 		style:grid-column={span > 1 ? `span ${span}` : undefined}
-		onclick={() => sortBy(key)}
+		onclick={(event) => onHead(event, key, label)}
+		aria-haspopup={sortChoices(key).length > 0 ? 'menu' : undefined}
+		aria-expanded={sortChoices(key).length > 0 ? sortMenu?.key === key : undefined}
+		data-sorthead
 		title={about ? `${about}\n\n${sortTitle(key, label)}` : sortTitle(key, label)}
 		aria-label={icon ? label : undefined}
 	>
 		<!-- On a phone the mark stands in for the word. -->
 		<span class="hname">{label}</span>{#if icon}<svg class="hicon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
 				><path d={icon} /></svg
-			>{/if}{#if sort === key}<span class="arrow" aria-hidden="true">{reversed ? '↑' : '↓'}</span>{/if}
+			>{/if}{#if sort === key}{#if sortedOn}<span class="sortmark"><PlatformIcon platform={sortedOn} size={11} /></span>{/if}<span class="arrow" aria-hidden="true">{reversed ? '↑' : '↓'}</span>{/if}
 	</button>
 {/snippet}
 
@@ -3043,6 +3085,27 @@
 				<p class="cpline none">No platform in view has it</p>
 			{/each}
 		</div>
+	{/if}
+	<!-- A header's choice of what to sort by: every platform, or one. -->
+	{#if sortMenu}
+		{@const { key, label, anchor } = sortMenu}
+		{#key key}
+			<SortMenu
+				{label}
+				platforms={sortChoices(key)}
+				current={sort === key ? sortedOn : undefined}
+				{reversed}
+				words={(p) => sortWords(key, sort === key && sortedOn === p ? !reversed : false)}
+				{anchor}
+				pick={(p) => {
+					// Closed last: key and anchor are read from it.
+					anchor.focus({ preventScroll: true });
+					sortBy(key, p);
+					sortMenu = null;
+				}}
+				close={() => (sortMenu = null)}
+			/>
+		{/key}
 	{/if}
 	<!-- Hovering a views gain: where the new views came from, beside the pointer. -->
 	{#if gain && gainInfo}
@@ -4309,6 +4372,15 @@
 	.arrow {
 		margin-left: 3px;
 		color: var(--pink-soft);
+	}
+
+	/* The platform the column is sorted by, before its arrow. */
+	.sortmark {
+		display: inline-block;
+		height: 11px;
+		margin-left: 5px;
+		line-height: 0;
+		vertical-align: -1px;
 	}
 
 	.row.total {
@@ -5609,6 +5681,11 @@
 		.row.cols .hicon {
 			display: block;
 			flex: none;
+		}
+		.row.cols .sortmark {
+			position: absolute;
+			right: calc(50% + 10px);
+			margin: 0;
 		}
 		/* The sort arrow beside the mark, not pushing it off the middle. */
 		.row.cols .arrow {

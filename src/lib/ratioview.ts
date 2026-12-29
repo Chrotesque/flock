@@ -1,4 +1,14 @@
-import { STAT_PLATFORMS, median, type DashFilter, type Post, type Release, type StatPlatform } from './releases';
+import {
+	STAT_PLATFORMS,
+	median,
+	pooledSkipRate,
+	type DashFilter,
+	type Judgement,
+	type Post,
+	type Release,
+	type SortKey,
+	type StatPlatform
+} from './releases';
 
 /**
  * The Dashboard's Ratio View: every platform side by side, each with its own
@@ -72,6 +82,29 @@ export function engagementsOf(post: Pick<Post, 'likes' | 'comments'>): number | 
 /** Engagement rate by views: engagements over views × 100, pooled by views over several posts. */
 export function engagedRate(posts: Pick<Post, 'likes' | 'comments' | 'views'>[]): number | null {
 	return pooledPerView(posts.map((post) => ({ count: engagementsOf(post), views: post.views })));
+}
+
+/* ---- one platform's own number, to sort a column of the normal list by ---- */
+
+/** The columns that hold a number per platform, whose headers ask which to sort by. */
+export type SplitKey = 'followers' | 'views' | 'likes' | 'comments' | 'skip' | 'engagedRate' | 'usual';
+const SPLIT_KEYS: SplitKey[] = ['followers', 'views', 'likes', 'comments', 'skip', 'engagedRate', 'usual'];
+
+export function isSplitKey(key: SortKey): key is SplitKey {
+	return (SPLIT_KEYS as string[]).includes(key);
+}
+
+/** What a video's cell shows for one platform under the sum; null where it shows none. */
+export function platformValue(row: { posts: Post[]; judgements: Judgement[] }, key: SplitKey, platform: StatPlatform): number | null {
+	const post = row.posts.find((p) => p.platform === platform);
+	if (!post) return null;
+	if (key === 'skip') return pooledSkipRate([post]);
+	if (key === 'engagedRate') return engagedRate([post]);
+	if (key === 'usual') {
+		const j = row.judgements.find((x) => x.platform === platform);
+		return j && j.views !== null && j.usual !== null && j.usual > 0 ? j.views / j.usual : null;
+	}
+	return post[key] ?? null;
 }
 
 /* ---- against the usual: each platform's videos measured against its own middle ---- */

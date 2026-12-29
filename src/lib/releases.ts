@@ -1414,7 +1414,8 @@ export function ratioOf(judgements: Judgement[]): number | null {
  * sorts last both ways, and ties newest first. `ratio` is views over usual;
  * `engagedRate` the likes and comments together per view; `vsUsual` each
  * rate against its platforms' usual (Ratio View, ratioview.ts), and `rates`
- * each platform's own, by PlatformRateKey.
+ * each platform's own, by PlatformRateKey. `own` gives the number to sort by
+ * in place of the key's: one platform's, picked on a column's header.
  */
 export function sortRows<
 	T extends {
@@ -1429,9 +1430,11 @@ export function sortRows<
 		vsUsual?: Partial<Record<'likes' | 'comments' | 'skip', number | null>>;
 		rates?: Partial<Record<PlatformRateKey, number | null>>;
 	}
->(rows: T[], key: SortKey, reversed = false): T[] {
+>(rows: T[], key: SortKey, reversed = false, own?: (row: T) => number | null): T[] {
 	const value = (row: T): number | null =>
-		isPlatformRateKey(key)
+		own
+			? own(row)
+			: isPlatformRateKey(key)
 			? (row.rates?.[key] ?? null)
 			: key === 'date'
 			? row.release.at
