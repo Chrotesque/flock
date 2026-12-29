@@ -37,6 +37,16 @@ export function readGone(raw: unknown): GonePosts {
 	return out;
 }
 
+/** The reels replaced on the Dashboard count as gone too: they were taken down for the one in their place. */
+export function withReplacedGone(gone: GonePosts, replaced: Record<string, Record<string, { at: string }>>): GonePosts {
+	const out = { ...gone };
+	for (const p of STAT_PLATFORMS) {
+		const ids = Object.entries(replaced[p] ?? {});
+		if (ids.length > 0) out[p] = { ...Object.fromEntries(ids.map(([id, e]) => [id, { url: '', goneAt: e.at || 'replaced' }])), ...gone[p] };
+	}
+	return out;
+}
+
 export function isGone(gone: GonePosts, platform: StatPlatform, id: string): boolean {
 	return Boolean(gone[platform]?.[id]);
 }

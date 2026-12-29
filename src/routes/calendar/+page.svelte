@@ -1,4 +1,6 @@
 <script lang="ts">
+	import MoveDialog from '$lib/components/MoveDialog.svelte';
+	import { projectPlaces } from '$lib/stores/projectplaces.svelte';
 	import WeekCalendar from '$lib/components/WeekCalendar.svelte';
 	import PhoneCalendar from '$lib/components/PhoneCalendar.svelte';
 	import { phone } from '$lib/stores/phone.svelte';
@@ -9,7 +11,7 @@
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { goneByLink } from '$lib/goneposts';
 	import PostActionsMenu from '$lib/components/PostActionsMenu.svelte';
-	import { actOnPosts, joinSubmission, leaveSubmission, listTargets, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
+	import { actOnPosts, listTargets, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
 	import { readRequest, type PostAction } from '$lib/postactions';
 	import { uploadEdit } from '$lib/stores/uploadedit.svelte';
 	import { goto } from '$app/navigation';
@@ -85,7 +87,7 @@
 		 */
 		brand: string;
 		brandName: string;
-		/** The upload's product name as stored; shown under its box while editing, or always (Settings → Other; productLabel); '' for none. */
+		/** The upload's project name as stored; shown under its box while editing, or always (Settings → Other; productLabel); '' for none. */
 		product: string;
 		/** The job's submission; '' for none. */
 		submission: string;
@@ -153,7 +155,6 @@
 		if (editing) {
 			editing = false;
 			menu = null;
-			linking = null;
 			disarm();
 			return;
 		}
@@ -182,18 +183,14 @@
 
 	function openMenu(items: Entry[], x: number, y: number) {
 		if (items.length === 0) return;
-		if (linking) {
-			void linkInto(items[0].job);
-			return;
-		}
 		menu = { job: items[0].job, x, y };
 	}
 
-	/* ---- submissions: several uploads counted as one on the Dashboard ---- */
+	/* ---- Move to…: into another submission or project (projectrows.ts) ---- */
 
-	/** The upload waiting to be added to another's submission (picked with a right-click). */
-	let linking = $state<{ job: string; title: string } | null>(null);
-	let linkError = $state<string | null>(null);
+	/** The upload being moved. */
+	let moving = $state<string | null>(null);
+	const movingPosts = $derived(moving ? entries.filter((e) => e.job === moving && e.status !== 'cancelled') : []);
 
 	function nameOf(job: string): string {
 		const first = entries.find((e) => e.job === job);
@@ -203,29 +200,6 @@
 	function submissionSize(entry: Entry): number {
 		if (!entry.submission) return 0;
 		return new Set(entries.filter((e) => e.submission === entry.submission).map((e) => e.job)).size;
-	}
-
-	async function linkInto(job: string) {
-		const from = linking;
-		linking = null;
-		if (!from || from.job === job) return;
-		linkError = null;
-		try {
-			await joinSubmission(from.job, job, from.title);
-			void load();
-		} catch (err) {
-			linkError = err instanceof Error ? err.message : String(err);
-		}
-	}
-
-	async function unlink(job: string) {
-		linkError = null;
-		try {
-			await leaveSubmission(job, nameOf(job));
-			void load();
-		} catch (err) {
-			linkError = err instanceof Error ? err.message : String(err);
-		}
 	}
 
 	/** Throws for the menu to show; it closes itself once this succeeds. */
@@ -363,6 +337,7 @@
 		if (Number.isNaN(at.getTime())) return null;
 
 		const passed = at.getTime() < now;
+		const place = projectPlaces.placeOf(target.id);
 
 		return {
 			id: target.id,
@@ -380,8 +355,8 @@
 			past: passed || target.status === 'cancelled',
 			brand: target.brand ?? '',
 			brandName: target.brand_name ?? '',
-			product: target.product ?? '',
-			submission: target.submission ?? '',
+			product: place?.project ?? target.product ?? '',
+			submission: place?.submission ?? target.submission ?? '',
 			options: target.options ?? {},
 			error: target.error ?? '',
 			formatTest: target.format_test ?? '',
@@ -411,7 +386,8 @@
 		loading = true;
 		error = null;
 		try {
-			const targets = (await listTargets()).map(toKept);
+			const [listed] = await Promise.all([listTargets(), projectPlaces.load().catch(() => {})]);
+			const targets = listed.map(toKept);
 			fresh = true;
 			show(targets, at);
 			void keepLarge(CACHE_KEY, targets, at);
@@ -430,6 +406,7 @@
 	// Posts gone from their platforms (goneposts.ts): "deleted" in the hover card.
 	$effect(() => {
 		void gonePosts.load().catch(() => {});
+		void projectPlaces.load().catch(() => {});
 		return gonePosts.subscribe();
 	});
 
@@ -555,9 +532,8 @@
 	}
 </script>
 
-<svelte:window onkeydown={(e) => { if (linking && e.key === 'Escape') linking = null; }} />
 <svelte:document onvisibilitychange={onVisible} />
-<div class="page" class:linking={Boolean(linking)}>
+<div class="page">
 <OutdatedTab old={outdated} what="Schedule" {readAt} {now} updating={loading} />
 <DeviceGate what="The calendar">
 		{#if error}
@@ -583,27 +559,6 @@
 				detail={uploadTip}
 			/>
 		{:else}
-			{#if linking}
-				<!-- Bottom right, over days still to come, which are mostly empty. -->
-				<div class="linkpop" role="status">
-					<div class="linkhead">
-						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-							<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-							<path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-						</svg>
-						<span>Linking to a submission</span>
-					</div>
-					<p class="linkwhat">"{linking.title}"</p>
-					<p class="linkhow">Right-click the upload it belongs with. On the Dashboard they become one row.</p>
-					<div class="linkfoot">
-						<span class="linkesc">Esc cancels</span>
-						<button class="btn sm" onclick={() => (linking = null)}>Cancel</button>
-					</div>
-				</div>
-			{/if}
-			{#if linkError}
-				<p class="banner error">Could not add it to the submission — {linkError}</p>
-			{/if}
 			{#if moveError}
 				<p class="banner error">Could not move that release — {moveError}</p>
 			{/if}
@@ -651,10 +606,23 @@
 		y={menu.y}
 		onact={act}
 		onedit={() => editUpload(menu!.job)}
-		submission={submissionSize(menuPosts[0])}
-		onlink={() => (linking = { job: menu!.job, title: nameOf(menu!.job) })}
-		onunlink={() => unlink(menu!.job)}
+		onmove={() => (moving = menu!.job)}
 		close={() => (menu = null)}
+	/>
+{/if}
+
+{#if moving && movingPosts.length > 0}
+	<MoveDialog
+		title={nameOf(moving)}
+		brand={movingPosts[0].brand}
+		posts={movingPosts.map((e) => ({ key: e.id, platform: e.platform, id: '', target: e.id, job: e.job, title: e.title || e.description, at: Date.parse(e.scheduled_at) }))}
+		project={movingPosts[0].product}
+		submission={movingPosts[0].submission || movingPosts[0].job}
+		onmoved={async () => {
+			await projectPlaces.load(true).catch(() => {});
+			void load();
+		}}
+		onclose={() => (moving = null)}
 	/>
 {/if}
 
@@ -703,12 +671,12 @@
 			title={editing
 				? 'Always shown while editing'
 				: general.value.calendarProducts
-					? 'Leave the product names out of the boxes; edit mode still shows them'
-					: "Show each upload's product name in its box, not only in edit mode"}
+					? 'Leave the project names out of the boxes; edit mode still shows them'
+					: "Show each upload's project name in its box, not only in edit mode"}
 			onclick={() => general.setCalendarProducts(!general.value.calendarProducts)}
 		>
 			<span class="track" aria-hidden="true"><span class="knob"></span></span>
-			Product Names
+			Project Names
 		</button>
 		<span class="howmany"><DaysSelect {days} /></span>
 		<button
@@ -780,7 +748,7 @@
 					and says why.
 				</li>
 				{#if !general.value.calendarProducts}
-					<li>An upload with a product name shows it in its box while editing; <em>Product Names</em> shows it always.</li>
+					<li>An upload with a project name shows it in its box while editing; <em>Project Names</em> shows it always.</li>
 				{/if}
 			</ul>
 		</div>
@@ -1119,79 +1087,6 @@
 		border: 1px solid var(--border);
 		font-size: 12.5px;
 		color: var(--text-dim);
-	}
-
-	/* Picking the upload to link to: a chain-link cursor over the whole page. */
-	.page.linking,
-	.page.linking :global(*) {
-		cursor:
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M3 2l0 13 3.5-3.2 2.4 5.4 2.2-1-2.4-5.3 4.8-.3z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/%3E%3Ccircle cx='19' cy='19' r='8.5' fill='%23ff4d9e' stroke='black' stroke-width='1'/%3E%3Cpath d='M17.6 20.4a2.3 2.3 0 0 0 3.3 0l1.5-1.5a2.3 2.3 0 0 0-3.3-3.3l-.6.6M20.4 17.6a2.3 2.3 0 0 0-3.3 0l-1.5 1.5a2.3 2.3 0 0 0 3.3 3.3l.6-.6' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E")
-				3 2,
-			alias !important;
-	}
-
-	.linkpop {
-		position: fixed;
-		right: 36px;
-		bottom: 28px;
-		z-index: 30;
-		width: 300px;
-		padding: 14px 16px 12px;
-		border-radius: 12px;
-		border: 1px solid var(--accent);
-		background: var(--bg-elev, #16131f);
-		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 77, 158, 0.12);
-		animation: linkin 0.25s ease-out;
-	}
-
-	@keyframes linkin {
-		from {
-			transform: translateY(12px);
-			opacity: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.linkpop {
-			animation: none;
-		}
-	}
-
-	.linkhead {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--pink-soft, var(--accent));
-	}
-
-	.linkwhat {
-		margin: 8px 0 2px;
-		font-size: 13px;
-		font-weight: 620;
-		color: var(--text);
-	}
-
-	.linkhow {
-		margin: 0;
-		font-size: 12px;
-		line-height: 1.45;
-		color: var(--text-dim);
-	}
-
-	.linkfoot {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: 10px;
-	}
-
-	.linkesc {
-		font-size: 11px;
-		color: var(--text-faint);
 	}
 
 	.banner.empty {

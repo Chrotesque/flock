@@ -14,7 +14,6 @@
 		type ImagePlatform
 	} from '$lib/coverimage';
 	import FoldBox from '../FoldBox.svelte';
-	import SubmissionPicker from '../SubmissionPicker.svelte';
 	import FormatTestPicker from '../FormatTestPicker.svelte';
 	import { formatTests } from '$lib/stores/formattests.svelte';
 	import PlaylistPicker from '../PlaylistPicker.svelte';
@@ -1365,18 +1364,6 @@
 	<div class="aside">
 	<div class="side">
 
-		<!-- The upload's, not a platform's: shown whichever one is composed. Never folded — it is one line. -->
-		<FoldBox label="Product name">
-			<input
-				class="input"
-				type="text"
-				maxlength="200"
-				placeholder="The game this video is about"
-				aria-label="Product name"
-				bind:value={draft.product}
-			/>
-		</FoldBox>
-
 		<!-- The brand's running format tests (formattest.ts), when this profile uses them. -->
 		{#if general.value.formatTests && formatTests.available && (formatTests.running(brands.currentId).length > 0 || draft.formatTest)}
 			<FoldBox
@@ -1385,13 +1372,6 @@
 				summary={formatTests.byId(draft.formatTest)?.name ?? ''}
 			>
 				<FormatTestPicker />
-			</FoldBox>
-		{/if}
-
-		<!-- An upload to one platform can be counted with an earlier one (submissions.ts). -->
-		{#if draft.activePlatforms.length === 1 && !draft.editing}
-			<FoldBox label="Submission" platforms={draft.activePlatforms} done={Boolean(draft.submission)} summary={draft.submission?.label ?? ''}>
-				<SubmissionPicker />
 			</FoldBox>
 		{/if}
 

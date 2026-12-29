@@ -429,8 +429,8 @@
 			     yet, a line per brand; its popup opens one, filled from the file
 			     the first time and as it was left after that. -->
 			{#if projects.listed.length > 0}
-				<section class="projects" aria-label="New projects">
-					<p class="todohead">New projects <span class="count">{projects.listed.length}</span></p>
+				<section class="projects" aria-label="Ready to upload">
+					<p class="todohead">Ready to upload <span class="count">{projects.listed.length}</span></p>
 					<ProjectList armed={armedProject} onopen={openProject} />
 				</section>
 			{/if}

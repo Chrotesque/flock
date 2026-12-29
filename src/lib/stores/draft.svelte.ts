@@ -1,4 +1,5 @@
 import { PLATFORMS, PLATFORM_IDS } from '../platforms';
+import { looseName } from '../projectrows';
 import { isoDate, makeTime, nextDayMatching } from '../format';
 import { isDraft, tiktokProblems } from '../tiktok';
 import { captionProblems } from '../tiktokmentions';
@@ -74,8 +75,9 @@ export interface EditSession {
 	job: string;
 	/** The upload's label, for the header. */
 	title: string;
-	/** Its product name as the edit opened it. */
+	/** Its project's name and its submission as the edit opened them. */
 	product: string;
+	submission: string;
 	/** Its format test as the edit opened it, '' for none. */
 	formatTest: string;
 	posts: { id: string; platform: PlatformId; locked: string }[];
@@ -171,17 +173,29 @@ class DraftStore {
 	composing = $state<PlatformId | null>(null);
 
 	/**
-	 * What the video is about — the game, for these channels. One per
-	 * upload, written on every job it makes; optional.
+	 * The project the upload belongs to, by name — what the video is about —
+	 * written on every job it makes. It and the submission are chosen on the
+	 * Upload page and hold Continue until they are (projectrows.ts).
 	 */
 	product = $state('');
 
-	/**
-	 * The submission this upload joins (submissions.ts): the upload to join
-	 * and its name. Offered only for an upload to a single platform; per
-	 * upload, never saved on a project.
-	 */
-	submission = $state<{ job: string; label: string } | null>(null);
+	/** The submission of that project: one of its own by id, 'new', or null while not chosen. */
+	submission = $state<string | null>(null);
+
+	/** The name said to be a new project's, though similar ones exist, as looseName writes it. */
+	confirmedNew = $state('');
+
+	/** The id a confirm made for its several videos, kept so confirming the rest again joins them. */
+	ownSubmission = '';
+
+	/** Names the project; another one's submission no longer fits. */
+	setProject(name: string) {
+		if (looseName(name) !== looseName(this.product)) {
+			this.submission = null;
+			this.confirmedNew = '';
+		}
+		this.product = name;
+	}
 
 	/**
 	 * The format test this upload is part of (formattest.ts), by id; '' for
@@ -663,6 +677,8 @@ class DraftStore {
 			step: this.step,
 			composing: this.composing,
 			product: this.product,
+			submission: this.submission,
+			confirmedNew: this.confirmedNew,
 			formatTest: this.formatTest,
 			texts: this.texts,
 			selected: this.selected,
@@ -689,6 +705,8 @@ class DraftStore {
 	 */
 	restoreSaved(saved: SavedDraft) {
 		this.product = saved.product;
+		this.submission = saved.submission;
+		this.confirmedNew = saved.confirmedNew;
 		this.formatTest = saved.formatTest;
 		this.texts = saved.texts;
 		this.selected = saved.selected;
@@ -735,6 +753,7 @@ class DraftStore {
 			this.profile = {};
 			this.overrideTaken = false;
 			this.submission = null;
+			this.confirmedNew = '';
 			this.formatTest = '';
 		}
 		if (brandId) this.#brand = brandId;
@@ -750,6 +769,8 @@ class DraftStore {
 		this.overrideTaken = false;
 		this.product = '';
 		this.submission = null;
+		this.confirmedNew = '';
+		this.ownSubmission = '';
 		this.formatTest = '';
 		this.extras = {};
 		this.texts = {};

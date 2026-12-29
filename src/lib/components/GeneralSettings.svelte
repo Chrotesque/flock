@@ -115,11 +115,11 @@
 	<section>
 		<div class="subhead">
 			<div>
-				<h4>Project folders</h4>
+				<h4>Upload folders</h4>
 				<p>
-					Folders holding one subfolder per project — for example one for monetized videos and one
+					Folders holding one subfolder per upload — for example one for monetized videos and one
 					for the rest. A subfolder stays out of sight until it holds a flock JSON file
-					(<code>flock.json</code>); then it is listed in the sidebar under <em>New projects</em>,
+					(<code>flock.json</code>); then it is listed in the sidebar under <em>Ready to upload</em>,
 					opening it fills the upload from that file and lists the videos beside it, and the upload
 					keeps its progress there until it is sent.
 				</p>
@@ -128,7 +128,7 @@
 
 		<FolderList
 			list="projectFolders"
-			empty="No project folders yet. Local or on the network, like the watch folders."
+			empty="No upload folders yet. Local or on the network, like the watch folders."
 		/>
 	</section>
 

@@ -27,9 +27,7 @@
 		y,
 		onact,
 		onedit,
-		submission = 0,
-		onlink,
-		onunlink,
+		onmove,
 		close
 	}: {
 		/** The upload. */
@@ -41,12 +39,8 @@
 		onact: (action: PostAction, ids: string[]) => Promise<void>;
 		/** Opens the upload in the wizard to edit it. */
 		onedit: () => void;
-		/** How many uploads its submission holds; 0 when it is in none. */
-		submission?: number;
-		/** Starts picking the upload whose submission it joins. */
-		onlink?: () => void;
-		/** Takes it out of its submission. */
-		onunlink?: () => Promise<void> | void;
+		/** Opens Move to…, for its project and submission. */
+		onmove?: () => void;
 		close: () => void;
 	} = $props();
 
@@ -192,29 +186,16 @@
 		{/if}
 	</section>
 
-	{#if onlink}
+	{#if onmove}
 		<section class="block">
 			<button
 				class="btn sm"
-				title="Then right-click the upload it belongs with: on the Dashboard they become one row"
+				title="Into another submission or project; only in flock"
 				onclick={() => {
-					onlink?.();
+					onmove?.();
 					close();
-				}}>Add to a submission…</button
+				}}>Move to…</button
 			>
-			{#if submission > 1 && onunlink}
-				<ConfirmButton
-					label="Take out of the submission"
-					busyLabel="Taking out…"
-					confirmations={1}
-					title="Two presses within two seconds"
-					onconfirm={async () => {
-						await onunlink?.();
-						close();
-					}}
-				/>
-				<p class="why">Part of a submission of {submission} uploads.</p>
-			{/if}
 		</section>
 	{/if}
 

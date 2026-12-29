@@ -190,6 +190,8 @@ export interface UploadJob {
 	/** The brand's name when the upload was made, kept after a deletion. */
 	brand_name?: string;
 	/** What the video is about (the game); '' when none was given. */
+	/** Its submission (projectrows.ts); '' for one of its own. */
+	submission?: string;
 	product?: string;
 	/** The format test it is part of (formattest.ts); '' for none. */
 	format_test?: string;

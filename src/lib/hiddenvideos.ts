@@ -1,6 +1,8 @@
 import {
 	STAT_PLATFORMS,
-	buildReleases,
+	buildUploads,
+	joinSubmissions,
+	postsOn,
 	type Post,
 	type ReelRow,
 	type Release,
@@ -84,6 +86,27 @@ export function releasesWithHidden(
 	ttVideos: ReelRow[] = [],
 	gone: GonePosts = NONE_GONE
 ): Release[] {
+	const { shown, away } = uploadsWithHidden(videos, reels, targets, fbReels, hidden, ttVideos, gone);
+	return [...joinSubmissions(shown, targets), ...joinSubmissions(away, targets).map((r) => markAway(r, gone))];
+}
+
+/** A release of posts set aside: hidden, and `gone` once every one of them is. */
+export function markAway(r: Release, gone: GonePosts): Release {
+	const posts = STAT_PLATFORMS.flatMap((p) => postsOn(r, p).map((post) => ({ p, id: post.id })));
+	const allGone = posts.length > 0 && posts.every(({ p, id }) => Boolean(gone[p][id]));
+	return { ...r, hidden: true, ...(allGone ? { gone: true } : {}) };
+}
+
+/** The same two lists before submissions are joined: what is shown, and what is hidden or gone (paired among itself, not marked). */
+export function uploadsWithHidden(
+	videos: YouTubeRow[],
+	reels: ReelRow[],
+	targets: TargetLink[],
+	fbReels: ReelRow[],
+	hidden: HiddenPosts,
+	ttVideos: ReelRow[] = [],
+	gone: GonePosts = NONE_GONE
+): { shown: Release[]; away: Release[] } {
 	// A post gone from its platform (goneposts.ts) is set aside like a hidden
 	// one: out of every number, and never paired with a post still up — so a
 	// submission whose TikTok video was deleted adds up the ones still there.
@@ -91,7 +114,7 @@ export function releasesWithHidden(
 	const ig = (row: ReelRow) => hidden.instagram[row.post_id] === true || Boolean(gone.instagram[row.post_id]);
 	const fb = (row: ReelRow) => hidden.facebook[row.post_id] === true || Boolean(gone.facebook[row.post_id]);
 	const tt = (row: ReelRow) => hidden.tiktok?.[row.post_id] === true || Boolean(gone.tiktok[row.post_id]);
-	const shown = buildReleases(
+	const shown = buildUploads(
 		videos.filter((v) => !yt(v)),
 		reels.filter((r) => !ig(r)),
 		targets,
@@ -102,11 +125,6 @@ export function releasesWithHidden(
 	const hiddenReels = reels.filter(ig);
 	const hiddenFb = fbReels.filter(fb);
 	const hiddenTt = ttVideos.filter(tt);
-	if (hiddenVideos.length + hiddenReels.length + hiddenFb.length + hiddenTt.length === 0) return shown;
-	const away = buildReleases(hiddenVideos, hiddenReels, targets, hiddenFb, hiddenTt).map((r) => {
-		const posts = STAT_PLATFORMS.flatMap((p) => (r.parts?.[p] ?? (r.posts[p] ? [r.posts[p]!] : [])).map((post) => ({ p, id: post.id })));
-		const allGone = posts.length > 0 && posts.every(({ p, id }) => Boolean(gone[p][id]));
-		return { ...r, hidden: true, ...(allGone ? { gone: true } : {}) };
-	});
-	return [...shown, ...away];
+	if (hiddenVideos.length + hiddenReels.length + hiddenFb.length + hiddenTt.length === 0) return { shown, away: [] };
+	return { shown, away: buildUploads(hiddenVideos, hiddenReels, targets, hiddenFb, hiddenTt) };
 }

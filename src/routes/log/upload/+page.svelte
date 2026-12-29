@@ -136,8 +136,8 @@
 		return [
 			`Confirmed ${at(record.confirmedAt)}${device}`,
 			record.brand,
-			record.project ? `project ${record.project}` : '',
-			(job?.product || record.product) ? `product ${job?.product || record.product}` : '',
+			record.project ? `folder ${record.project}` : '',
+			(job?.product || record.product) ? `project ${job?.product || record.product}` : '',
 			record.version ? `flock v${record.version}` : ''
 		]
 			.filter(Boolean)

@@ -83,7 +83,7 @@
 			{#each xTicks as t (t)}
 				<text class="tick" x={sx(t)} y={HGT - 6} text-anchor="middle">{xLabel(t)}</text>
 			{/each}
-			{#each drawn as c (c.platform)}
+			{#each drawn as c, i (i)}
 				{#if c.usual.length > 1}
 					<path class="usual" d={path(c.usual)} stroke={COLOURS[c.platform]} />
 				{/if}
@@ -93,7 +93,7 @@
 	</div>
 {:else}
 	<svg class="spark" viewBox="0 0 {W} {HGT}" width={W} height={HGT} aria-hidden="true">
-		{#each drawn as c (c.platform)}
+		{#each drawn as c, i (i)}
 			{#if c.usual.length > 1}
 				<path class="usual" d={path(c.usual)} stroke={COLOURS[c.platform]} />
 			{/if}

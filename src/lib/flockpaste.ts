@@ -13,7 +13,7 @@ import type { Brand, PlatformId } from './types';
  *   {
  *     "flock": 1,
  *     "brand": "Paper Moon",
- *     "product": "Lantern Keep: The Long Night",
+ *     "project": "Lantern Keep: The Long Night",
  *     "thumbnail": "C:/Users/me/Pictures/thumb.png",
  *     "youtube":   { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "paidPromotion": true, "schedule": "2026-10-13 18:00" },
  *     "instagram": { "caption": "…", "paidPartnership": true, "trialReel": true, "schedule": "2026-10-13 19:30" },
@@ -23,8 +23,9 @@ import type { Brand, PlatformId } from './types';
  * `schedule` is the release slot, in local time — the clock where flock is
  * used — and only fills the Schedule step, where it can still be changed.
  * `playlists` may be one title or a list, and may be called `playlist`.
- * `product` is what the video is about (the game), for the whole upload: it
- * fills the Details step's Product name box. `formatTest` names one of the
+ * `project` is the project's name, what the video is about, for the whole
+ * upload (`product`, as it was called before, still works); which of its
+ * submissions it is stays to be chosen on the Upload page. `formatTest` names one of the
  * brand's running format tests (formattest.ts) the upload is part of.
  * YouTube's `paidPromotion` and Instagram's `paidPartnership` and `trialReel`
  * tick (true) or untick (false) that platform's box; left out, the box stays
@@ -199,7 +200,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const TOP_KEYS = new Set(['flock', 'brand', 'product', 'thumbnail', 'formattest', 'format_test']);
+const TOP_KEYS = new Set(['flock', 'brand', 'project', 'product', 'thumbnail', 'formattest', 'format_test']);
 const PLATFORM_KEYS = new Set(['title', 'description', 'caption', 'tags', 'playlist', 'playlists', 'schedule']);
 /** The ticks a platform has of its own, true or false. */
 const TICKS: Partial<Record<PlatformId, ('paidPromotion' | 'paidPartnership' | 'trialReel')[]>> = {
@@ -251,10 +252,12 @@ function normalise(
 	const claimed: NonNullable<FlockPaste['claimed']> = {};
 
 	const brand = text(data.brand) ?? '';
-	const product = text(data.product) ?? '';
+	// `product` is what the project was called before 0.30.0.
+	const named = data.project !== undefined ? 'project' : 'product';
+	const product = text(data[named]) ?? '';
 	const thumbnail = text(data.thumbnail) ?? '';
-	if (data.product !== undefined && text(data.product) === undefined) {
-		notes.push('Ignored "product": expected the name as text.');
+	if (data[named] !== undefined && text(data[named]) === undefined) {
+		notes.push(`Ignored "${named}": expected the name as text.`);
 	}
 
 	for (const [rawKey, value] of Object.entries(data)) {

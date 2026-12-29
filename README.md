@@ -112,7 +112,7 @@ keeps running when no browser is open. It:
 
 - publishes each release. YouTube gets the video right away and releases it at
   the slot itself; TikTok and Instagram are held until their slot.
-- lists the watch and project folders, copies videos from your PC to the
+- lists the watch and upload folders, copies videos from your PC to the
   network, and files finished videos into their NAS folder.
 - reads YouTube's, Instagram's, TikTok's and Facebook's numbers for the
   Dashboard (followers included),
@@ -554,7 +554,7 @@ Opening flock from another address counts as another browser.
   - A **local** folder's video is copied to a network watch folder when you
     confirm. With several network folders, a radio button in Settings picks
     which.
-- **Use a project folder.** See [Project folders](#project-folders).
+- **Use an upload folder.** See [Upload folders](#upload-folders).
 
 Right-click a file in any list to play it. Previews come from the PC worker
 (port 8790), so they work while it runs, in a browser on that PC.
@@ -566,6 +566,12 @@ before* brings it back.
 ### Uploading, step by step
 
 Upload has four steps: Upload, Details, Schedule, Review.
+
+**The project**, at the top left on every step, is what the video is about, such
+as the game's name. Continue waits until it is settled: for a project you have
+already, choose which of its submissions this is, or a new one; for a name
+close to one you have, flock asks whether you meant that; a name of its own
+starts a new project.
 
 **1. Upload.** Drop a video on the picker, or drag one from a list on the right
 onto a video box. One video goes to every platform. Press a platform under *Own
@@ -582,9 +588,7 @@ are writing for.
 - While writing a TikTok caption, the part past about 100 characters turns
   red: that is what TikTok hides behind "more".
 
-At the top of the boxes on the right, *Product name* takes what the video is
-about, such as the game's name, for the whole upload. It is optional. The
-boxes below it follow the platform you are writing for:
+The boxes on the right follow the platform you are writing for:
 
 - **YouTube, Instagram and Facebook:** an optional *Cover* image (JPEG or PNG, up
   to 8 MB for Instagram and 10 MB for the others). One image serves all; the switch
@@ -630,7 +634,7 @@ the exact date and time underneath.
 **4. Review.** The video plays beside exactly what each platform gets and when,
 and which account each post goes out as. Warnings show here too, such as a
 playlist the channel's connection cannot add to, or another brand's name in a
-post's text, the video's file name or its project folder.
+post's text, the video's file name or its upload folder.
 
 - To confirm, press the tick, then press it again within two seconds while it
   shows **!!!**.
@@ -648,7 +652,7 @@ Text written elsewhere, in a chat with an assistant say, goes in with one
 {
   "flock": 1,
   "brand": "My brand",
-  "product": "The game: its subtitle",
+  "project": "The game: its subtitle",
   "thumbnail": "C:/Users/me/Pictures/cover.png",
   "youtube": { "title": "…", "description": "…", "tags": ["…"], "playlists": ["…", "…"], "paidPromotion": true, "schedule": "2026-10-13 18:00" },
   "instagram": { "caption": "…", "paidPartnership": true, "trialReel": false, "schedule": "2026-10-13 19:30" },
@@ -661,7 +665,8 @@ it in. A note in the corner says what was filled. With several brands, a
 `brand` that matches none (a typo) fills nothing: the note asks which brand it
 is for, suggesting the closest one.
 
-- **`product`** fills the *Product name* box on Details.
+- **`project`** fills the project's name (`product` works too). Which of its
+  submissions the upload is, you still choose yourself.
 - **Tags** go into YouTube's *Other* box.
 - **`playlists`** takes one title or a list (`"playlist"` works too). A title
   the channel has no playlist for is named in the note.
@@ -677,29 +682,29 @@ is for, suggesting the closest one.
 
 Anything else on the clipboard pastes as usual.
 
-### Project folders
+### Upload folders
 
-A project folder holds one subfolder per video. Add project folders in
+An upload folder holds one subfolder per video. Add upload folders in
 Settings, local or on the network, like watch folders.
 
-- **A subfolder becomes a project when a `flock.json` appears in it**, within
+- **A subfolder is ready to upload when a `flock.json` appears in it**, within
   a second or two (the worker watches the folders). That file is a flock
   block, as above. In it, a bare file name like `"thumb.png"`
   means an image in the same subfolder.
-- **New projects** in the sidebar counts them per brand: *New*, *Started* or
-  *Mixed*. Hover a brand for its projects, and click one to open Upload, filled
-  from the file, with the subfolder's videos in a *Project Folder* box.
+- **Ready to upload** in the sidebar counts them per brand: *New*, *Started* or
+  *Mixed*. Hover a brand for its folders, and click one to open Upload, filled
+  from the file, with the subfolder's videos in an *Upload Folder* box.
 - **One video for every platform:** a folder with a single video has it picked;
   with several, you choose.
-- **Progress is kept.** Click the project again later, after a restart or on
+- **Progress is kept.** Click it again later, after a restart or on
   another computer, and it is where you left it. TikTok's choices are made
   again.
-- **If `flock.json` changes**, the Project Folder box offers to fill from it
+- **If `flock.json` changes**, the Upload Folder box offers to fill from it
   again.
-- **Once uploaded**, the project leaves the list and the worker renames
+- **Once uploaded**, it leaves the list and the worker renames
   `flock.json` to `flock_uploaded.json`. A new `flock.json` in the same folder
-  starts a new project.
-- **Not uploading it?** *Take it off the list* in the Project Folder box.
+  lists it again.
+- **Not uploading it?** *Take it off the list* in the Upload Folder box.
 
 ### Other screens
 
@@ -798,11 +803,23 @@ on the one before and red where it fell, the stronger the bigger the change;
   visibility still are. The browser remembers the switch and the platforms.
 - **Stored on the NAS**, folded away at the bottom: the newest uploads, with a
   delete per upload (press it twice).
-- **Titles** read *Product - Title* when the upload was given a product name;
-  the search beside *Total* finds either. In edit mode, right-click a row and
-  pick *Product name…* to change it, out already or not: it goes on every
-  upload of a submission and stays in flock. A warning says when it would
-  change what an extension counts the video for.
+- **A row is a project**, with every number of it added up. A project holds
+  submissions, and a submission its posts, one or several per platform. Where
+  there is more than one, the arrow beside the name opens the lines under it:
+  each submission, and each single post of a platform with several. A project
+  is open while its newest video is under a week old. *vs usual* holds each
+  post against its own usual, so several videos do not look better for being
+  several.
+- **A deleted post** stays under its submission, crossed out with its last
+  numbers and counted nowhere.
+- **Uploads from before 22 December 2026** are a project each, whatever they
+  are called; from then on the same name is the same project.
+- **Move to…** in edit mode, on a right-click (in the Calendar too): puts a
+  project's posts, a submission or a single post into another submission or
+  project, posts made by hand included. *Project name…* renames the whole
+  project. Both stay in flock. A warning says when it would change what an
+  extension counts the video for. The search beside *Total* finds projects and
+  titles.
 - **Renaming a video:** press the pencil at the top right twice within two
   seconds (■ stops editing), then right-click a row and pick *Rename…*. Type the new name and tick where it
   goes — *All platforms*, or some only; the worker renames it within seconds
@@ -843,7 +860,7 @@ opens while the browser has none, and a pink dot on the menu says that a newer
 flock is out.
 
 - *Dashboard*: the filter is the funnel, the brand one button. A row is the
-  product name (the title for a video that has none) over its release, the
+  project (the title for a video that has none) over its release, the
   platforms it is on, followers, views, likes and comments, which turn pink once
   there are any. Tap a total for each platform's part. Each column has an icon
   for its name (an eye for views, a thumb for likes), which stays at the top as
@@ -863,7 +880,7 @@ and drag sideways for earlier or later days (the Schedule step's grid does the
 same, and scrolls up or down with it). Each upload is one small
 box of its platforms' icons in its hour, past ones without a fill, and the
 current hour is marked in pink; hover a box to read every post of that upload,
-with its product name beside the date. Behind a platform's name a green $ says the
+with its project beside the date. Behind a platform's name a green $ says the
 post is marked as paid for and, for a brand with trial reels, a blue hourglass that
 the reel is a trial; a grey one says it is not. The last line names the format it tests,
 *Standard* for none. Like the Dashboard it opens on what
@@ -873,8 +890,8 @@ to move that platform's post, or a box's grip (its left edge; none on an upload 
 already out) to move the whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it
 goes out, 15 for a Facebook reel. After a drop,
 or on a click on an icon or a grip, pick :00, :15, :30 or :45. In Edit mode
-each box also shows its upload's product name under the icons: the part
-before a colon, and a name typed in capitals in normal capitals. The *Product
+each box also shows its upload's project under the icons: the part
+before a colon, and a name typed in capitals in normal capitals. The *Project
 Names* switch above the grid shows it all the time, for your profile. A YouTube
 video or Facebook reel already uploaded moves there too: the worker gives the
 platform the new time within seconds. Right-click any post of an upload to
@@ -988,7 +1005,7 @@ open the list over the page.
 **General** is shared by every brand:
 
 - *Storage and defaults:* the NAS folders finished videos are copied to (the
-  filled circle marks the default), the watch folders, the project folders, and
+  filled circle marks the default), the watch folders, the upload folders, and
   this browser's name.
 - *Brands:* add, rename, order and delete brands, and pick each brand's
   accounts. Deleting a brand keeps its uploads, and anything queued still goes

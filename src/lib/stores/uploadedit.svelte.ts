@@ -105,6 +105,7 @@ class UploadEditStore {
 		}
 
 		draft.product = job.product ?? '';
+		draft.submission = job.submission || job.id;
 		// A completed test is shown as it is; only a running one is offered.
 		draft.formatTest = job.format_test ?? '';
 		draft.useOwnSplit([]);
@@ -133,6 +134,7 @@ class UploadEditStore {
 			job: job.id,
 			title: job.title || job.video_name || 'Untitled',
 			product: job.product ?? '',
+			submission: job.submission || job.id,
 			formatTest: job.format_test ?? '',
 			posts: posts.map(({ target, locked }) => ({ id: target.id, platform: target.platform, locked })),
 			targets: posts.map(({ target }) => $state.snapshot(target) as UploadTarget),

@@ -37,8 +37,12 @@ export interface SavedDraft {
 	brand: string;
 	step: 0 | 1 | 2 | 3;
 	composing: PlatformId | null;
-	/** The upload's product name (since 0.17.3; '' before). */
+	/** The project's name (since 0.17.3; '' before). */
 	product: string;
+	/** The submission chosen (projectrows.ts): one of the project's by id, 'new', or null while open. */
+	submission: string | null;
+	/** The name confirmed as a new project's despite similar ones, loosely written. */
+	confirmedNew: string;
 	/** The format test it is part of, by id (since 0.25.0; '' before). */
 	formatTest: string;
 	texts: Partial<Record<PlatformId, PlatformText>>;
@@ -163,6 +167,8 @@ export function readSavedDraft(raw: unknown): SavedDraft | null {
 		step: step === 1 || step === 2 || step === 3 ? step : 0,
 		composing: typeof raw.composing === 'string' && isPlatformId(raw.composing) ? raw.composing : null,
 		product: str(raw.product),
+		submission: str(raw.submission) || null,
+		confirmedNew: str(raw.confirmedNew),
 		formatTest: str(raw.formatTest),
 		texts: perPlatform(raw.texts, (v) =>
 			isRecord(v) ? { title: str(v.title), description: str(v.description) } : undefined

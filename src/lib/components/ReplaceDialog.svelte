@@ -10,7 +10,7 @@
 	/**
 	 * Puts a reel posted on the platform by hand in the place of the one a
 	 * flock upload made (replacepost.ts), from the Dashboard's Edit mode:
-	 * pick the submission, three presses, and the old reel is forgotten.
+	 * pick the submission, three presses, and the old reel stays as a deleted post.
 	 */
 	let {
 		post,
@@ -57,7 +57,7 @@
 				title: picked.release.title,
 				oldUrl: picked.oldUrl,
 				oldPostId: picked.old?.id ?? '',
-				oldRecord: picked.old?.record ?? '',
+				oldAt: picked.old?.at ?? 0,
 				oldViews: picked.old?.views ?? null,
 				newPostId: post.id,
 				newUrl: post.url,

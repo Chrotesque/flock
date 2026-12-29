@@ -3,7 +3,7 @@
 	import { PLATFORMS } from '$lib/platforms';
 	import { makeTime } from '$lib/format';
 	import { HOUR_MS, UNREAD_MS, UNREAD_SLOW_MS, hourOf, hourRows, releaseStamp, type ReadRun } from '$lib/hourviews';
-	import { type Post, type StatPlatform } from '$lib/releases';
+	import { type Post } from '$lib/releases';
 	import { listVideoRenames } from '$lib/repo';
 	import type { TitleRequest } from '$lib/retitle';
 	import { titleRequests } from '$lib/stores/titlerequests.svelte';
@@ -25,7 +25,7 @@
 		runsOf: (post: Post) => ReadRun[];
 		now: number;
 		/** Opens everything the platform reports about its post. */
-		oninfo: (platform: StatPlatform) => void;
+		oninfo: (post: Post) => void;
 	} = $props();
 
 	const columns = $derived(
@@ -85,11 +85,11 @@
 	}
 
 	const renamedIn = (post: Post, hour: number) =>
-		renames.filter((r) => r.request.platform === post.platform && hourOf(post.at, r.at) === hour);
+		renames.filter((r) => r.request.platform === post.platform && r.request.video_id === post.id && hourOf(post.at, r.at) === hour);
 </script>
 
 <div class="columns">
-	{#each columns as { post, rows, known, most } (post.platform)}
+	{#each columns as { post, rows, known, most } (`${post.platform}:${post.id}`)}
 		{@const label = PLATFORMS[post.platform].label}
 		<section class="block" aria-label={label}>
 			<h4><PlatformIcon platform={post.platform} size={13} /> {label} @ {releaseStamp(post.at)}</h4>
@@ -100,7 +100,7 @@
 						Link
 					</a>
 				{/if}
-				<button class="act" onclick={() => oninfo(post.platform)} title="Everything {label} reports about it">
+				<button class="act" onclick={() => oninfo(post)} title="Everything {label} reports about it">
 					<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.6M8 5v.1" /></svg>
 					Info
 				</button>

@@ -1,4 +1,4 @@
-import type { SubmissionPost } from './submissions';
+import { PLACES_KEY, handKey, readPlaces, targetKey, type Places, type ProjectTarget } from './projectrows';
 import { conclusionProblem, readFormatTest, type FormatTest } from './formattest';
 import { pb, PB_URL } from './pb';
 import { PLATFORMS, PLATFORM_IDS, isPlatformId } from './platforms';
@@ -550,8 +550,10 @@ export interface CreateJobInput {
 	destination: { label: string; path: string } | null;
 	/** The brand the upload is made for; its name is snapshotted with it. */
 	brand: Brand | null;
-	/** What the video is about (the game); '' for none. */
+	/** The project's name: what the video is about; '' for none. */
 	product: string;
+	/** The submission it belongs to; '' for one of its own. */
+	submission?: string;
 	/** The format test it is part of (formattest.ts); '' or absent for none. */
 	formatTest?: string;
 	targets: TargetPlan[];
@@ -571,6 +573,7 @@ export async function createJob(
 ): Promise<UploadJob> {
 	assertDeviceNamed();
 	if (!input.file && !input.source) throw new Error('No video chosen.');
+	if (input.submission) await openSubmission(input.submission);
 
 	const form = new FormData();
 	form.set('title', input.title);
@@ -584,6 +587,7 @@ export async function createJob(
 		form.set('brand_name', input.brand.name);
 	}
 	if (input.product) form.set('product', input.product);
+	if (input.submission) form.set('submission', input.submission);
 	if (input.formatTest) form.set('format_test', input.formatTest);
 	if (input.thumbnail) form.set('thumbnail', input.thumbnail);
 	if (input.cover) form.set('cover', input.cover);
@@ -1976,39 +1980,23 @@ export async function updateJobImages(
 	await pb.collection('upload_jobs').update(jobId, images);
 }
 
-/** An upload's product name, changed by an edit; '' takes it off. */
-/**
- * Puts an upload into another upload's submission: the submission's id is
- * that upload's own (or the one it already belongs to). On the Dashboard the
- * uploads of a submission are one row, each platform's numbers added up.
- */
-export async function joinSubmission(jobId: string, intoJobId: string, label = ''): Promise<string> {
-	assertDeviceNamed();
-	if (jobId === intoJobId) throw new Error('Pick another upload.');
-	const into = await pb.collection('upload_jobs').getOne<{ id: string; submission?: string; title?: string }>(intoJobId, { fields: 'id,submission,title' });
-	const submission = into.submission || into.id;
-	if (!into.submission) await pb.collection('upload_jobs').update(intoJobId, { submission });
-	await pb.collection('upload_jobs').update(jobId, { submission });
-	logAction('calendar', 'Added to a submission', `${label || jobId} joined "${into.title ?? intoJobId}"`, { job: jobId });
-	return submission;
-}
-
-/** The posts of the last `days` days with their uploads' fields, for the submissions an upload can join (submissions.ts). */
-export async function loadSubmissionPosts(days: number): Promise<SubmissionPost[]> {
+/** The posts projects are made of (projectrows.ts): everything from a month before projects began, and whatever was put into one. */
+export async function loadProjectTargets(): Promise<ProjectTarget[]> {
 	type Row = {
+		id: string;
 		job: string;
 		platform: PlatformId;
 		scheduled_at: string;
 		status: string;
 		expand?: { job?: { brand?: string; title?: string; product?: string; submission?: string } };
 	};
-	const since = new Date(Date.now() - days * 86_400_000);
 	const rows = await pb.collection('upload_targets').getFullList<Row>({
-		filter: pb.filter('scheduled_at >= {:since}', { since }),
+		filter: pb.filter("scheduled_at >= {:since} || job.submission != ''", { since: new Date(2026, 10, 22) }),
 		expand: 'job',
-		fields: 'job,platform,scheduled_at,status,expand.job.brand,expand.job.title,expand.job.product,expand.job.submission'
+		fields: 'id,job,platform,scheduled_at,status,expand.job.brand,expand.job.title,expand.job.product,expand.job.submission'
 	});
 	return rows.map((row) => ({
+		id: row.id,
 		job: row.job,
 		platform: row.platform,
 		scheduled_at: row.scheduled_at,
@@ -2020,13 +2008,161 @@ export async function loadSubmissionPosts(days: number): Promise<SubmissionPost[
 	}));
 }
 
-/** Takes an upload out of its submission. */
-export async function leaveSubmission(jobId: string, label = ''): Promise<void> {
-	assertDeviceNamed();
-	await pb.collection('upload_jobs').update(jobId, { submission: '' });
-	logAction('calendar', 'Took out of a submission', label, { job: jobId });
+/** A submission's post as SubmissionCard shows it. */
+export interface SubmissionPostText {
+	/** As projectrows.ts' Places writes it. */
+	key: string;
+	platform: PlatformId;
+	/** The upload, '' for a post made by hand. */
+	job: string;
+	title: string;
+	text: string;
+	at: number;
+	status: string;
+	url: string;
 }
 
+/** What a submission's posts say, by their keys, in the keys' order; one no longer stored is left out. */
+export async function loadSubmissionContent(keys: string[]): Promise<SubmissionPostText[]> {
+	const ids = keys.filter((k) => k.startsWith('t:')).map((k) => k.slice(2));
+	const hand = keys.filter((k) => k.startsWith('p:')).map((k) => ({ key: k, platform: k.split(':')[1], id: k.split(':').slice(2).join(':') }));
+	const [targets, posts, videos] = await Promise.all([
+		ids.length > 0
+			? pb.collection('upload_targets').getFullList<UploadTarget>({
+					filter: ids.map((id) => pb.filter('id = {:id}', { id })).join(' || '),
+					fields: 'id,job,platform,title,description,scheduled_at,status,remote_url'
+				})
+			: [],
+		Promise.all(
+			hand
+				.filter((h) => h.platform !== 'youtube')
+				.map((h) =>
+					pb.collection('post_stats').getFullList<{ platform: PlatformId; post_id: string; caption?: string; permalink?: string; published_at: string }>({
+						filter: pb.filter('platform = {:platform} && post_id = {:id}', h),
+						fields: 'platform,post_id,caption,permalink,published_at'
+					})
+				)
+		),
+		Promise.all(
+			hand
+				.filter((h) => h.platform === 'youtube')
+				.map((h) =>
+					pb.collection('video_stats').getFullList<{ video_id: string; title?: string; published_at: string; data?: { snippet?: { title?: string; description?: string } } }>({
+						filter: pb.filter('video_id = {:id}', h),
+						fields: 'video_id,published_at,data.snippet.title,data.snippet.description'
+					})
+				)
+		)
+	]);
+	const found = new Map<string, SubmissionPostText>();
+	for (const t of targets) {
+		found.set(targetKey(t.id), {
+			key: targetKey(t.id),
+			platform: t.platform,
+			job: t.job,
+			title: t.title,
+			text: t.description,
+			at: Date.parse(t.scheduled_at),
+			status: t.status,
+			url: t.remote_url ?? ''
+		});
+	}
+	for (const p of posts.flat()) {
+		const key = `p:${p.platform}:${p.post_id}`;
+		found.set(key, { key, platform: p.platform, job: '', title: '', text: p.caption ?? '', at: Date.parse(p.published_at), status: 'published', url: p.permalink ?? '' });
+	}
+	for (const v of videos.flat()) {
+		const key = `p:youtube:${v.video_id}`;
+		found.set(key, {
+			key,
+			platform: 'youtube',
+			job: '',
+			title: v.data?.snippet?.title ?? '',
+			text: v.data?.snippet?.description ?? '',
+			at: Date.parse(v.published_at),
+			status: 'published',
+			url: `https://www.youtube.com/watch?v=${v.video_id}`
+		});
+	}
+	return keys.flatMap((key) => found.get(key) ?? []);
+}
+
+/** An id for a submission of its own. */
+export const newSubmissionId = () => newId().replace(/-/g, '').slice(0, 15);
+
+/** A submission that so far was one upload alone goes by that upload's id: written on it, so everything that reads `submission` finds both. */
+async function openSubmission(id: string): Promise<void> {
+	const own = await pb
+		.collection('upload_jobs')
+		.getOne<{ id: string; submission?: string }>(id, { fields: 'id,submission' })
+		.catch((err) => {
+			// Not an upload's id: one made up for the submission.
+			if ((err as { status?: number })?.status === 404) return null;
+			throw err;
+		});
+	if (own && !own.submission) await pb.collection('upload_jobs').update(id, { submission: id });
+}
+
+/** The stored places, changed and written back; a failed read writes nothing. */
+async function changePlaces(change: (places: Places) => void): Promise<void> {
+	const places = readPlaces(await readSetting(PLACES_KEY));
+	const before = JSON.stringify(places);
+	change(places);
+	if (JSON.stringify(places) !== before) await setSetting(PLACES_KEY, { places });
+}
+
+export interface ProjectMove {
+	brand: string;
+	/** The project's name. */
+	project: string;
+	/** One of its submissions, or 'new'. */
+	submission: string;
+	/** Uploads that go whole, with their posts' `upload_targets` ids. */
+	jobs: { job: string; targets: string[] }[];
+	/** Single posts, by projectrows.ts' keys, with when they went out. */
+	posts: { key: string; at: number }[];
+	/** What is moved, for the Log. */
+	title: string;
+}
+
+/**
+ * Puts uploads and single posts into a project's submission. Only flock's own
+ * bookkeeping: nothing on a platform changes. An upload carries it itself; a
+ * post on its own is kept in `project_places`. Returns the submission's id.
+ */
+export async function moveToProject(move: ProjectMove): Promise<string> {
+	assertDeviceNamed();
+	const project = move.project.trim();
+	if (!project) throw new Error('Enter the project name.');
+	const fresh = move.submission === 'new';
+	const submission = fresh ? newSubmissionId() : move.submission;
+	if (!fresh) await openSubmission(submission);
+	for (const { job } of move.jobs) await pb.collection('upload_jobs').update(job, { product: project, submission });
+	const whole = new Set(move.jobs.flatMap((j) => j.targets.map(targetKey)));
+	await changePlaces((places) => {
+		for (const key of whole) delete places[key];
+		for (const { key, at } of move.posts) places[key] = { brand: move.brand, project, submission, at };
+	});
+	logAction(
+		'upload',
+		'Moved to a project',
+		`${move.title}: to “${project}”, ${fresh ? 'a new submission' : 'an existing submission'}${move.posts.length > 0 ? ` (${move.posts.length} single ${move.posts.length === 1 ? 'post' : 'posts'})` : ''}`,
+		{ job: move.jobs[0]?.job }
+	);
+	return submission;
+}
+
+/** A project's new name on the posts put into it one by one; its uploads get theirs through `updateJobProduct`. */
+export async function renamePlaces(submissions: string[], name: string): Promise<void> {
+	assertDeviceNamed();
+	await changePlaces((places) => {
+		for (const [key, place] of Object.entries(places)) {
+			if (submissions.includes(place.submission)) places[key] = { ...place, project: name };
+		}
+	});
+}
+
+/** An upload's project name; '' takes it off. */
 export async function updateJobProduct(jobId: string, product: string): Promise<void> {
 	assertDeviceNamed();
 	await pb.collection('upload_jobs').update(jobId, { product });
@@ -2154,8 +2290,8 @@ export async function retryTarget(id: string): Promise<void> {
  * Puts a reel posted on the platform by hand in the place of the one flock
  * uploaded (replacepost.ts): the upload's post takes the new reel's link,
  * the new reel's id goes on the replaced list (so the stats passes never
- * write the old one again), and the old reel's stats row is deleted —
- * forgotten. Logged against the upload with both links.
+ * write the old one again), and the old reel stays in the submission as a
+ * deleted post with its last numbers. Logged against the upload with both links.
  */
 export async function replaceReel(o: {
 	job: string;
@@ -2163,7 +2299,7 @@ export async function replaceReel(o: {
 	title: string;
 	oldUrl: string;
 	oldPostId: string;
-	oldRecord: string;
+	oldAt: number;
 	oldViews: number | null;
 	newPostId: string;
 	newUrl: string;
@@ -2181,8 +2317,20 @@ export async function replaceReel(o: {
 		const stored = readReplaced((await findSetting(REPLACED_KEY))?.value);
 		await setSetting(REPLACED_KEY, withReplaced(stored, o.platform, o.oldPostId, o.newPostId, at));
 	}
+	if (o.oldPostId) {
+		// The old reel's link leaves the upload with this, so its place is written down first.
+		const job = await pb.collection('upload_jobs').getOne<UploadJob>(o.job);
+		await changePlaces((places) => {
+			const own = places[targetKey(target.id)];
+			places[handKey({ platform: o.platform, id: o.oldPostId })] = {
+				brand: job.brand ?? '',
+				project: own?.project ?? job.product ?? '',
+				submission: own?.submission ?? (job.submission || job.id),
+				at: o.oldAt
+			};
+		});
+	}
 	await pb.collection('upload_targets').update(target.id, { remote_url: o.newUrl });
-	if (o.oldRecord) await pb.collection('post_stats').delete(o.oldRecord).catch(() => {});
 	logAction('upload', replaceAction(o.platform), replaceDetail(o), { job: o.job });
 }
 

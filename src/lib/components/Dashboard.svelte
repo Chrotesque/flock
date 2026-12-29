@@ -35,7 +35,11 @@
 	import { productLabel, uploadsNamed } from '$lib/product';
 	import { portal } from '$lib/portal';
 	import { flaggedPosts, isCampaign, type CampaignPosts } from '$lib/jestrcampaign';
-	import { releasesWithHidden } from '$lib/hiddenvideos';
+	import { markAway, uploadsWithHidden } from '$lib/hiddenvideos';
+	import { filterNode, handKey, ordinal, projectNodes, type PostLine, type ProjectNode, type SubmissionNode } from '$lib/projectrows';
+	import { projectPlaces } from '$lib/stores/projectplaces.svelte';
+	import type { MovablePost } from '$lib/moveposts';
+	import MoveDialog from './MoveDialog.svelte';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { formatTests } from '$lib/stores/formattests.svelte';
 	import { EDIT_ICON, REFRESH_ICON } from '$lib/toolicons';
@@ -140,7 +144,10 @@
 		inView,
 		isCombined,
 		isStatPlatform,
-		judge,
+		judgeAll,
+		joinSubmissions,
+		linkKey,
+		postsOn,
 		peerGroups,
 		inTimeframe,
 		timeframeWords,
@@ -398,6 +405,8 @@
 		void videoComments.load().catch(() => {});
 		const stopComments = videoComments.subscribe();
 		void gonePosts.load().catch(() => {});
+		void projectPlaces.load().catch(() => {});
+		const stopPlaces = projectPlaces.subscribe();
 		const stopGone = gonePosts.subscribe();
 		void formatTests.load();
 		const stopTests = formatTests.subscribe();
@@ -426,6 +435,7 @@
 			stopHidden();
 			stopComments();
 			stopGone();
+			stopPlaces();
 			stopTests();
 			stopBoxes();
 			stopRenames();
@@ -480,6 +490,8 @@
 	// may be ticked in the selector; while they are, its groups (`scope`)
 	// replace the one brand in view.
 	const several = $derived(extensionSeveralBrands());
+	/** Edit mode (onEditClick). */
+	let editing = $state(false);
 	$effect.pre(() => brands.enter('dashboard', { mode: several ? 'many' : 'one', tools: several?.Tool ? brandTools : undefined }));
 	const scope = $derived(
 		several && brands.several ? { label: several.label, groups: () => several.groups(brands.picked) } : undefined
@@ -525,12 +537,31 @@
 
 	// Each set's videos and reels pair only among themselves, and the hidden
 	// ones (hiddenvideos.ts) only with each other.
+	const uploads = $derived(
+		sets.map((set) => {
+			const mark = (r: Release) => (sets.length > 1 ? { ...r, group: set.label, tint: set.colour } : r);
+			const { shown, away } = uploadsWithHidden(
+				set.videos,
+				set.reels,
+				set.posts,
+				set.fbReels,
+				hiddenVideos.marks,
+				set.ttVideos,
+				gonePosts.posts
+			);
+			return { set, shown: shown.map(mark), away: away.map(mark) };
+		})
+	);
+	// By submission: what the stat boxes, the usual and the filter's counts go by.
 	const releases = $derived(
-		sets.flatMap((set) =>
-			releasesWithHidden(set.videos, set.reels, set.posts, set.fbReels, hiddenVideos.marks, set.ttVideos, gonePosts.posts).map((r) =>
-				sets.length > 1 ? { ...r, group: set.label, tint: set.colour } : r
-			)
-		)
+		uploads.flatMap(({ set, shown, away }) => [
+			...joinSubmissions(shown, set.posts),
+			...joinSubmissions(away, set.posts).map((r) => markAway(r, gonePosts.posts))
+		])
+	);
+	// By project (projectrows.ts): what the list's rows are.
+	const projects = $derived(
+		uploads.map(({ set, shown, away }) => projectNodes(shown, away, set.posts, projectPlaces.places, gonePosts.posts, set.brand))
 	);
 	/* ---- format tests (formattest.ts) ---- */
 
@@ -573,7 +604,12 @@
 
 	interface Row {
 		release: Release;
+		/** Each platform in view's post, several of one added up. */
 		posts: Post[];
+		/** The same post by post. */
+		singles: Post[];
+		/** How it stands in its project; absent for a video hidden or gone, listed on its own. */
+		place?: Place;
 		views: number | null;
 		likes: number | null;
 		comments: number | null;
@@ -592,6 +628,16 @@
 		vsUsual: Record<RateKind, number | null>;
 		/** Each platform's own, by PlatformRateKey: Ratio View's per-platform sorts. */
 		rates: Partial<Record<PlatformRateKey, number | null>>;
+	}
+
+	interface Place {
+		node: ProjectNode;
+		/** 0 for the project's own line, 1 and 2 under it. */
+		level: 0 | 1 | 2;
+		sub?: SubmissionNode;
+		line?: PostLine;
+		/** Lines under it, to fold. */
+		kids: boolean;
 	}
 
 	/** The platforms a column's header offers: those in view with a video in the list, for Skipped the ones that give a rate. */
@@ -622,7 +668,7 @@
 	const usuals = $derived.by(() => {
 		const counted = inViewList.filter((r) => !r.hidden && r.privacy === 'public');
 		return Object.fromEntries(
-			STAT_PLATFORMS.map((p) => [p, usualOf(counted.map((r) => r.posts[p]).filter((post): post is Post => Boolean(post && !post.trial)))])
+			STAT_PLATFORMS.map((p) => [p, usualOf(counted.flatMap((r) => postsOn(r, p)).filter((post) => !post.trial))])
 		) as Record<StatPlatform, Usual>;
 	});
 
@@ -633,9 +679,6 @@
 	let searchOpen = $state(false);
 	let searchInput = $state<HTMLInputElement | null>(null);
 	const words = $derived(searchWords(titleQuery));
-	// Only the list and its totals follow it: the usual, the peers and the
-	// periods stay those of the filter, so a search never moves a verdict.
-	const searched = $derived(words.length === 0 ? inViewList : inViewList.filter((r) => matchesTitle(shownTitle(r), words)));
 
 	async function openSearch() {
 		searchOpen = true;
@@ -664,54 +707,145 @@
 		}
 	}
 
+	/** A project's name as shown, for a node or an upload; '' without one. */
+	const nameOf = (row: Pick<Row, 'release' | 'place'>): string =>
+		row.place ? productLabel(row.place.node.name) : (products.get(row.release.job) ?? '');
+
+	/** A line's numbers. `members` are the submissions a project's is over, each held against its own kind's usual. */
+	function rowOf(release: Release, place?: Place, members: Release[] = [release]): Row {
+		const posts = view.platforms.map((p) => release.posts[p]).filter((p): p is Post => Boolean(p));
+		const singles = view.platforms.flatMap((p) => postsOn(release, p));
+		const peersOf = (post: Post, kind = release.kind) => groups.get(`${post.platform}:${kind}`) ?? [];
+		const judgements = posts.map((post) =>
+			judgeAll(
+				members.flatMap((m) => postsOn(m, post.platform).map((one) => ({ post: one, peers: peersOf(one, m.kind) }))),
+				now
+			)
+		);
+		const overall = overallOf(judgements);
+		return {
+			release,
+			place,
+			posts,
+			singles,
+			views: sumOf(release, view.platforms, 'views'),
+			likes: sumOf(release, view.platforms, 'likes'),
+			comments: sumOf(release, view.platforms, 'comments'),
+			followers: sumOf(release, view.platforms, 'followers'),
+			engagedRate: engagedRate(posts),
+			vsUsual: {
+				likes: vsUsual(posts, usuals, 'likes'),
+				comments: vsUsual(posts, usuals, 'comments'),
+				skip: vsUsual(posts, usuals, 'skip')
+			},
+			rates: Object.fromEntries(
+				STAT_PLATFORMS.flatMap((p) => {
+					const post = release.posts[p];
+					const j = judgements.find((x) => x.platform === p);
+					return [
+						[`reach:${p}`, j && j.views !== null && j.usual !== null && j.usual > 0 ? j.views / j.usual : null],
+						[`likeRate:${p}`, post ? rateOf(post, 'likes') : null],
+						[`commentRate:${p}`, post ? rateOf(post, 'comments') : null],
+						[`skipRate:${p}`, post ? rateOf(post, 'skip') : null]
+					];
+				})
+			),
+			delta: {
+				views: deltaOf(singles, 'views'),
+				likes: deltaOf(singles, 'likes'),
+				comments: deltaOf(singles, 'comments'),
+				followers: deltaOf(singles, 'followers')
+			},
+			judgements,
+			overall,
+			ratio: overall.ratio,
+			// Several submissions started at different times: their curves are on their own lines.
+			curves: members.length > 1 ? [] : singles.map((post) => curve(post, peersOf(post), now)),
+			skip: skipRateOf(release, view.platforms)
+		};
+	}
+
+	const shownIn = $derived(editing ? { ...view, hidden: true } : view);
+
+	// The projects in view: one of whose videos went out in the timeframe, with every submission it has.
+	const nodesInView = $derived(
+		projects.flatMap(({ nodes }) =>
+			nodes.flatMap((node) => {
+				if (!node.submissions.some((s) => s.live && inTimeframe(s.release, filter, now))) return [];
+				const kept = filterNode(node, (r) => inView(r, shownIn));
+				return kept ? [kept] : [];
+			})
+		)
+	);
+	const asideInView = $derived(
+		projects
+			.flatMap(({ aside }) => aside)
+			.filter((r) => inTimeframe(r, filter, now) && inView(r, shownIn))
+	);
+
+	const linesOf = (sub: SubmissionNode) => sub.lines.filter((l) => view.platforms.includes(l.platform));
+
+	/** The row of a project: its lone submission's as it always was, or every submission together. */
+	function projectRow(node: ProjectNode): Row {
+		const live = node.submissions.filter((s) => s.live);
+		const lone = node.submissions.length === 1 ? node.submissions[0] : undefined;
+		return rowOf(
+			node.release,
+			{ node, level: 0, sub: lone, kids: !lone || linesOf(lone).length > 0 },
+			live.map((s) => s.release)
+		);
+	}
+
+	// What the search leaves: a project by its name or any of its titles.
+	const allRows = $derived([...nodesInView.map(projectRow), ...asideInView.map((r) => rowOf(r))]);
 	const rows = $derived.by(() => {
-		const list: Row[] = searched.map((release) => {
-			const posts = view.platforms.map((p) => release.posts[p]).filter((p): p is Post => Boolean(p));
-			const peersOf = (post: Post) => groups.get(`${post.platform}:${release.kind}`) ?? [];
-			const judgements = posts.map((post) => judge(post, peersOf(post), now));
-			const overall = overallOf(judgements);
-			return {
-				release,
-				posts,
-				views: sumOf(release, view.platforms, 'views'),
-				likes: sumOf(release, view.platforms, 'likes'),
-				comments: sumOf(release, view.platforms, 'comments'),
-				followers: sumOf(release, view.platforms, 'followers'),
-				engagedRate: engagedRate(posts),
-				vsUsual: {
-					likes: vsUsual(posts, usuals, 'likes'),
-					comments: vsUsual(posts, usuals, 'comments'),
-					skip: vsUsual(posts, usuals, 'skip')
-				},
-				rates: Object.fromEntries(
-					STAT_PLATFORMS.flatMap((p) => {
-						const post = release.posts[p];
-						const j = judgements.find((x) => x.platform === p);
-						return [
-							[`reach:${p}`, j && j.views !== null && j.usual !== null && j.usual > 0 ? j.views / j.usual : null],
-							[`likeRate:${p}`, post ? rateOf(post, 'likes') : null],
-							[`commentRate:${p}`, post ? rateOf(post, 'comments') : null],
-							[`skipRate:${p}`, post ? rateOf(post, 'skip') : null]
-						];
-					})
-				),
-				delta: {
-					views: deltaOf(posts, 'views'),
-					likes: deltaOf(posts, 'likes'),
-					comments: deltaOf(posts, 'comments'),
-					followers: deltaOf(posts, 'followers')
-				},
-				judgements,
-				overall,
-				ratio: overall.ratio,
-				curves: posts.map((post) => curve(post, peersOf(post), now)),
-				skip: skipRateOf(release, view.platforms)
-			};
-		});
+		const list =
+			words.length === 0
+				? allRows
+				: allRows.filter((row) =>
+						(row.place ? row.place.node.submissions.map((s) => s.release) : [row.release]).some((r) =>
+							matchesTitle(`${nameOf(row)} ${r.title}`, words)
+						)
+					);
 		const key = sort;
 		const platform = sortedOn;
 		return sortRows(list, key, reversed, platform && isSplitKey(key) ? (row) => platformValue(row, key, platform) : undefined);
 	});
+
+	/* ---- folding: open while a project's newest video is under a week old, until pressed otherwise ---- */
+
+	const FRESH_MS = 7 * 86_400_000;
+	let folded = $state<Record<string, boolean>>({});
+	const isFolded = (row: Row) => folded[row.place!.node.key] ?? now - row.release.at >= FRESH_MS;
+
+	function toggleFold(row: Row) {
+		folded = { ...folded, [row.place!.node.key]: !isFolded(row) };
+	}
+
+	/** Every line drawn: each project's, and under an open one its submissions and single posts, newest first. */
+	const drawn = $derived(
+		rows.flatMap((row) => {
+			const place = row.place;
+			if (!place?.kids || isFolded(row)) return [row];
+			const { node } = place;
+			const under = (sub: SubmissionNode, level: 1 | 2) =>
+				linesOf(sub).map((line) => rowOf(line.release, { node, level, sub, line, kids: false }));
+			if (place.sub) return [row, ...under(place.sub, 1)];
+			return [
+				row,
+				...[...node.submissions]
+					.reverse()
+					.flatMap((sub) => [
+						rowOf(sub.release, { node, level: 1, sub, kids: false }),
+						...under(sub, 2)
+					])
+			];
+		})
+	);
+	/** The videos, each once: a project's submissions, and what stands alone. */
+	const videosOf = (row: Row): Release[] =>
+		row.place && !row.place.sub ? row.place.node.submissions.filter((s) => s.live).map((s) => s.release) : [row.release];
+	const isProject = (row: Row) => Boolean(row.place && row.place.level === 0 && !row.place.sub);
 
 	/* ---- Jestr campaigns (jestrcampaign.ts): a column, and marks made in Edit mode, with the integration on ---- */
 
@@ -729,15 +863,19 @@
 
 	// Apart from the rows, so a mark redraws a tick rather than every curve.
 	const campaigns = $derived(
-		new Set(inViewList.filter((r) => isCampaign(campaignPosts(r), jestrCampaigns.marks, flagged)).map((r) => r.key))
+		new Set(
+			[...allRows.flatMap(videosOf), ...drawn.map((row) => row.release)]
+				.filter((r) => isCampaign(campaignPosts(r), jestrCampaigns.marks, flagged))
+				.map((r) => r.key)
+		)
 	);
 	// The list's count, without the videos shown only while editing.
 	const editOnly = $derived(rows.filter((row) => onlyWhileEditing(row.release)).length);
 	const counted = $derived(rows.length - editOnly);
 	// What the list would count without the search: "3 of 58 videos".
-	const unsearched = $derived(words.length === 0 ? counted : inViewList.filter((r) => !onlyWhileEditing(r)).length);
+	const unsearched = $derived(words.length === 0 ? counted : allRows.filter((row) => !onlyWhileEditing(row.release)).length);
 	const campaignCount = $derived(
-		rows.filter((row) => campaigns.has(row.release.key) && !onlyWhileEditing(row.release)).length
+		rows.filter((row) => !onlyWhileEditing(row.release)).flatMap(videosOf).filter((r) => campaigns.has(r.key)).length
 	);
 
 	/* ---- the list's columns, as Settings → Dashboard arranges them (dashcolumns.ts) ---- */
@@ -840,10 +978,11 @@
 		new Map(dashData.targets.filter((t) => t.product?.trim()).map((t) => [t.job, productLabel(t.product ?? '')]))
 	);
 
-	/** What a row is called: "Product - Title", the title alone for a video with no product name. */
-	function shownTitle(r: Release): string {
-		const product = r.job ? products.get(r.job) : undefined;
-		return product ? `${product} - ${r.title}` : r.title;
+	/** What a row is called: "Project - Title", a project of several by its name, a single video without one by its title. */
+	function shownTitle(row: Row): string {
+		const name = nameOf(row);
+		if (isProject(row)) return name || row.release.title;
+		return name && !row.place?.level ? `${name} - ${row.release.title}` : row.release.title;
 	}
 
 	/** The header's marks on a phone, in place of the words. */
@@ -958,11 +1097,11 @@
 	/** The views gained since opening, each platform's part of it. */
 	const gainInfo = $derived.by(() => {
 		if (!gain) return null;
-		const row = gain.key === TOTAL ? null : rows.find((r) => r.release.key === gain!.key);
+		const row = gain.key === TOTAL ? null : drawn.find((r) => r.release.key === gain!.key);
 		if (gain.key !== TOTAL && !row) return null;
 		const change = row ? row.delta.views : totals.dViews;
 		if (!change) return null;
-		const posts = row ? row.posts : rows.filter((r) => !onlyWhileEditing(r.release)).flatMap((r) => r.posts);
+		const posts = row ? row.singles : rows.filter((r) => !onlyWhileEditing(r.release)).flatMap((r) => r.singles);
 		const lines = view.platforms
 			.filter((p) => posts.some((post) => post.platform === p))
 			.map((p) => {
@@ -978,7 +1117,7 @@
 				}
 				return { platform: p, change: known ? sum : null };
 			});
-		return { title: row ? row.release.title : 'Every video in the list', change, lines };
+		return { title: row ? shownTitle(row) : 'Every video in the list', change, lines };
 	});
 
 	/** Beside the pointer, turned to its left or above it near the screen's edges. */
@@ -1039,7 +1178,7 @@
 		if (!cell) return null;
 		const col = cell.col;
 		const counted = rows.filter((row) => !onlyWhileEditing(row.release));
-		const row = cell.key === TOTAL ? null : rows.find((r) => r.release.key === cell!.key);
+		const row = cell.key === TOTAL ? null : drawn.find((r) => r.release.key === cell!.key);
 		if (cell.key !== TOTAL && !row) return null;
 		const posts = row
 			? col === 'skip'
@@ -1061,7 +1200,7 @@
 		}
 		return {
 			label: CELL_WORDS[col],
-			title: row ? row.release.title : 'Every video in the list',
+			title: row ? shownTitle(row) : 'Every video in the list',
 			sum,
 			change,
 			lines: platforms.map((p) => ({ platform: p, value: cellPart(posts, col, p) }))
@@ -1125,7 +1264,6 @@
 	 * in the Calendar, the button arms on the first press and only unlocks on
 	 * a second within 2s.
 	 */
-	let editing = $state(false);
 	let editArmed = $state(false);
 	let editTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1165,12 +1303,65 @@
 	/** The video being commented on. */
 	let commenting = $state<{ title: string; keys: string[] } | null>(null);
 
-	/** The upload whose product name is being changed. */
-	let naming = $state<{ job: string; title: string } | null>(null);
+	/** The project being renamed: its uploads, and its submissions, whose single posts follow. */
+	let naming = $state<{ jobs: string[]; submissions: string[]; name: string; title: string; brand: string } | null>(null);
+
+	function openNaming(row: Row) {
+		const subs = row.place?.node.submissions ?? [];
+		const ids = new Set(subs.map((s) => s.id));
+		const own = brandOf(row.release);
+		const jobs = row.place
+			? dashData.targets.filter((t) => t.brand === own && ids.has(t.submission || t.job)).map((t) => t.job)
+			: [row.release.job];
+		naming = {
+			jobs: [...new Set(jobs.filter(Boolean))],
+			submissions: [...ids],
+			name: row.place?.node.name ?? '',
+			title: row.release.title,
+			brand: own
+		};
+	}
+
+	/** The posts being put elsewhere (MoveDialog). */
+	let moving = $state<{ title: string; brand: string; posts: MovablePost[]; project: string; submission: string } | null>(null);
+
+	function openMove(row: Row) {
+		const brand = brandOf(row.release);
+		const place = row.place!;
+		const subs = place.sub ? [place.sub] : place.node.submissions;
+		const singles = place.line
+			? [{ post: place.line.release.posts[place.line.platform]!, title: place.line.release.title }]
+			: subs.flatMap((s) => [
+					...s.uploads.flatMap((r) => Object.values(r.posts).flatMap((post) => (post ? [{ post, title: r.title }] : []))),
+					...s.lines.filter((l) => l.gone).map((l) => ({ post: l.release.posts[l.platform]!, title: l.release.title }))
+				]);
+		const found = singles.map(({ post, title }): MovablePost => {
+			const link = linkKey(post.platform, post.url);
+			const t = link ? dashData.targets.find((x) => x.platform === post.platform && linkKey(x.platform, x.remote_url) === link) : undefined;
+			return { key: handKey(post), platform: post.platform, id: post.id, target: t?.id ?? '', job: t?.job ?? '', title, at: post.at };
+		});
+		// The uploads' other posts — not out yet, or on a platform with no numbers — go along when a whole upload does.
+		const jobs = new Set(found.map((p) => p.job).filter(Boolean));
+		const known = new Set(found.map((p) => p.target));
+		const rest = place.line
+			? []
+			: dashData.targets
+					.filter((t) => jobs.has(t.job) && !known.has(t.id) && t.status !== 'cancelled' && !projectPlaces.placeOf(t.id))
+					.map((t): MovablePost => ({ key: `t:${t.id}`, platform: t.platform, id: '', target: t.id, job: t.job, title: t.title || t.jobTitle, at: Date.parse(t.scheduled_at) || 0 }));
+		moving = {
+			title: place.line ? `${PLATFORMS[place.line.platform].label} · ${place.line.release.title}` : shownTitle(row),
+			brand,
+			posts: [...found, ...rest],
+			project: place.node.name,
+			submission: place.sub?.id ?? ''
+		};
+	}
+
+	const brandOf = (r: Release) => sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId;
 
 	/** A row's right-click menu (RowMenu), by the row's key so it follows Edit mode and live changes. */
 	let rowMenu = $state<{ key: string; x: number; y: number } | null>(null);
-	const menuRow = $derived(rowMenu ? rows.find((row) => row.release.key === rowMenu!.key) : undefined);
+	const menuRow = $derived(rowMenu ? drawn.find((row) => row.release.key === rowMenu!.key) : undefined);
 
 	function openMenu(event: MouseEvent, r: Release) {
 		// A phone has no Edit mode.
@@ -1182,14 +1373,37 @@
 	function menuItems(row: Row) {
 		const r = row.release;
 		const keys = commentKeys(r);
+		const extension = extensionVideoActions().map((action) => ({
+			label: action.label,
+			title: action.title,
+			always: true,
+			act: () => void runAction(action, row)
+		}));
+		const move = {
+			label: 'Move to…',
+			off: row.place ? '' : 'Hidden or gone from its platform',
+			title: 'Puts it into another submission or project. Only in flock: no platform sees it',
+			act: () => openMove(row)
+		};
+		const hasUpload = isProject(row) ? videosOf(row).some((v) => v.job) : Boolean(r.job);
+		const name = {
+			label: 'Project name…',
+			off: hasUpload ? '' : 'Not uploaded through flock: give it a project with Move to…',
+			title: 'Changes it for the whole project. Only in flock: no platform sees it',
+			act: () => openNaming(row)
+		};
+		if (isProject(row)) return [name, move, ...extension];
+		const hide = {
+			label: r.hidden ? 'Show again' : 'Hide',
+			off: r.gone ? 'Gone from its platform' : '',
+			title: eyeTitle(row),
+			act: () => void toggleHidden(row)
+		};
+		if (row.place?.line) return [move, hide];
 		return [
 			{ label: 'Rename…', act: () => openRename(r) },
-			{
-				label: 'Product name…',
-				off: r.job ? '' : 'Not uploaded through flock, so there is no upload to keep the name on',
-				title: 'Only in flock: no platform sees it',
-				act: () => (naming = { job: r.job, title: r.title })
-			},
+			name,
+			move,
 			...(jestrOn && !marksJestr
 				? [
 						{
@@ -1199,14 +1413,9 @@
 						}
 					]
 				: []),
-			{
-				label: r.hidden ? 'Show again' : 'Hide',
-				off: r.gone ? 'Gone from its platform' : '',
-				title: eyeTitle(row),
-				act: () => void toggleHidden(row)
-			},
+			hide,
 			{ label: videoComments.of(keys) ? 'Edit comment…' : 'Comment…', act: () => (commenting = { title: r.title, keys }) },
-			...extensionVideoActions().map((action) => ({ label: action.label, title: action.title, always: true, act: () => void runAction(action, r) }))
+			...extension
 		];
 	}
 
@@ -1215,21 +1424,25 @@
 	let answerTimer: ReturnType<typeof setTimeout> | undefined;
 
 	/** A row's video as the extensions are handed it. */
-	const actedVideo = (r: Release): ActedVideo => ({
-		brand: sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId,
-		title: r.title,
-		uploads: r.job ? uploadsNamed(dashData.targets, r.job) : [{ job: '', product: '', titles: [r.title] }],
-		campaign: campaigns.has(r.key),
-		posts: Object.values(r.posts).flatMap((p) => (p ? [{ platform: p.platform, id: p.id }] : []))
-	});
-	/** Apart from their words, which follow the clock. */
-	const actedVideos = $derived(new Map(phone.current ? [] : rows.map((row) => [row.release.key, actedVideo(row.release)])));
+	function actedVideo(row: Row): ActedVideo {
+		const list = videosOf(row);
+		const jobs = [...new Set(row.place && !row.place.line ? list.flatMap((r) => r.job ? uploadsNamed(dashData.targets, r.job) : []).map((u) => u.job) : [row.release.job].filter(Boolean))];
+		return {
+			brand: brandOf(row.release),
+			title: row.release.title,
+			uploads: jobs.length > 0 ? jobs.map((job) => uploadsNamed(dashData.targets, job).find((u) => u.job === job)!) : [{ job: '', product: row.place?.node.name ?? '', titles: list.map((r) => r.title) }],
+			campaign: list.some((r) => campaigns.has(r.key)),
+			posts: row.singles.map((p) => ({ platform: p.platform, id: p.id }))
+		};
+	}
+	/** Apart from their words, which follow the clock; a project's go on its own line, not on each of its videos. */
+	const actedVideos = $derived(new Map(phone.current ? [] : rows.map((row) => [row.release.key, actedVideo(row)])));
 
-	async function runAction(action: VideoAction, r: Release) {
+	async function runAction(action: VideoAction, row: Row) {
 		clearTimeout(answerTimer);
 		answer = { ok: null, message: `${action.label}…` };
 		try {
-			const said = await action.act(actedVideo(r));
+			const said = await action.act(actedVideo(row));
 			answer = said.message ? said : null;
 		} catch (err) {
 			answer = { ok: false, message: `That did not work: ${err instanceof Error ? err.message : String(err)}` };
@@ -1263,7 +1476,7 @@
 	let lastHidden = $state<{ posts: Post[]; title: string } | null>(null);
 
 	async function toggleHidden(row: Row) {
-		const { posts, release } = row;
+		const { singles: posts, release } = row;
 		// A post gone from its platform cannot be shown again from here.
 		if (release.gone) return;
 		const hide = !release.hidden;
@@ -1506,9 +1719,9 @@
 	}
 
 	/** The post whose facts are open in a popup, from an opened row's Info button. */
-	let info = $state<{ key: string; platform: StatPlatform } | null>(null);
-	const infoRow = $derived(info ? rows.find((x) => x.release.key === info!.key) : undefined);
-	const infoPost = $derived(info ? infoRow?.release.posts[info.platform] : undefined);
+	let info = $state<{ key: string; platform: StatPlatform; record: string } | null>(null);
+	const infoRow = $derived(info ? drawn.find((x) => x.release.key === info!.key) : undefined);
+	const infoPost = $derived(info ? infoRow?.singles.find((post) => post.record === info!.record) : undefined);
 
 	/**
 	 * The opened row's thumbnail at its largest, for the player to stand on
@@ -1526,7 +1739,14 @@
 		return p ? { label: `Watch on ${PLATFORMS[p].label}`, url: r.links[p] ?? '' } : null;
 	}
 
-	async function toggle(release: Release, event: MouseEvent) {
+	async function toggle(row: Row, event: MouseEvent) {
+		const release = row.release;
+		if ((event.target as Element).closest('.fold') || isProject(row)) {
+			toggleFold(row);
+			return;
+		}
+		// Every post of it deleted: nothing to open but the lines under it.
+		if (row.posts.length === 0) return;
 		if (editing && marksJestr && (event.target as Element).closest('.jcell')) {
 			toggleCampaign(release);
 			return;
@@ -1842,7 +2062,10 @@
 			return `${label}: its views are not read yet.`;
 		if (post?.trial)
 			return `${label}: ${num(j.views)} views ${ageWords(j.age)}. A trial reel, shown to non-followers only, so it is not held against the usual.`;
+		if (j.posts && j.views === null) return `${label}: ${j.posts} posts, none with a usual to compare yet.`;
 		if (j.views === null) return `${label}: flock was not reading this video ${ageWords(j.age)}.`;
+		if (j.posts)
+			return `${label}: ${j.posts} posts, ${num(j.views)} views together where as many videos usually add up to ${num(Math.round(j.usual ?? 0))}, each at its own age (${againstUsual(j.usual ? j.views / j.usual : 1)}).`;
 		if (j.usual === null)
 			return `${label}: ${num(j.views)} views ${ageWords(j.age)}. Too few other ${plural} were read at that age to say what is usual (${j.peers} of 3).`;
 		return `${label}: ${num(j.views)} views ${ageWords(j.age)}. The ${plural} on ${label} usually had ${num(Math.round(j.usual))} by then (the middle of ${j.peers}).`;
@@ -2001,7 +2224,7 @@
 					>
 				{/each}
 			</span>
-		{:else if main && multi && row.posts.length === 1}
+		{:else if main && multi && row.posts.length === 1 && !row.place?.line}
 			<span class="parts only">{PLATFORMS[row.posts[0].platform].label} only</span>
 		{/if}
 	</span>
@@ -2100,7 +2323,7 @@
 			<span class="vhead"><span class="vtitle">Total</span>{@render titleSearch()}</span>
 			<span class="vmeta"
 				>{#if words.length > 0}{counted} of {unsearched}{:else}{counted}{/if}
-				{unsearched === 1 ? 'video' : 'videos'}{#if editOnly}&nbsp;· {editOnly} hidden{/if}</span
+				{unsearched === 1 ? 'project' : 'projects'}{#if editOnly}&nbsp;· {editOnly} hidden{/if}</span
 			>
 		</span>
 	{:else if col === 'jestr'}
@@ -2152,6 +2375,20 @@
 	{/if}
 {/snippet}
 
+<!-- A project's arrow: its lines under it, open or folded. -->
+{#snippet foldMark(row: Row)}
+	<span class="fold" class:shut={isFolded(row)} title={isFolded(row) ? 'Show what is in it' : 'Fold it'}
+		><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6" /></svg></span
+	>
+{/snippet}
+
+<!-- What a line under a project is: its submission, or the one post on a platform. -->
+{#snippet lineMark(row: Row)}
+	{@const place = row.place}
+	{#if place?.line}<span class="lmark"><PlatformIcon platform={place.line.platform} size={12} /></span>
+	{:else if place?.level === 1 && place.sub}<span class="lmark nth">{ordinal(place.sub.n)}</span>{/if}
+{/snippet}
+
 {#snippet rowCell(col: ColumnId, row: Row)}
 	{@const r = row.release}
 	{#if col === 'thumb'}
@@ -2168,10 +2405,11 @@
 	{:else if col === 'video'}
 		{@const visibility = visibilityOf(r, view.platforms)}
 		{@const note = renameNote(r)}
-		{@const product = r.job ? products.get(r.job) : undefined}
+		{@const product = nameOf(row)}
+		{@const place = row.place}
 		<span class="vid {cellOf(col)}">
-			<span class="vtitle" title={shownTitle(r)}
-				>{@render commentMark(r)}{#if product}<span class="pname">{@render marked(product)}</span><span class="psep">{' - '}</span>{/if}{@render marked(r.title)}</span
+			<span class="vtitle" title={shownTitle(row)}
+				>{#if place?.kids}{@render foldMark(row)}{/if}{@render commentMark(r)}{@render lineMark(row)}{#if isProject(row)}<span class="pname">{@render marked(product || r.title)}</span><span class="pill">{place!.node.submissions.length} submissions</span>{:else}{#if product && !place?.level}<span class="pname">{@render marked(product)}</span><span class="psep">{' - '}</span>{/if}{@render marked(r.title)}{/if}</span
 			>
 			<span class="vmeta">
 				{#if note.waiting.length > 0}
@@ -2186,8 +2424,8 @@
 						>not renamed</span
 					><span class="dot">·</span>
 				{/if}
-				<span title={new Date(r.at).toLocaleString()}>{releasedAt(r.at)} · {span(now - r.at)} ago</span>
-				{#if !ratioView}
+				<span title={new Date(r.at).toLocaleString()}>{isProject(row) ? 'Newest: ' : ''}{releasedAt(r.at)} · {span(now - r.at)} ago</span>
+				{#if !isProject(row) && !place?.line && !ratioView}
 					<span class="dot">·</span>{KIND_ONE[r.kind]}{#if r.duration > 0}&nbsp;{formatDuration(r.duration)}{/if}
 				{/if}
 				{#if visibility !== 'public'}
@@ -2197,18 +2435,21 @@
 					<span class="dot">·</span><span class="trial" title="An Instagram trial reel: shown to non-followers only until it is shared with everyone. Its numbers count, but it is not held against the usual, nor part of it">trial</span>
 				{/if}
 				{#if r.gone}
-					<span class="dot">·</span><span class="hid" title="Gone from its platform (deleted there, or on TikTok no longer public): shown only while the filter's Hidden is on, and never counted">deleted</span>
+					<span class="dot">·</span><span class="hid" title="Gone from its platform (deleted there, or on TikTok no longer public): its last numbers, never counted">deleted</span>
 				{:else if r.hidden}
 					<span class="dot">·</span><span class="hid" title="Hidden in Edit mode: shown only while the filter's Hidden is on, and never part of the usual">hidden</span>
 				{/if}
-				<span class="dot">·</span>
-				<span class="marks" title={multi ? matchWords(r) : ''}>
-					{#each ALL_PLATFORMS.filter((p) => r.links[p] && shownPlatform(p)) as p (p)}
-						<span class="mark" class:unread={!isStatPlatform(p)}><PlatformIcon platform={p} size={11} /></span>
-					{/each}
-				</span>
-				{#if !r.job}<span class="dot">·</span><span title="Not uploaded through flock">non-flock-upload</span>{/if}
-				{#if r.group}<span class="dot">·</span><span class="group" style:color={r.tint}>{r.group}</span>{/if}
+				<!-- A single post's line starts with its mark already. -->
+				{#if !place?.line}
+					<span class="dot">·</span>
+					<span class="marks" title={multi ? matchWords(r) : ''}>
+						{#each ALL_PLATFORMS.filter((p) => r.links[p] && shownPlatform(p)) as p (p)}
+							<span class="mark" class:unread={!isStatPlatform(p)}><PlatformIcon platform={p} size={11} /></span>
+						{/each}
+					</span>
+				{/if}
+				{#if !r.job && !isProject(row)}<span class="dot">·</span><span title="Not uploaded through flock">non-flock-upload</span>{/if}
+				{#if r.group && !place?.level}<span class="dot">·</span><span class="group" style:color={r.tint}>{r.group}</span>{/if}
 				{#each actedVideos.has(r.key) ? extensionVideoNotes(actedVideos.get(r.key)!, now) : [] as own, i (i)}
 					<span class="dot">·</span><span class="own" title={own.title}>
 						{#if own.icon}
@@ -2224,7 +2465,7 @@
 						{/if}
 					</span>
 				{/each}
-				{#if rowTest(r)}{@const ft = rowTest(r)!}<span class="dot">·</span><span
+				{#if !place?.line && rowTest(r)}{@const ft = rowTest(r)!}<span class="dot">·</span><span
 						class="ftag"
 						style:--ftint={colourHex(ft.colour)}
 						title="Part of the format test “{ft.name}”{ft.description ? `: ${ft.description}` : ''}">{ft.name}</span
@@ -2233,7 +2474,7 @@
 		</span>
 	{:else if col === 'jestr'}
 		{@const campaign = campaigns.has(r.key)}
-		{@const marking = editing && marksJestr}
+		{@const marking = editing && marksJestr && !isProject(row) && !row.place?.line}
 		<span
 			class="jcell {cellOf(col)}"
 			class:on={campaign}
@@ -2289,7 +2530,7 @@
 			{/if}
 		</span>
 	{:else if col === 'curve'}
-		<span class="spark {cellOf(col)}"><ViewsCurve curves={row.curves} /></span>
+		<span class="spark {cellOf(col)}">{#if !isProject(row)}<ViewsCurve curves={row.curves} />{/if}</span>
 	{:else if col === 'usual'}
 		<!-- Every platform together on top, each one under it behind its square, as the counters have. -->
 		{@const overall = row.overall}
@@ -2361,7 +2602,7 @@
 		<span class="vid {cellOf(col)}">
 			<span class="vhead"><span class="vtitle">Your usual</span>{@render titleSearch()}</span>
 			<span class="vmeta"
-				>{#if words.length > 0}{counted} of {unsearched} {unsearched === 1 ? 'video' : 'videos'}<span class="dot">·</span
+				>{#if words.length > 0}{counted} of {unsearched} {unsearched === 1 ? 'project' : 'projects'}<span class="dot">·</span
 					>{/if}middle of {MIN_VIEWS}+ views</span
 			>
 		</span>
@@ -2434,7 +2675,7 @@
 			<p class="editbar" role="status">
 				<strong>EDIT MODE ACTIVE</strong> —
 				{#if marksJestr}Tick Jestr campaigns;{/if}
-				Right-click a row to rename, hide or comment; Rearrange and remove Stat boxes (create new in Settings)
+				Right-click a row to rename, move, hide or comment; Rearrange and remove Stat boxes (create new in Settings)
 				{#if lastHidden}
 					<span class="undo">Hid “{lastHidden.title}” <button onclick={undoHide}>Undo</button></span>
 				{/if}
@@ -2852,35 +3093,40 @@
 			{#each columns as col (col)}{@render (ratioView ? ratioUsual : totalCell)(col)}{/each}
 		</div>
 
-		{#each rows as row (row.release.key)}
+		{#each drawn as row (`${row.place?.level ?? ''}${row.release.key}`)}
 			{@const r = row.release}
-			{@const product = r.job ? products.get(r.job) : undefined}
+			{@const level = row.place?.level ?? 0}
+			{@const product = nameOf(row)}
 			{@const visibility = visibilityOf(r, view.platforms)}
 			<div
 				class="item"
 				class:open={openKey === r.key}
 				class:tinted={Boolean(r.tint)}
 				class:hiddenvideo={r.hidden}
-				class:ftest={Boolean(rowTest(r))}
+				class:ftest={!row.place?.line && Boolean(rowTest(r))}
+				class:nested={level > 0}
+				class:onepost={Boolean(row.place?.line)}
+				class:nested2={level === 2}
+				class:deletedpost={level > 0 && r.gone}
 				style:--tint={r.tint}
 				style:--ftint={rowTest(r) ? colourHex(rowTest(r)!.colour) : undefined}
 				data-key={r.key}
 			>
 				<!-- The swap button sits over the row, not in it: a button cannot hold another. -->
-				<div class="line" class:swappable={editing && replacingPost(r)}>
+				<div class="line" class:swappable={editing && !row.place?.line && replacingPost(r)}>
 					<button
 						class="row"
-						onclick={(event) => toggle(r, event)}
+						onclick={(event) => toggle(row, event)}
 						oncontextmenu={(event) => openMenu(event, r)}
-						aria-expanded={openKey === r.key}
+						aria-expanded={isProject(row) ? !isFolded(row) : openKey === r.key}
 					>
 						<span class="mline">
-							{#if r.thumb && !deadThumbs.has(r.thumb)}
+							{#if r.thumb && !row.place?.line && !deadThumbs.has(r.thumb)}
 								<img class="mthumb" src={r.thumb} alt="" loading="lazy" onerror={() => markDead(r.thumb)} />
 							{/if}
 							<!-- The product alone; a video with none (not through flock) shows its title. -->
 							<span class="mtext"
-								>{#if product}<span class="mproduct">{product}</span>{:else}<span class="vtitle"
+								>{#if row.place?.kids}{@render foldMark(row)}{/if}{@render lineMark(row)}{#if product && level === 0}<span class="mproduct">{product}</span>{#if isProject(row)}<span class="pill">{row.place!.node.submissions.length}</span>{/if}{:else}<span class="vtitle"
 										>{#if words.length > 0}{#each titleParts(r.title, words) as part, i (i)}{#if part.hit}<mark
 													>{part.text}</mark
 												>{:else}{part.text}{/if}{/each}{:else}{r.title}{/if}</span
@@ -2901,7 +3147,7 @@
 						{#each columns as col (col)}{@render (ratioView ? ratioCell : rowCell)(col, row)}{/each}
 					</button>
 					{#if editing}
-						{#if replacingPost(r)}
+						{#if !row.place?.line && replacingPost(r)}
 							<button
 								class="swap"
 								onclick={() => openReplace(r)}
@@ -2916,7 +3162,7 @@
 					{/if}
 				</div>
 
-				{#if openKey === r.key}
+				{#if openKey === r.key && !isProject(row)}
 					{@const comment = videoComments.of(commentKeys(r))}
 					<div class="details">
 						{#if comment}<p class="ctext"><CommentIcon size={15} /><span>{comment.text}</span></p>{/if}
@@ -2945,10 +3191,10 @@
 							</div>
 						</div>
 						<VideoHistory
-							posts={view.platforms.flatMap((p) => r.posts[p] ?? [])}
+							posts={row.singles}
 							{runsOf}
 							{now}
-							oninfo={(platform) => (info = { key: r.key, platform })}
+							oninfo={(post) => (info = { key: r.key, platform: post.platform, record: post.record })}
 						/>
 					</div>
 				{/if}
@@ -3074,7 +3320,7 @@
 			<Modal
 				bind:open={() => info !== null, (open) => { if (!open) info = null; }}
 				title={PLATFORMS[p].label}
-				subtitle="{shownTitle(infoRow.release)} · {releaseStamp(infoPost.at)}"
+				subtitle="{shownTitle(infoRow)} · {releaseStamp(infoPost.at)}"
 				width="620px"
 			>
 				{#if facts}
@@ -3152,7 +3398,7 @@
 {#if rowMenu && menuRow}
 	{#key rowMenu}
 		<RowMenu
-			title={menuRow.release.title}
+			title={shownTitle(menuRow)}
 			items={menuItems(menuRow)}
 			{editing}
 			x={rowMenu.x}
@@ -3171,7 +3417,14 @@
 {/if}
 
 {#if naming}
-	<ProductDialog job={naming.job} title={naming.title} onclose={() => (naming = null)} />
+	<ProductDialog {...naming} onclose={() => (naming = null)} />
+{/if}
+
+{#if moving}
+	<MoveDialog {...moving} onmoved={() => {
+			void projectPlaces.load(true).catch(() => {});
+			void dashData.refresh();
+		}} onclose={() => (moving = null)} />
 {/if}
 
 {#if commenting}
@@ -4035,6 +4288,113 @@
 	/* The product before a title, apart from it by colour. */
 	.pname {
 		color: #b7a3f7;
+	}
+
+	/* How many submissions a project's numbers are over. */
+	.pill {
+		margin-left: 8px;
+		padding: 1px 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 560;
+		color: var(--text-dim);
+	}
+
+	.fold {
+		display: inline-grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		margin: -2px 4px -2px -4px;
+		border-radius: 5px;
+		vertical-align: -4px;
+		color: var(--text-dim);
+	}
+
+	.fold:hover {
+		background: var(--surface-3);
+		color: var(--text);
+	}
+
+	.fold svg {
+		transition: transform 0.15s;
+	}
+
+	.fold.shut svg {
+		transform: rotate(-90deg);
+	}
+
+	.fold path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.lmark {
+		display: inline-block;
+		margin-right: 7px;
+		vertical-align: -2px;
+	}
+
+	.lmark.nth {
+		font-weight: 650;
+		color: #b7a3f7;
+		vertical-align: baseline;
+	}
+
+	/* A project's lines: set in, on a ground of their own, no border between a submission and its posts. */
+	.item.nested > .line > .row {
+		/* 6px in from the card's edge, the card showing beside it; the cells stay on the grid. */
+		margin-left: -10px;
+		padding-left: 10px;
+		padding-block: 5px;
+		background: var(--bg-elev);
+	}
+
+	.item.nested .vtitle {
+		font-weight: 480;
+	}
+
+	.item.nested > .details {
+		margin-left: -10px;
+		padding-left: 86px;
+	}
+
+	.item.nested .vid {
+		padding-left: 20px;
+	}
+
+	.item.nested2 .vid {
+		padding-left: 40px;
+	}
+
+	.item.nested img.thumb,
+	.item.nested span.thumb {
+		width: 42px;
+		height: 24px;
+		margin-left: 22px;
+	}
+
+	.item.onepost .thumb {
+		visibility: hidden;
+	}
+
+	.item.onepost > .line > .row {
+		border-top-color: transparent;
+	}
+
+	.item.deletedpost .vtitle,
+	.item.deletedpost .cell {
+		color: var(--text-faint);
+		text-decoration: line-through;
+	}
+
+	.item.deletedpost .fold,
+	.item.deletedpost .lmark {
+		text-decoration: none;
 	}
 
 	.psep {
@@ -5697,6 +6057,12 @@
 			margin-inline: -10px;
 			padding: 10px 10px 16px;
 			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.item.nested > .line > .row,
+		.item.nested > .details {
+			margin-left: -4px;
+			padding-left: 4px;
 		}
 	}
 

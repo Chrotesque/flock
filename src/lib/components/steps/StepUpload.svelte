@@ -390,7 +390,7 @@
 		{#if project}
 			<section class="card files project">
 				<header class="nashead">
-					<span class="label">Project Folder · <span class="pname">{project.name}</span></span>
+					<span class="label">Upload Folder · <span class="pname">{project.name}</span></span>
 					<span class="for">drag onto a video box, right-click to play</span>
 				</header>
 				<p class="nasnote faint" title={project.path}>

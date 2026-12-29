@@ -426,6 +426,17 @@ export function buildReleases(
 	fbReels: ReelRow[] = [],
 	ttVideos: ReelRow[] = []
 ): Release[] {
+	return joinSubmissions(buildUploads(videos, reels, targets, fbReels, ttVideos), targets);
+}
+
+/** `buildReleases` before submissions are joined: one release per video, whatever it belongs to (projectrows.ts groups them itself). */
+export function buildUploads(
+	videos: YouTubeRow[],
+	reels: ReelRow[],
+	targets: TargetLink[],
+	fbReels: ReelRow[] = [],
+	ttVideos: ReelRow[] = []
+): Release[] {
 	// What each flock upload made, by platform, and the way back from a post to its upload.
 	const jobs = new Map<string, { title: string; links: Partial<Record<PlatformId, string>> }>();
 	const jobOfVideo = new Map<string, string>();
@@ -540,10 +551,7 @@ export function buildReleases(
 			});
 		}
 	}
-	return joinSubmissions(
-		out.filter((r) => Number.isFinite(r.at)),
-		targets
-	);
+	return out.filter((r) => Number.isFinite(r.at));
 }
 
 /**
@@ -578,7 +586,8 @@ export function joinSubmissions(releases: Release[], targets: TargetLink[]): Rel
 	});
 }
 
-function mergeReleases(group: Release[], submission: string): Release {
+/** Several releases as one: each platform's post the sum of theirs, the single ones in `parts`. */
+export function mergeReleases(group: Release[], submission: string): Release {
 	const sorted = [...group].sort((a, b) => a.at - b.at);
 	const first = sorted[0];
 	const lists: Partial<Record<StatPlatform, Post[]>> = {};
@@ -863,6 +872,14 @@ export interface Judgement {
 	/** How many videos that middle is of. */
 	peers: number;
 	verdict: Verdict | null;
+	/** How many posts it is over, when more than one (judgeAll). */
+	posts?: number;
+}
+
+/** A release's single posts on a platform: several for a submission or project with more than one there. */
+export function postsOn(release: Pick<Release, 'posts' | 'parts'>, platform: StatPlatform): Post[] {
+	const post = release.posts[platform];
+	return release.parts?.[platform] ?? (post ? [post] : []);
 }
 
 /**
@@ -874,10 +891,14 @@ export function peerGroups(releases: Release[]): Map<string, Post[]> {
 	for (const r of releases) {
 		if (r.privacy !== 'public' || r.hidden) continue;
 		for (const p of STAT_PLATFORMS) {
-			const post = r.posts[p];
-			if (!post || post.trial) continue;
-			const key = `${p}:${r.kind}`;
-			out.set(key, [...(out.get(key) ?? []), post]);
+			// A submission's posts one by one: their sum would raise the bar for a single video.
+			for (const post of postsOn(r, p)) {
+				if (post.trial) continue;
+				const key = `${p}:${r.kind}`;
+				const list = out.get(key);
+				if (list) list.push(post);
+				else out.set(key, [post]);
+			}
 		}
 	}
 	return out;
@@ -920,6 +941,22 @@ export function judge(post: Post, peers: Post[], now: number): Judgement {
 	const views = now - post.at <= COMPARE_AT_MS ? (post.views ?? viewsAt(post, now)) : viewsAt(post, post.at + age);
 	const { usual, count } = usualAt(peers, post, age, now);
 	return { platform: post.platform, age, views, usual, peers: count, verdict: verdictOf(views, usual) };
+}
+
+/**
+ * Several posts on one platform against the usual: each at its own age, then
+ * their views added up against their usuals added up — so two videos doing as
+ * well as one usually does read as about usual, not as twice it.
+ */
+export function judgeAll(list: { post: Post; peers: Post[] }[], now: number): Judgement {
+	const all = list.map(({ post, peers }) => judge(post, peers, now));
+	if (all.length === 1) return all[0];
+	const both = all.filter((j) => j.views !== null && j.usual !== null && j.usual > 0);
+	const base = { platform: list[0].post.platform, age: Math.max(...all.map((j) => j.age)), posts: all.length };
+	if (both.length === 0) return { ...base, views: null, usual: null, peers: Math.max(...all.map((j) => j.peers)), verdict: null };
+	const views = both.reduce((n, j) => n + (j.views ?? 0), 0);
+	const usual = both.reduce((n, j) => n + (j.usual ?? 0), 0);
+	return { ...base, views, usual, peers: Math.min(...both.map((j) => j.peers)), verdict: verdictOf(views, usual) };
 }
 
 /* ---- the curve ---- */

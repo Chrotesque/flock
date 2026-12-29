@@ -23,7 +23,7 @@ export type FolderListKey = 'watchFolders' | 'projectFolders';
 
 const FOLDER_WORDS: Record<FolderListKey, string> = {
 	watchFolders: 'watch folder',
-	projectFolders: 'project folder'
+	projectFolders: 'upload folder'
 };
 
 export const GENERAL_KEY = 'general';
@@ -201,7 +201,7 @@ class GeneralStore {
 		}
 
 		if (before.calendarProducts !== after.calendarProducts) {
-			logAction('settings', after.calendarProducts ? 'Shows product names in the Calendar all the time' : 'Shows product names in the Calendar only in edit mode');
+			logAction('settings', after.calendarProducts ? 'Shows project names in the Calendar all the time' : 'Shows project names in the Calendar only in edit mode');
 		}
 
 		if (before.brandSelector !== after.brandSelector) {

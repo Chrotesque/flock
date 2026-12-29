@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import ProjectPick from '$lib/components/ProjectPick.svelte';
+	import { projectHold, projectNamed } from '$lib/projectrows';
+	import { projectPlaces } from '$lib/stores/projectplaces.svelte';
+	import { onMount, untrack } from 'svelte';
 	import Stepper from '$lib/components/Stepper.svelte';
 	import StepUpload from '$lib/components/steps/StepUpload.svelte';
 	import StepDetails from '$lib/components/steps/StepDetails.svelte';
@@ -21,13 +24,13 @@
 	import {
 		applyEdit,
 		createJob,
-		joinSubmission,
+		moveToProject,
+		newSubmissionId,
 		loadUploadState,
 		rememberTags,
 		rememberUsedSources,
 		toInstant,
 		updateJobImages,
-		updateJobProduct,
 		setJobsFormatTest,
 		type TargetPlan
 	} from '$lib/repo';
@@ -157,12 +160,18 @@
 		return { lines, refused };
 	});
 
-	/** The product name an edit leaves, and whether it differs from the one it opened with. */
-	function productEdit(session: EditSession): { changed: boolean; value: string; words: string } {
-		const value = draft.product.trim();
+	/** The project and submission an edit leaves, and whether they differ from the ones it opened with. */
+	function productEdit(session: EditSession): { changed: boolean; words: string } {
 		const before = session.product.trim();
-		const words = !value ? `Product name taken off (was ${before})` : before ? `Product: ${before} → ${value}` : `Product: ${value}`;
-		return { changed: value !== before, value, words };
+		const other = projectName !== before;
+		const moved = draft.submission !== session.submission;
+		const words = [
+			other ? `Project: ${before ? `${before} → ` : ''}${projectName}` : '',
+			moved ? `Submission: ${draft.submission && draft.submission !== 'new' ? 'another one' : 'a new one'} of ${projectName}` : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
+		return { changed: !sameProject, words };
 	}
 
 	/** The format test an edit leaves, and whether it differs from the one it opened with. */
@@ -179,6 +188,41 @@
 		editPreview?.refused.length ? editPreview.refused.join(' ') : editPreview && editPreview.lines.length === 0 ? 'Nothing changed yet.' : ''
 	);
 
+	let phase = $state<'idle' | 'uploading' | 'done' | 'error'>('idle');
+
+	/* ---- the project and its submission (projectrows.ts) ----
+	 *
+	 * Chosen at the top left on any step, never guessed: Continue and the
+	 * confirm wait for it. An edit starts from where its upload is.
+	 */
+	onMount(() => projectPlaces.follow());
+	const brandProjects = $derived(projectPlaces.of(brands.currentId));
+	const sameProject = $derived(
+		Boolean(draft.editing) &&
+			draft.product.trim() === draft.editing!.product.trim() &&
+			draft.submission === draft.editing!.submission
+	);
+	let projectOpen = $derived(
+		// Being sent, or partly sent: settled when it was confirmed.
+		sameProject || phase === 'uploading' || draft.queued.length > 0
+			? ''
+			: projectPlaces.error && !projectPlaces.ready
+				? `Could not read the projects: ${projectPlaces.error}`
+				: !projectPlaces.ready
+					? 'Reading the projects…'
+					: projectHold(brandProjects, { name: draft.product, submission: draft.submission, confirmedNew: draft.confirmedNew })
+	);
+	/** The project's name as it is written there already, for a name typed in another case. */
+	const projectName = $derived(projectNamed(brandProjects, draft.product)?.name ?? draft.product.trim());
+
+	/** The submission an upload is written with: the chosen one; for a new one an id only where several videos share it. */
+	function submissionFor(videos: number): string {
+		if (draft.submission && draft.submission !== 'new') return draft.submission;
+		if (videos < 2 && !draft.editing) return '';
+		draft.ownSubmission ||= newSubmissionId();
+		return draft.ownSubmission;
+	}
+
 	/** Whatever holds the confirm tick back, TikTok's rules first. */
 	/** A video larger than a platform takes: it would only fail after the whole upload. */
 	let sizeHold = $derived.by(() => {
@@ -191,7 +235,7 @@
 		return '';
 	});
 
-	let confirmHold = $derived(tiktokHold || facebookHold || sizeHold || editHold);
+	let confirmHold = $derived(projectOpen || tiktokHold || facebookHold || sizeHold || editHold);
 
 	// The confirm button deliberately takes two clicks, the second within two
 	// seconds of the first: this is the point where a multi-GB upload and four
@@ -204,7 +248,6 @@
 		armTimer = null;
 		armed = false;
 	}
-	let phase = $state<'idle' | 'uploading' | 'done' | 'error'>('idle');
 	let progress = $state(0);
 	let failure = $state('');
 
@@ -259,13 +302,14 @@
 	}
 
 	let canContinue = $derived(
-		draft.step === 0
+		!projectOpen &&
+		(draft.step === 0
 			? draft.canLeaveUpload
 			: draft.step === 1
 				? draft.canLeaveDetails && draft.hasVideo
 				: draft.step === 2
 					? draft.scheduleComplete && draft.pastPlatforms.length === 0 && draft.takenHold.length === 0
-					: true
+					: true)
 	);
 
 	/** The video being sent right now, for the progress line. */
@@ -333,7 +377,7 @@
 			timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
 			brand: brands.current?.name ?? '',
 			project: draft.project ? (projects.byId(draft.project)?.name ?? '') : '',
-			...(draft.product.trim() ? { product: draft.product.trim() } : {}),
+			...(draft.product.trim() ? { product: projectName } : {}),
 			video: {
 				name: file?.name ?? nasFile?.name ?? kept?.name ?? '',
 				size: file?.size ?? nasFile?.size ?? kept?.size ?? 0,
@@ -451,7 +495,8 @@
 				duration,
 				destination: general.defaultDestination,
 				brand: brands.current ?? null,
-				product: draft.product.trim(),
+				product: projectName,
+				submission: submissionFor(everyGroup.length),
 				formatTest: general.value.formatTests && formatTests.byId(draft.formatTest)?.status === 'active' ? draft.formatTest : '',
 				targets: group.rows.map(targetPlan),
 				record: $state.snapshot(recordFor(group, everyGroup, cover, youtubeCover, facebookCover, tiktokCover)) as UploadRecord
@@ -460,17 +505,6 @@
 		);
 		draft.queued = [...draft.queued, group.slot];
 		draft.queuedJobs = [...draft.queuedJobs, job.id];
-		// A single-platform upload counted with an earlier one (submissions.ts).
-		// The upload is written either way; a failed link is said on the done
-		// screen and can be made in the Calendar.
-		if (draft.submission && !draft.editing && everyGroup.length === 1 && group.platforms.length === 1) {
-			try {
-				await joinSubmission(job.id, draft.submission.job, draft.product.trim() || label.title || label.description.slice(0, 60));
-				submissionNote = `Counted with "${draft.submission.label}" on the Dashboard.`;
-			} catch (err) {
-				submissionNote = `Not added to "${draft.submission.label}": ${err instanceof Error ? err.message : String(err)}. Add it in the Calendar.`;
-			}
-		}
 		// Extensions' boxes on Details store what they collected against the upload.
 		if (Object.keys(draft.extras).length > 0) {
 			extensionNotes = [
@@ -511,8 +545,6 @@
 		if (tiktok && !isDraft(tiktok.options)) tiktokHandles.markUsed(findMentions(tiktok.description).map((m) => handleKey(m.handle)));
 	}
 
-	/** What joining a submission at confirm did, for the done screen; '' when none was chosen. */
-	let submissionNote = $state('');
 	/** What extensions said of the uploads written (extensions.ts `uploaded`). */
 	let extensionNotes = $state<string[]>([]);
 
@@ -606,7 +638,16 @@
 			// The pictures before the steps: a reel's new cover is the upload's
 			// file, which the worker reads when it is asked.
 			await updateJobImages(session.job, images.fields);
-			if (product.changed) await updateJobProduct(session.job, product.value);
+			if (product.changed) {
+				await moveToProject({
+					brand: brands.currentId,
+					project: projectName,
+					submission: draft.submission && draft.submission !== 'new' ? draft.submission : draft.ownSubmission || 'new',
+					jobs: [{ job: session.job, targets: targets.map((t) => t.id) }],
+					posts: [],
+					title: session.title
+				});
+			}
 			if (format.changed) {
 				const test = formatTests.byId(draft.formatTest) ?? null;
 				await setJobsFormatTest([session.job], test, session.title, formatTests.byId(session.formatTest) ?? null);
@@ -704,7 +745,6 @@
 		paste.cancel();
 		draft.reset();
 		edited = null;
-		submissionNote = '';
 		extensionNotes = [];
 		phase = 'idle';
 		disarm();
@@ -881,9 +921,6 @@
 					{plan.length === 1 ? 'release is' : 'releases are'} queued. You can close this machine down —
 					publishing happens from the NAS at each scheduled time.
 				</p>
-				{#if submissionNote}
-					<p class="forbrand">{submissionNote}</p>
-				{/if}
 				{#each extensionNotes as note, i (i)}
 					<p class="forbrand">{note}</p>
 				{/each}
@@ -917,7 +954,7 @@
 							{project.manifest_name || 'The project file'} was no longer in {project.name} to rename.
 						{:else}
 							The worker renames {project.manifest_name || 'flock.json'} in {project.name} to
-							{uploadedName(project.manifest_name)} — kept beside the video, off the New projects list.
+							{uploadedName(project.manifest_name)} — kept beside the video, off the Ready to upload list.
 						{/if}
 					</p>
 				{/if}
@@ -936,10 +973,21 @@
 					{/if}
 					{#if project}
 						<p class="projectline">
-							Project <strong>{project.name}</strong>
+							Upload folder <strong>{project.name}</strong>
 							<span class="saved">· {projects.saveError ? `not saved: ${projects.saveError}` : 'kept as you go'}</span>
 						</p>
 					{/if}
+					<ProjectPick
+						projects={brandProjects}
+						name={draft.product}
+						submission={draft.submission ?? null}
+						confirmedNew={draft.confirmedNew}
+						here={draft.editing?.submission ?? ''}
+						disabled={phase === 'uploading' || draft.queued.length > 0}
+						onname={(name) => draft.setProject(name)}
+						onsubmission={(id) => (draft.submission = id)}
+						onnew={(loose) => (draft.confirmedNew = loose)}
+					/>
 				</div>
 
 				<!--
@@ -1154,6 +1202,12 @@
 		margin-bottom: 22px;
 		padding-bottom: 18px;
 		border-bottom: 1px solid var(--border);
+	}
+
+	.titling {
+		display: grid;
+		gap: 8px;
+		min-width: 0;
 	}
 
 	.titling .projectline {

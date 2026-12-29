@@ -166,7 +166,7 @@ class PasteStore {
 		}
 		draft.applyPaste(platforms);
 		// Like the text: what the block carries goes over what was there.
-		if (paste.product) draft.product = paste.product;
+		if (paste.product) draft.setProject(paste.product);
 		if (paste.formatTest) {
 			await formatTests.load();
 			const test = testByName(formatTests.list, brands.currentId, paste.formatTest);

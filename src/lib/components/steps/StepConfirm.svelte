@@ -554,13 +554,9 @@
 				<path d="M12 3.5 21 19.5H3L12 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
 				<path d="M12 10v4M12 16.4v.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
 			</svg>
-			This upload is for {brands.current?.name}, but its video or project folder names
+			This upload is for {brands.current?.name}, but its video or upload folder names
 			{fileMentions.map(mentionWords).join(' and ')}.
 		</p>
-	{/if}
-
-	{#if draft.submission && rows.length === 1 && !draft.editing}
-		<p class="subline">Counted with "{draft.submission.label}" as one submission on the Dashboard.</p>
 	{/if}
 
 	<ul class="rows">
@@ -1271,9 +1267,4 @@
 		}
 	}
 
-	.subline {
-		margin: 0 0 10px;
-		font-size: 12px;
-		color: var(--text-dim);
-	}
 </style>

@@ -66,7 +66,7 @@
 
 		{#if notice.product}
 			<p class="product">
-				<span class="what-for">Product</span>
+				<span class="what-for">Project</span>
 				<span class="what">{notice.product}</span>
 			</p>
 		{/if}

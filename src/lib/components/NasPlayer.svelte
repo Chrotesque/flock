@@ -1,21 +1,12 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { loadPlayerJob, loadStoredPlayer, playerJobFileUrl } from '$lib/repo';
-	import { previewCheckUrl, previewVideoUrl } from '$lib/preview';
+	import { playerSource } from '$lib/playersource';
 	import { formatBytes, formatDuration } from '$lib/format';
 	import {
-		NOT_FLOCK,
-		NO_DESTINATION,
-		NO_PLAYER,
-		blockedAddress,
-		copyOf,
-		mixedContent,
-		notAnswering,
 		playbackReason,
 		playerBox,
 		readVolume,
 		stepVolume,
-		storedProblem,
 		VOLUME_KEY,
 		type Reason
 	} from '$lib/storedcopy';
@@ -104,66 +95,9 @@
 	});
 
 	async function connect(id: string, signal: AbortSignal) {
-		if (!id) {
-			phase = { kind: 'blocked', reason: NOT_FLOCK, link: watch };
-			return;
-		}
-		let row;
-		try {
-			row = await loadPlayerJob(id);
-		} catch {
-			if (!signal.aborted) {
-				phase = { kind: 'blocked', reason: { title: 'Can’t play right now', text: 'Its upload could not be read.' }, link: null };
-			}
-			return;
-		}
+		const source = await playerSource(id, signal);
 		if (signal.aborted) return;
-		if (!row) {
-			phase = { kind: 'blocked', reason: storedProblem('no-job'), link: watch };
-			return;
-		}
-
-		const copy = copyOf(row);
-		let reason: Reason = copy.state === 'none' ? NO_DESTINATION : storedProblem('not-stored');
-		if (copy.state === 'stored') {
-			const answer = await askWorker(id, signal);
-			if (signal.aborted) return;
-			if ('src' in answer) {
-				phase = { kind: 'ready', src: answer.src, from: 'nas', path: copy.path, size: answer.size || row.video_size, note: '' };
-				return;
-			}
-			reason = answer.reason;
-		}
-		// A browser upload's own file, which needs no worker.
-		if (row.video) {
-			phase = {
-				kind: 'ready',
-				src: playerJobFileUrl(row),
-				from: 'flock',
-				path: '',
-				size: row.video_size,
-				note: `${reason.title}: ${reason.text}`
-			};
-			return;
-		}
-		phase = { kind: 'blocked', reason, link: null };
-	}
-
-	async function askWorker(id: string, signal: AbortSignal): Promise<{ src: string; size: number } | { reason: Reason }> {
-		const server = await loadStoredPlayer().catch(() => null);
-		if (!server) return { reason: NO_PLAYER };
-		if (mixedContent(location.protocol, server.url)) return { reason: blockedAddress(server.url) };
-		try {
-			const res = await fetch(previewCheckUrl(server.url, 'stored', id), {
-				cache: 'no-store',
-				signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-			});
-			const answer: { ok?: boolean; error?: string; size?: number } = await res.json();
-			if (answer.ok) return { src: previewVideoUrl(server.url, 'stored', id), size: Number(answer.size) || 0 };
-			return { reason: storedProblem(answer.error) };
-		} catch {
-			return { reason: notAnswering(server.url) };
-		}
+		phase = source.kind === 'ready' ? source : { kind: 'blocked', reason: source.reason, link: source.elsewhere ? watch : null };
 	}
 
 	/* ---- playing ---- */

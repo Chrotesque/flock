@@ -3,18 +3,32 @@
 	import Modal from './Modal.svelte';
 	import { portal } from '$lib/portal';
 	import { logAction } from '$lib/log';
-	import { updateJobProduct } from '$lib/repo';
+	import { renamePlaces, updateJobProduct } from '$lib/repo';
 	import { uploadsNamed, usedNames } from '$lib/product';
 	import { extensionProductWarnings } from '$lib/extensions';
 	import { dashData } from '$lib/stores/dashdata.svelte';
 
 	/**
-	 * Changes a video's product name from the Dashboard's Edit mode, out
-	 * already or not, on every upload of its submission. flock's own label: no
-	 * platform sees it. What extensions say it would change is
+	 * Changes a project's name from the Dashboard's Edit mode, on every upload
+	 * and single post in it. flock's own label: no platform sees it. What extensions say it would change is
 	 * shown before it can be saved.
 	 */
-	let { job, title, onclose }: { job: string; title: string; onclose: () => void } = $props();
+	let {
+		jobs,
+		submissions,
+		name: known_as,
+		title,
+		brand,
+		onclose
+	}: {
+		/** Its uploads, and its submissions' ids, for the posts put into them one by one. */
+		jobs: string[];
+		submissions: string[];
+		name: string;
+		title: string;
+		brand: string;
+		onclose: () => void;
+	} = $props();
 
 	let open = $state(true);
 	$effect(() => {
@@ -23,10 +37,9 @@
 
 	// Captured once: what is typed stays, whatever is read again meanwhile.
 	// svelte-ignore state_referenced_locally
-	const mine = dashData.targets.find((t) => t.job === job);
+	const uploads = jobs.map((job) => uploadsNamed(dashData.targets, job).find((u) => u.job === job)!);
 	// svelte-ignore state_referenced_locally
-	const uploads = uploadsNamed(dashData.targets, job);
-	const before = (mine?.product ?? '').trim();
+	const before = (known_as || uploads[0]?.product || '').trim();
 	const known = usedNames(dashData.targets.map((t) => t.product ?? ''));
 	let name = $state(before);
 	let saving = $state(false);
@@ -39,7 +52,7 @@
 	const warnings = $derived(checked?.name === clean && !unchanged ? checked.warnings : []);
 
 	async function check(what: string): Promise<string[]> {
-		const found = await extensionProductWarnings({ brand: mine?.brand ?? '', uploads, name: what });
+		const found = await extensionProductWarnings({ brand, uploads, name: what });
 		if (what === clean) checked = { name: what, warnings: found };
 		return found;
 	}
@@ -64,10 +77,11 @@
 				if (u.product === next) continue;
 				await updateJobProduct(u.job, next);
 				dashData.targets = dashData.targets.map((t) => (t.job === u.job ? { ...t, product: next } : t));
-				logAction('upload', 'Changed the product name', `${title}: ${u.product ? `“${u.product}”` : 'none'} → ${next ? `“${next}”` : 'none'}`, {
+				logAction('upload', 'Changed the project name', `${title}: ${u.product ? `“${u.product}”` : 'none'} → ${next ? `“${next}”` : 'none'}`, {
 					job: u.job
 				});
 			}
+			if (submissions.length > 0) await renamePlaces(submissions, next);
 			open = false;
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
@@ -83,15 +97,15 @@
 </script>
 
 <div use:portal>
-	<Modal bind:open title="Product name" subtitle={title} width="560px">
+	<Modal bind:open title="Project name" subtitle={title} width="560px">
 		<input
 			class="input"
 			type="text"
 			maxlength="200"
 			autocomplete="off"
-			list="known-products"
+			list="known-projects"
 			placeholder="The game this video is about"
-			aria-label="Product name"
+			aria-label="Project name"
 			bind:this={field}
 			bind:value={name}
 			onkeydown={(event) => {
@@ -100,10 +114,10 @@
 				void save();
 			}}
 		/>
-		<datalist id="known-products">
+		<datalist id="known-projects">
 			{#each known as one (one)}<option value={one}></option>{/each}
 		</datalist>
-		{#if uploads.length > 1}<p class="hint">Goes on all {uploads.length} uploads of this submission.</p>{/if}
+		{#if uploads.length > 1}<p class="hint">Changes on all {uploads.length} uploads of this project.</p>{/if}
 		<div aria-live="polite">
 			{#each warnings as warning (warning)}<p class="warn">{warning}</p>{/each}
 		</div>

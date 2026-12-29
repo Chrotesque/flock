@@ -137,7 +137,7 @@
 		bind:this={popup}
 		class="popup"
 		role="group"
-		aria-label="{open.name}: projects"
+		aria-label="{open.name}: ready to upload"
 		style="left: {place.left}px; top: {place.top}px"
 		onpointerenter={() => wait(null)}
 		onpointerleave={() => wait(close)}
