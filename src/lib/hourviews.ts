@@ -69,6 +69,33 @@ export function hourRows(post: Pick<Post, 'at' | 'samples'>, now: number, runs: 
 	return out;
 }
 
+/** What came after the hours listed. */
+export interface LaterViews {
+	/** Hours since them, the one still running counted as in the list. */
+	hours: number;
+	/** Views gained in them; null when flock first read the post later still. */
+	views: number | null;
+	/** Their part of all the post's views, 0 to 1; null when not known or it has none. */
+	share: number | null;
+}
+
+/** The views gained since a post's listed hours were over; null while they are not. */
+export function laterViews(post: Pick<Post, 'at' | 'samples'>, now: number, hours = HOURS_SHOWN): LaterViews | null {
+	const from = post.at + hours * HOUR_MS;
+	if (now <= from) return null;
+	const before = viewsAt(post, from);
+	const after = viewsAt(post, now);
+	const views = before === null || after === null ? null : after - before;
+	return { hours: Math.ceil((now - from) / HOUR_MS), views, share: views === null || !after ? null : Math.max(0, views / after) };
+}
+
+/** A share in whole percent, a small one never as none nor a near-whole one as all: "20%", "<1%", ">99%". */
+export function sharePercent(share: number): string {
+	if (share > 0 && share < 0.01) return '<1%';
+	if (share > 0.99 && share < 1) return '>99%';
+	return `${Math.round(share * 100)}%`;
+}
+
 /** The hour after release a moment falls in, 1 for the first; 0 before it. */
 export function hourOf(releasedAt: number, at: number): number {
 	return at < releasedAt ? 0 : Math.floor((at - releasedAt) / HOUR_MS) + 1;

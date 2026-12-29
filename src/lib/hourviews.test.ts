@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, UNREAD_SLOW_MS, gainedIn, hourOf, hourRows, releaseStamp } from './hourviews';
+import { HOUR_MS, UNREAD_SLOW_MS, gainedIn, hourOf, hourRows, laterViews, releaseStamp, sharePercent } from './hourviews';
 
 const T = Date.parse('2026-12-28T13:00:00Z');
 const at = (h: number) => T + h * HOUR_MS;
@@ -34,6 +34,23 @@ describe('gainedIn', () => {
 	it('bridges a worker restart, and says nothing of the time before the first run kept', () => {
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(-5), to: iso(1.5) }, { from: iso(1.55), to: iso(9) }])).toBe(0);
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(20), to: iso(30) }])).toBe(0);
+	});
+});
+
+describe('laterViews', () => {
+	const p = post([[0.1, 5], [13.5, 50], [20, 80], [30, 95]]);
+	it('gives the views and hours since the listed ones', () => {
+		expect(laterViews(p, at(40))).toEqual({ hours: 26, views: 45, share: 45 / 95 });
+		expect(laterViews(p, at(14.2))).toEqual({ hours: 1, views: 0, share: 0 });
+	});
+	it('is nothing before they are over, and unknown for a post first read later', () => {
+		expect(laterViews(p, at(14))).toBeNull();
+		expect(laterViews(post([[20, 80], [30, 95]]), at(40))).toEqual({ hours: 26, views: null, share: null });
+	});
+	it('gives them as a share of all views: 80 in the list and 20 later is 20%', () => {
+		expect(sharePercent(laterViews(post([[1, 80], [20, 100]]), at(30))!.share!)).toBe('20%');
+		expect(laterViews(post([[1, 0]]), at(30))?.share).toBeNull();
+		expect([0, 0.001, 0.996, 1].map(sharePercent)).toEqual(['0%', '<1%', '>99%', '100%']);
 	});
 });
 
