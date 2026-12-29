@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jestrOn as jestrEnabled } from '$lib/extensions';
+	import { extensionDetailsBoxes, jestrOn as jestrEnabled } from '$lib/extensions';
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import ThumbnailPicker from '../ThumbnailPicker.svelte';
@@ -1686,6 +1686,15 @@
 					</FoldBox>
 				{/if}
 			{/key}
+		{/if}
+
+		<!-- What extensions add for the platform composed (extensions.ts DetailsBox). -->
+		{#if !draft.editing}
+			{#each extensionDetailsBoxes(composing) as box (box.label)}
+				<FoldBox label={box.label} platforms={[box.platform]} done={box.done?.() ?? false} foldOnDone={false} summary={box.summary?.() ?? ''}>
+					<box.Box />
+				</FoldBox>
+			{/each}
 		{/if}
 	</div>
 	</div>

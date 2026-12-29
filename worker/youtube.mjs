@@ -507,8 +507,7 @@ async function addToPlaylists(token, videoId, names, log) {
  * works on a channel YouTube has verified — custom thumbnails are a
  * per-channel feature.
  */
-async function setThumbnail(token, videoId, job, pb, log) {
-	const image = await pb.openThumbnail(job);
+async function setThumbnail(token, videoId, image, log) {
 	const res = await fetchOrExplain(`${THUMBNAIL_UPLOAD}?videoId=${videoId}&uploadType=media`, {
 		method: 'POST',
 		headers: {
@@ -536,7 +535,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * YouTube picks a frame itself without one. `{ error }` when it gave up.
  */
 function setCover(getToken, videoId, job, pb, log) {
-	return withCoverRetries(async () => setThumbnail(await getToken(), videoId, job, pb, log), {
+	return withCoverRetries(async () => setThumbnail(await getToken(), videoId, await pb.openThumbnail(job), log), {
 		retryable: (err) => isNetworkError(err) || err?.status === 429 || err?.status >= 500,
 		log
 	});
@@ -547,6 +546,21 @@ function coverRefusal(err) {
 	return err?.status === 403
 		? 'YouTube refused it. Custom thumbnails need a verified channel (youtube.com/verify).'
 		: String(err?.message ?? err).split('\n')[0];
+}
+
+/**
+ * Gives a video on the channel another cover, whether it is out already or
+ * not — 50 units. `image` is `{ bytes, mimeType }`, JPEG or PNG; YouTube
+ * answers with an address, not the picture, so nothing is read back.
+ */
+export async function setYouTubeCover(config, channelId, videoId, image, log = () => {}) {
+	const { token } = await editingToken(config, channelId, 'changing the cover');
+	try {
+		await setThumbnail(token, videoId, image, log);
+	} catch (err) {
+		if (err?.status === 403) throw new Error(coverRefusal(err));
+		throw err;
+	}
 }
 
 /** Paid promotion as a videos.list answer reports it. */

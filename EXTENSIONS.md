@@ -53,7 +53,9 @@ Everything but `title` is optional:
 | `DashboardSettings` | A component on Settings → Dashboard |
 | `pasteReader` | More keys to read from a pasted flock block |
 | `productWarnings` | Sentences to warn with before a video's product name is changed on the Dashboard |
-| `videoActions` | Lines in the right-click menu of the Dashboard's videos, usable outside Edit mode; each is handed the video's brand and uploads, and answers with a sentence and a page to open |
+| `videoActions` | Lines in the right-click menu of the Dashboard's videos, usable outside Edit mode; each is handed the video's brand, uploads and posts, and answers with a sentence and a page to open |
+| `detailsBoxes` | Boxes in the side column of Upload → Details, each for one platform; what they collect is kept in `draft.extras` under a key of their own |
+| `uploaded` | Runs for each upload right after it was written, handed its id, brand, platforms and `draft.extras`; answers with a sentence for the page, if any |
 | `videoNote` | A few words or small marks on a video's line on the Dashboard, with a tooltip; handed the video's brand and uploads and the time, and asked again as either changes |
 | `active` | Lines saying what it is changing right now; kept with each upload in the Log |
 

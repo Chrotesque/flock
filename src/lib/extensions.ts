@@ -125,6 +125,33 @@ export interface ActedVideo {
 	uploads: { job: string; product: string; titles: string[] }[];
 	/** Whether it is marked as a Jestr campaign. */
 	campaign: boolean;
+	/** Where it is, with each platform's own id of it. */
+	posts: { platform: PlatformId; id: string }[];
+}
+
+/**
+ * A box of its own in the side column of Upload → Details, there while its
+ * platform is composed. What it collects it keeps in `draft.extras` under a
+ * key of its own, which goes with the draft, and stores in `uploaded`. Not
+ * shown while a queued upload is edited.
+ */
+export interface DetailsBox {
+	platform: PlatformId;
+	label: string;
+	Box: Component;
+	/** With something in it: folds the box to one line, `summary` on it. */
+	done?: () => boolean;
+	summary?: () => string;
+}
+
+/** An upload just written, one per video file. */
+export interface SentUpload {
+	/** Its `upload_jobs` id. */
+	job: string;
+	brand: string;
+	platforms: PlatformId[];
+	/** `draft.extras`, every extension's. */
+	extras: Record<string, unknown>;
 }
 
 /** A line of an extension's own in the menu of a Dashboard row, usable without Edit mode. */
@@ -132,7 +159,7 @@ export interface VideoAction {
 	label: string;
 	/** Its tooltip. */
 	title?: string;
-	/** Does it, and says what came of it in a sentence; `open` is a page in flock to look at it. A refusal is `ok: false`. */
+	/** Does it, and says what came of it in a sentence ('' for nothing to say); `open` is a page in flock to look at it. A refusal is `ok: false`. */
 	act: (video: ActedVideo) => Promise<{ ok: boolean; message: string; open?: { label: string; href: string } }>;
 }
 
@@ -187,6 +214,10 @@ export interface Extension {
 	productWarnings?: (change: ProductChange) => Promise<string[]>;
 	/** Lines of its own in the right-click menu of the Dashboard's videos (see VideoAction). */
 	videoActions?: VideoAction[];
+	/** Boxes of its own on Upload → Details (see DetailsBox). */
+	detailsBoxes?: DetailsBox[];
+	/** Run for each upload right after it was written; the upload stands whatever comes of this. Hands back a sentence for the page, if any. */
+	uploaded?: (upload: SentUpload) => Promise<string | void>;
 	/** A few words of its own on a video's line on the Dashboard, with their tooltip; null for none. Read reactively, and often. */
 	videoNote?: (video: ActedVideo, now: number) => VideoNote | null;
 	/**
@@ -290,6 +321,25 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 /** The extensions' lines for a Dashboard row's menu. */
 export function extensionVideoActions(): VideoAction[] {
 	return activeExtensions().flatMap((ext) => ext.videoActions ?? []);
+}
+
+/** The extensions' boxes on Upload → Details for the platform composed. */
+export function extensionDetailsBoxes(platform: PlatformId | null): DetailsBox[] {
+	return activeExtensions().flatMap((ext) => (ext.detailsBoxes ?? []).filter((box) => box.platform === platform));
+}
+
+/** Tells every extension of an upload just written; what they have to say, and which failed. */
+export async function extensionsUploaded(upload: SentUpload): Promise<string[]> {
+	const said = await Promise.all(
+		activeExtensions().map(async (ext) => {
+			try {
+				return (await ext.uploaded?.(upload)) || '';
+			} catch (err) {
+				return `${ext.title}: ${err instanceof Error ? err.message : String(err)}`;
+			}
+		})
+	);
+	return said.filter(Boolean);
 }
 
 /** The extensions' words for a video's line on the Dashboard. */

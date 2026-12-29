@@ -189,6 +189,9 @@ class DraftStore {
 	 */
 	formatTest = $state('');
 
+	/** What extensions' boxes on Details collected for this upload (extensions.ts DetailsBox), by a key of their own. In memory only. */
+	extras = $state<Record<string, unknown>>({});
+
 	/**
 	 * One entry per possible slot, all present from the start so the pickers
 	 * can bind straight into them. Only the slots `slots` lists are used.
@@ -748,6 +751,7 @@ class DraftStore {
 		this.product = '';
 		this.submission = null;
 		this.formatTest = '';
+		this.extras = {};
 		this.texts = {};
 		this.composing = null;
 		// The split is the arrangement, not this video: the remembered one

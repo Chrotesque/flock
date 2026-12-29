@@ -41,7 +41,7 @@
 	import { allowanceWarning, postAllowance, youtubeGrantWarnings } from '$lib/accounts';
 	import { facebookProblems } from '$lib/facebook';
 	import { sizeProblems } from '$lib/filesize';
-	import { extensionsActive } from '$lib/extensions';
+	import { extensionsActive, extensionsUploaded } from '$lib/extensions';
 	import { VERSION } from '$lib/version';
 	import { formatBytes, isoDate } from '$lib/format';
 	import { imageFits, type ImagePlatform } from '$lib/coverimage';
@@ -471,6 +471,13 @@
 				submissionNote = `Not added to "${draft.submission.label}": ${err instanceof Error ? err.message : String(err)}. Add it in the Calendar.`;
 			}
 		}
+		// Extensions' boxes on Details store what they collected against the upload.
+		if (Object.keys(draft.extras).length > 0) {
+			extensionNotes = [
+				...extensionNotes,
+				...(await extensionsUploaded({ job: job.id, brand: brands.currentId, platforms: [...group.platforms], extras: draft.extras }))
+			];
+		}
 		// So the file lists stop offering it; see loadUsedSources.
 		if (file || nasFile) {
 			rememberUsedSources([
@@ -506,6 +513,8 @@
 
 	/** What joining a submission at confirm did, for the done screen; '' when none was chosen. */
 	let submissionNote = $state('');
+	/** What extensions said of the uploads written (extensions.ts `uploaded`). */
+	let extensionNotes = $state<string[]>([]);
 
 	/** What the last save of an edit did, for the done screen. */
 	let edited = $state<{ title: string; lines: string[]; newVideo: boolean } | null>(null);
@@ -696,6 +705,7 @@
 		draft.reset();
 		edited = null;
 		submissionNote = '';
+		extensionNotes = [];
 		phase = 'idle';
 		disarm();
 		progress = 0;
@@ -874,6 +884,9 @@
 				{#if submissionNote}
 					<p class="forbrand">{submissionNote}</p>
 				{/if}
+				{#each extensionNotes as note, i (i)}
+					<p class="forbrand">{note}</p>
+				{/each}
 				<ul class="queued">
 					{#each plan as row (row.platform)}
 						<li>

@@ -1219,7 +1219,8 @@
 		brand: sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId,
 		title: r.title,
 		uploads: r.job ? uploadsNamed(dashData.targets, r.job) : [{ job: '', product: '', titles: [r.title] }],
-		campaign: campaigns.has(r.key)
+		campaign: campaigns.has(r.key),
+		posts: Object.values(r.posts).flatMap((p) => (p ? [{ platform: p.platform, id: p.id }] : []))
 	});
 	/** Apart from their words, which follow the clock. */
 	const actedVideos = $derived(new Map(phone.current ? [] : rows.map((row) => [row.release.key, actedVideo(row.release)])));
@@ -1228,7 +1229,8 @@
 		clearTimeout(answerTimer);
 		answer = { ok: null, message: `${action.label}…` };
 		try {
-			answer = await action.act(actedVideo(r));
+			const said = await action.act(actedVideo(r));
+			answer = said.message ? said : null;
 		} catch (err) {
 			answer = { ok: false, message: `That did not work: ${err instanceof Error ? err.message : String(err)}` };
 		}
