@@ -10,7 +10,8 @@ import {
 	GraphError,
 	INSTAGRAM_SCOPES,
 	labelRefused,
-	nextUploadPause
+	nextUploadPause,
+	tokenAllows
 } from './instagram.mjs';
 
 const granted = (names) => names.map((permission) => ({ permission, status: 'granted' }));
@@ -146,4 +147,16 @@ test('a trial with a setting nobody knows is refused, never sent as a normal ree
 	assert.throws(() => buildContainer({}, { trial: 'SOMETHING' }, 30), /Unknown trial reel setting/);
 	assert.equal(TRIAL_MISSED, 'Not a trial reel:');
 	assert.equal(LABEL_MISSING, 'Paid partnership label refused');
+});
+
+test('a token allows deleting only with the permission, and only for the accounts it names', () => {
+	const scope = 'instagram_manage_contents';
+	const data = (over) => ({ is_valid: true, scopes: ['instagram_basic', scope], ...over });
+	assert.equal(tokenAllows(data(), scope, '1'), true);
+	assert.equal(tokenAllows(data({ scopes: ['instagram_basic'] }), scope, '1'), false);
+	assert.equal(tokenAllows(data({ is_valid: false }), scope, '1'), false);
+	assert.equal(tokenAllows(data({ granular_scopes: [{ scope }] }), scope, '1'), true);
+	assert.equal(tokenAllows(data({ granular_scopes: [{ scope, target_ids: ['2'] }] }), scope, '1'), false);
+	assert.equal(tokenAllows(data({ granular_scopes: [{ scope, target_ids: ['1', '2'] }] }), scope, '1'), true);
+	assert.equal(tokenAllows(undefined, scope, '1'), false);
 });

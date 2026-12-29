@@ -60,6 +60,7 @@ import {
 import { mergeAccounts, parseChoice } from './accounts.mjs';
 import { TIKTOK_STATS_SCOPES, creatorInfo, hasScope, privacyLabel, tiktokScopes } from './tiktok.mjs';
 import {
+	DELETE_PERMISSION,
 	INSTAGRAM_PERMISSIONS,
 	INSTAGRAM_SCOPES,
 	accountInfo,
@@ -529,12 +530,13 @@ async function longLivedUserToken(ig, short) {
  * of the shell's history.
  */
 async function askForExplorerToken(permissions = INSTAGRAM_PERMISSIONS, what = 'the Page and the Instagram account') {
-	const width = Math.max(...permissions.map((p) => p.name.length));
+	const listed = permissions === INSTAGRAM_PERMISSIONS ? [...permissions, DELETE_PERMISSION] : permissions;
+	const width = Math.max(...listed.map((p) => p.name.length));
 	console.log('\nMake a user token in the Graph API Explorer:\n');
 	console.log('  1. Open https://developers.facebook.com/tools/explorer');
 	console.log('  2. On the right, set "Meta App" to your app and choose "User Token".');
 	console.log('  3. Under "Permissions", add each of these:\n');
-	for (const p of permissions) {
+	for (const p of listed) {
 		console.log(`       ${p.name.padEnd(width)}  ${p.use}${p.required ? '' : ' (optional)'}`);
 	}
 	console.log(`\n  4. Click "Generate Access Token" and allow ${what}.`);

@@ -73,6 +73,18 @@ export const INSTAGRAM_PERMISSIONS = [
 export const INSTAGRAM_SCOPES = INSTAGRAM_PERMISSIONS.map((p) => p.name);
 
 /**
+ * Deleting posts: nothing of flock's own does, but an extension may. Not in
+ * the consent dialog's scopes, since Facebook refuses the whole dialog over
+ * one the app has not been given; the Graph API Explorer's list names it.
+ */
+export const DELETE_PERMISSION = {
+	name: 'instagram_manage_contents',
+	use: 'deleting posts, for an extension that does',
+	required: false,
+	without: 'no extension can delete a post'
+};
+
+/**
  * Which of flock's permissions a token lacks, from /me/permissions rows
  * (`{ permission, status }`). Only `granted` counts; `declined` and `expired`
  * are as good as absent.
@@ -255,6 +267,50 @@ export async function grantedPermissions(apiVersion, userToken) {
 	url.searchParams.set('access_token', userToken);
 	const body = await parse(await fetchOrExplain(url));
 	return body.data ?? [];
+}
+
+/**
+ * Whether a token's `debug_token` answer allows `scope` for one Instagram
+ * account: a grant can name the accounts it is for, and then holds for those.
+ */
+export function tokenAllows(data, scope, igUserId) {
+	if (!data?.is_valid || !(data.scopes ?? []).includes(scope)) return false;
+	const targets = (data.granular_scopes ?? []).find((g) => g.scope === scope)?.target_ids;
+	return !Array.isArray(targets) || targets.length === 0 || targets.map(String).includes(String(igUserId));
+}
+
+/** Whether an account's stored token may delete its posts, as Meta says now. */
+export async function canDeleteMedia(config, ig) {
+	const { appId, appSecret } = config.instagram;
+	if (!appId || !appSecret) throw new Error('The worker has no Meta app ID and secret, so it cannot ask what the sign-in allows.');
+	const url = new URL(`${base(ig)}/debug_token`);
+	url.searchParams.set('input_token', token(ig));
+	url.searchParams.set('access_token', `${appId}|${appSecret}`);
+	const { data } = await parse(await fetchOrExplain(url));
+	return tokenAllows(data, DELETE_PERMISSION.name, ig.igUserId);
+}
+
+/** A post's views as Instagram counts them now (null when it gives none), or that it is gone. */
+export async function readMediaViews(ig, id) {
+	try {
+		const item = await graph(ig, `/${id}`, { params: { fields: 'id,insights.metric(views)' } });
+		const value = item.insights?.data?.[0]?.values?.[0]?.value ?? item.insights?.data?.[0]?.total_value?.value;
+		return { gone: false, views: value == null ? null : Number(value) };
+	} catch (err) {
+		if (err instanceof GraphError && err.code === 100 && err.subcode === 33) return { gone: true, views: null };
+		throw explain(err);
+	}
+}
+
+/** Deletes a post from Instagram for good; needs DELETE_PERMISSION. */
+export async function deleteInstagramMedia(ig, id) {
+	let answer;
+	try {
+		answer = await graph(ig, `/${id}`, { method: 'DELETE' });
+	} catch (err) {
+		throw explain(err);
+	}
+	if (answer.success !== true) throw new Error('Instagram did not confirm that the post was deleted.');
 }
 
 /**
