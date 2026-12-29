@@ -806,8 +806,8 @@ on the one before and red where it fell, the stronger the bigger the change;
 - **A row is a project**, with every number of it added up. A project holds
   submissions, and a submission its posts, one or several per platform. Where
   there is more than one, the arrow beside the name opens the lines under it:
-  each submission, and each single post of a platform with several. A project
-  is open while its newest video is under a week old. *vs usual* holds each
+  each submission, and each single post of a platform with several. Every
+  project starts folded. *vs usual* holds each
   post against its own usual, so several videos do not look better for being
   several.
 - **A deleted post** stays under its submission, crossed out with its last

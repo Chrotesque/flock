@@ -812,11 +812,10 @@
 		return sortRows(list, key, reversed, platform && isSplitKey(key) ? (row) => platformValue(row, key, platform) : undefined);
 	});
 
-	/* ---- folding: open while a project's newest video is under a week old, until pressed otherwise ---- */
+	/* ---- folding: every project starts folded, until pressed ---- */
 
-	const FRESH_MS = 7 * 86_400_000;
 	let folded = $state<Record<string, boolean>>({});
-	const isFolded = (row: Row) => folded[row.place!.node.key] ?? now - row.release.at >= FRESH_MS;
+	const isFolded = (row: Row) => folded[row.place!.node.key] ?? true;
 
 	function toggleFold(row: Row) {
 		folded = { ...folded, [row.place!.node.key]: !isFolded(row) };
