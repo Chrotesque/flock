@@ -9,10 +9,12 @@
 	import { titleRequests } from '$lib/stores/titlerequests.svelte';
 
 	/**
-	 * Under an opened row's curve, a column per platform: when it went out, the
-	 * way to it and to everything the platform reports, and the views it gained in
-	 * each of its first hours (hourviews.ts), an hour in which flock renamed it — by
-	 * hand or by an extension — marked.
+	 * Under an opened row's curve, a column per platform with the views gained in
+	 * each of the first hours (hourviews.ts). Several videos on a platform, those
+	 * still up, share its column: a lane of bars each, numbered oldest first, over
+	 * one list of hours and one scale. Over each lane the way to the video and to
+	 * everything the platform reports about it. An hour in which flock renamed a
+	 * video, by hand or by an extension, is marked.
 	 */
 	let {
 		posts,
@@ -29,17 +31,27 @@
 	} = $props();
 
 	const columns = $derived(
-		posts.map((post) => {
-			const rows = hourRows(post, now, runsOf(post), post.platform === 'youtube' ? UNREAD_MS : UNREAD_SLOW_MS);
+		[...new Set(posts.map((p) => p.platform))].map((platform) => {
+			const lanes = posts
+				.filter((p) => p.platform === platform)
+				.sort((a, b) => a.at - b.at)
+				.map((post, i) => {
+					const rows = hourRows(post, now, runsOf(post), platform === 'youtube' ? UNREAD_MS : UNREAD_SLOW_MS);
+					return { post, rows, n: i + 1 };
+				});
+			const views = lanes.flatMap((l) => l.rows.map((r) => r.views));
 			return {
-				post,
-				rows,
-				known: rows.some((r) => r.views !== null),
-				// Each platform's bars against its own best hour.
-				most: Math.max(1, ...rows.map((r) => r.views ?? 0))
+				platform,
+				lanes,
+				hours: Math.max(0, ...lanes.map((l) => l.rows.length)),
+				known: views.some((v) => v !== null),
+				// Each platform's bars against its own best hour, over all its videos.
+				most: Math.max(1, ...views.map((v) => v ?? 0))
 			};
 		})
 	);
+	/** Then every column keeps room for the lanes' dates, so the hours line up across platforms. */
+	const several = $derived(columns.some((c) => c.lanes.length > 1));
 
 	/* ---- renames ---- */
 
@@ -89,38 +101,59 @@
 </script>
 
 <div class="columns">
-	{#each columns as { post, rows, known, most } (`${post.platform}:${post.id}`)}
-		{@const label = PLATFORMS[post.platform].label}
+	{#each columns as { platform, lanes, hours, known, most } (platform)}
+		{@const label = PLATFORMS[platform].label}
 		<section class="block" aria-label={label}>
-			<h4><PlatformIcon platform={post.platform} size={13} /> {label} @ {releaseStamp(post.at)}</h4>
-			<div class="acts">
-				{#if post.url}
-					<a class="act" href={post.url} target="_blank" rel="noopener" title="Open the video on {label}">
-						<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" /></svg>
-						Link
-					</a>
-				{/if}
-				<button class="act" onclick={() => oninfo(post)} title="Everything {label} reports about it">
-					<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.6M8 5v.1" /></svg>
-					Info
-				</button>
-			</div>
-			{#if known}
-				<h5>Views per hour</h5>
-				<ol class="hours" aria-label="Views gained on {label} in each hour after release">
-					{#each rows as row (row.hour)}
-						{@const named = renamedIn(post, row.hour)}
-						<li class:running={row.running} title={hourTitle(post.at, row.hour, row.views)}>
-							<span class="h">{row.hour} h</span>
-							<span class="sum">
-								<i style:width="{Math.max(0, ((row.views ?? 0) / most) * 100)}%"></i>
-								<b>{row.views === null ? '—' : num(row.views)}</b>
-								{#if named.length}<em title={named.map((r) => `${clock(r.at)}: “${r.request.title}”`).join('\n')}>renamed</em>{/if}
-							</span>
-						</li>
+			<h4><PlatformIcon {platform} size={13} /> {label}{#if lanes.length === 1}&nbsp;@ {releaseStamp(lanes[0].post.at)}{/if}</h4>
+			<h5>Views per hour</h5>
+			<div class="hours" style:--lanes={lanes.length}>
+				<div class="line heads">
+					<span></span>
+					{#each lanes as { post, n } (post.id)}
+						<div class="head">
+							<span class="n">#{n}</span>
+							{#if post.url}
+								<a class="act" href={post.url} target="_blank" rel="noopener" title="Open video #{n} on {label}" aria-label="Open video #{n} on {label}">
+									<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" /></svg>
+								</a>
+							{/if}
+							<button class="act" onclick={() => oninfo(post)} title="Everything {label} reports about video #{n}" aria-label="Everything {label} reports about video #{n}">
+								<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.6M8 5v.1" /></svg>
+							</button>
+							{#if several}
+								<span class="date" title={releaseStamp(post.at)}>{lanes.length > 1 ? releaseStamp(post.at).slice(0, -3) : ''}</span>
+							{/if}
+						</div>
 					{/each}
-				</ol>
-			{:else if rows.length > 0}
+				</div>
+				{#if known}
+					<ol aria-label="Views gained on {label} in each hour after release">
+						{#each { length: hours } as _, i (i)}
+							<li class="line">
+								<span class="h">{i + 1} h</span>
+								{#each lanes as { post, rows } (post.id)}
+									{@const row = rows[i]}
+									{#if row}
+										{@const named = renamedIn(post, row.hour)}
+										<span class="sum" class:running={row.running} title={hourTitle(post.at, row.hour, row.views)}>
+											<i style:width="{Math.max(0, ((row.views ?? 0) / most) * 100)}%"></i>
+											<b>{row.views === null ? '—' : num(row.views)}</b>
+											{#if named.length}
+												<em class:dot={lanes.length > 1} title={named.map((r) => `Renamed ${clock(r.at)}: “${r.request.title}”`).join('\n')}
+													>{lanes.length > 1 ? '' : 'renamed'}</em
+												>
+											{/if}
+										</span>
+									{:else}
+										<span></span>
+									{/if}
+								{/each}
+							</li>
+						{/each}
+					</ol>
+				{/if}
+			</div>
+			{#if !known && hours > 0}
 				<p class="none">flock was not reading it in its first hours.</p>
 			{/if}
 		</section>
@@ -141,7 +174,7 @@
 	}
 
 	h5 {
-		margin: 12px 0 4px;
+		margin: 0 0 7px;
 		font-size: 10.5px;
 		font-weight: 650;
 		letter-spacing: 0.06em;
@@ -158,24 +191,48 @@
 		min-width: 0;
 	}
 
-	.acts {
+	.head {
 		display: flex;
-		gap: 8px;
+		flex-wrap: wrap;
+		align-items: center;
+		align-content: start;
+		gap: 3px 5px;
+		min-width: 0;
+	}
+
+	.n {
+		margin-right: 3px;
+		font-weight: 650;
+		color: var(--text);
+	}
+
+	.date {
+		flex-basis: 100%;
+		min-height: 15px;
+		overflow: hidden;
+		white-space: nowrap;
+		font-size: 11px;
+		line-height: 15px;
+		color: var(--text-faint);
+	}
+
+	/* One column under the other: nothing to line up with. */
+	@media (max-width: 640px) {
+		.date:empty {
+			display: none;
+		}
 	}
 
 	.act {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 5px 11px;
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
 		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
+		border-radius: 7px;
 		background: var(--surface);
 		color: var(--text-dim);
-		font: inherit;
-		font-size: 12px;
-		line-height: 1.3;
-		text-decoration: none;
 		cursor: pointer;
 	}
 
@@ -197,28 +254,36 @@
 		min-width: 0;
 	}
 
+	/* The hours, then a lane per video, each as wide as the others. */
 	.hours {
-		list-style: none;
-		margin: 0;
-		padding: 0;
 		display: grid;
-		grid-template-columns: max-content minmax(90px, 1fr);
-		column-gap: 12px;
+		grid-template-columns: max-content repeat(var(--lanes), minmax(0, 1fr));
+		column-gap: 10px;
 		max-width: 720px;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 	}
 
-	.acts + .none {
-		margin-top: 12px;
+	ol {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 
-	.hours li {
+	.line {
 		grid-column: 1 / -1;
 		display: grid;
 		grid-template-columns: subgrid;
 		align-items: center;
 		min-height: 20px;
+	}
+
+	.heads {
+		align-items: start;
+		margin-bottom: 5px;
 	}
 
 	.h {
@@ -252,6 +317,13 @@
 	.sum em {
 		position: relative;
 		font-weight: 600;
+	}
+
+	.sum em.dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: #4da3ff;
 	}
 
 	.sum em {
