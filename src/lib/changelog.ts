@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-29T22:08:27+01:00', version: '0.30.6', line: 'Changed: Planner > Used/Max' },
 	{ at: '2026-12-29T21:56:00+01:00', version: '0.30.5', line: 'Added: Planner > Submissions' },
 	{ at: '2026-12-29T15:27:00+01:00', version: '0.30.4', line: 'Added: Hourly Views > Sums' },
 	{ at: '2026-12-29T14:38:00+01:00', version: '0.30.3', line: 'Changed: Hourly Views Matrix' },
