@@ -373,6 +373,8 @@ const collections = [
 			{ type: 'text', name: 'colour', max: 20 },
 			{ type: 'select', name: 'status', maxSelect: 1, values: ['active', 'completed'] },
 			{ type: 'date', name: 'completed_at' },
+			// What was learned: a test is only completed with one.
+			{ type: 'text', name: 'conclusion', max: 5000 },
 			// The profile that made it, by name, like activity_log.device.
 			{ type: 'text', name: 'created_by', max: 120 },
 			...stamps

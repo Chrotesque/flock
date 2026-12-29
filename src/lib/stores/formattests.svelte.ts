@@ -1,13 +1,15 @@
 import {
+	completeFormatTest,
 	createFormatTest,
 	deleteFormatTest,
 	loadFormatTests,
-	setFormatTestStatus,
+	reopenFormatTest,
 	subscribeFormatTests,
+	updateFormatConclusion,
 	updateFormatTest
 } from '../repo';
 import { keepSmall, keptSmall } from '../pagecache';
-import { brandTests, type FormatTest } from '../formattest';
+import { brandTests, readFormatTest, type FormatTest } from '../formattest';
 import { general } from './general.svelte';
 
 /**
@@ -34,9 +36,9 @@ class FormatTests {
 	load(force = false): Promise<void> {
 		if (this.#loading && !force) return this.#loading;
 		this.#loading = (async () => {
-			const kept = this.loaded ? null : keptSmall<FormatTest[]>('format_tests');
+			const kept = this.loaded ? null : keptSmall<Record<string, unknown>[]>('format_tests');
 			if (kept) {
-				this.list = kept;
+				this.list = kept.map(readFormatTest);
 				this.available = true;
 			}
 			try {
@@ -97,8 +99,16 @@ class FormatTests {
 		this.#put(await updateFormatTest(before, patch));
 	}
 
-	async setCompleted(test: FormatTest, completed: boolean): Promise<void> {
-		this.#put(await setFormatTestStatus(test, completed));
+	async complete(test: FormatTest, conclusion: string): Promise<void> {
+		this.#put(await completeFormatTest(test, conclusion));
+	}
+
+	async setConclusion(test: FormatTest, conclusion: string): Promise<void> {
+		this.#put(await updateFormatConclusion(test, conclusion));
+	}
+
+	async reopen(test: FormatTest): Promise<void> {
+		this.#put(await reopenFormatTest(test));
 	}
 
 	async remove(test: FormatTest): Promise<void> {

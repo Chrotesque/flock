@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+	ageWords,
+	bestOn,
 	brandTests,
-	compareFormat,
-	confidenceOf,
+	compareStyles,
+	conclusionProblem,
 	freeColour,
 	membership,
+	leaderOf,
 	nameProblem,
-	pickBaseline,
+	rankStyles,
 	readFormatTest,
+	standings,
 	testByName,
+	videoValue,
+	COMPARE_AGES,
 	FORMAT_AGE_MS,
+	STANDARD,
 	type FormatTest
 } from './formattest';
 import type { Post, Release, StatPlatform } from './releases';
@@ -100,19 +107,31 @@ describe('format tests', () => {
 		expect(testOf({ job: 'x' })).toBe('');
 	});
 
-	it('takes the nearest videos since the start, then reaches back newest first', () => {
-		const test = [rel('t1', 30, 100), rel('t2', 20, 100), rel('t3', 10, 100)];
-		const during = [rel('d1', 25, 1), rel('d2', 2, 1)];
-		const before = [rel('b1', 40, 1), rel('b2', 60, 1), rel('b3', 35, 1)];
-		const { baseline, reachedBack } = pickBaseline(test, [...during, ...before], ['youtube'], NOW, NOW);
-		expect(baseline.map((r) => r.key)).toEqual(['b3', 'd1', 'd2']);
-		expect(reachedBack).toBe(1);
-
-		const many = [rel('m1', 29, 1), rel('m2', 21, 1), rel('m3', 15, 1), rel('m4', 1, 1)];
-		expect(pickBaseline(test, many, ['youtube'], NOW, NOW).baseline.map((r) => r.key)).toEqual(['m1', 'm2', 'm3']);
+	it('takes a conclusion only with words in it', () => {
+		expect(conclusionProblem('  \n ')).not.toBe('');
+		expect(conclusionProblem('Shorter hooks keep people.')).toBe('');
+		expect(readFormatTest({ id: 'a' }).conclusion).toBe('');
 	});
 
-	it('leaves out other kinds, private, hidden and unread videos, and those after the end', () => {
+	const inTest = (id: string, list: Release[]) => list.map((t) => ({ job: t.job, formatTest: id }));
+	const at = (now: number, ageDays = 7) => ({ until: now, now, ageDays });
+
+	it('takes every usual video since the first test began, and reaches back only when short', () => {
+		const test = [rel('t1', 30, 100), rel('t2', 20, 100), rel('t3', 10, 100)];
+		const testOf = membership(inTest('X', test));
+		const before = [rel('b1', 40, 1), rel('b2', 60, 1), rel('b3', 35, 1)];
+		const few = standings(['X'], [...test, rel('d1', 25, 1), rel('d2', 2, 1), ...before], testOf, at(NOW));
+		expect(few.standard.videos.map((r) => r.key)).toEqual(['b3', 'd1', 'd2']);
+		expect(few.reachedBack).toBe(1);
+		expect(few.standard.counted.map((r) => r.key)).toEqual(['b3', 'd1']);
+
+		const many = [rel('m1', 29, 1), rel('m2', 21, 1), rel('m3', 15, 1), rel('m4', 1, 1)];
+		const s = standings(['X'], [...test, ...many, ...before], testOf, at(NOW));
+		expect(s.standard.videos).toHaveLength(4);
+		expect(s.reachedBack).toBe(0);
+	});
+
+	it('leaves out other kinds, private and hidden videos, and those after the end', () => {
 		const test = [rel('t1', 20, 100)];
 		const pool = [
 			rel('long', 19, 1, { kind: 'long' }),
@@ -122,39 +141,90 @@ describe('format tests', () => {
 			{ ...rel('unread', 30, 1), posts: { youtube: { ...post('youtube', NOW - 30 * DAY, 1), samples: [] } } },
 			rel('ok', 25, 1)
 		];
-		expect(pickBaseline(test, pool, ['youtube'], NOW - 5 * DAY, NOW).baseline.map((r) => r.key)).toEqual(['ok']);
+		const s = standings(['X'], [...test, ...pool], membership(inTest('X', test)), { until: NOW - 5 * DAY, now: NOW });
+		expect(s.standard.videos.map((r) => r.key)).toEqual(['ok']);
+	});
+
+	it('counts what is out, old enough and still scheduled for each style', () => {
+		const test = [rel('t1', 20, 1), rel('t2', 3, 1), rel('t3', -2, 1, { privacy: 'private' })];
+		const usual = [rel('u1', 15, 1), rel('u2', -1, 1, { privacy: 'private' })];
+		const s = standings(['X', 'empty'], [...test, ...usual], membership(inTest('X', test)), at(NOW));
+		const [x, empty] = s.tests;
+		expect([x.videos.length, x.counted.length, x.waiting, x.coming]).toEqual([2, 1, 1, 1]);
+		expect(x.nextAt).toBe(test[1].at + FORMAT_AGE_MS);
+		expect(s.standard.coming).toBe(1);
+		expect(empty.videos).toHaveLength(0);
+		expect(compareStyles(s, 'empty').verdict).toBeNull();
 	});
 
 	it('compares at the week, by median, and calls a format better', () => {
 		const tests = ['a', 'b', 'c', 'd'].map((k, i) => rel(`t${k}`, 40 - i * 5, 2000, { likes: 100 }));
 		const base = ['a', 'b', 'c', 'd'].map((k, i) => rel(`b${k}`, 38 - i * 5, 1000, { likes: 20 }));
-		const all = [...tests, ...base];
-		const testOf = membership(tests.map((t) => ({ job: t.job, formatTest: 'X' })));
-		const c = compareFormat('X', all, testOf, NOW, NOW);
-		const views = c.metrics.find((m) => m.metric === 'views')!;
-		expect(views.test).toBe(2000);
-		expect(views.base).toBe(1000);
-		expect(views.verdict).toBe('better');
-		expect(c.metrics.find((m) => m.metric === 'engaged')!.test).toBeCloseTo(5);
+		const s = standings(['X'], [...tests, ...base], membership(inTest('X', tests)), at(NOW));
+		const c = compareStyles(s, 'X');
+		expect(c.metrics.views).toMatchObject({ test: 2000, base: 1000, ratio: 2, verdict: 'better' });
+		expect(c.metrics.engaged.test).toBeCloseTo(5);
 		expect(c.verdict).toBe('better');
-		expect(c.confidence.counted).toBe(4);
+		expect(c.confidence).toMatchObject({ level: 'medium', counted: 4 });
+		expect(compareStyles(s, STANDARD).metrics.views).toMatchObject({ test: 1000, ratio: 1, verdict: 'equal' });
+		expect(videoValue(tests[0], 'views', ['youtube'], 7)).toEqual({ value: 2000, missing: [] });
 	});
 
-	it('waits for a test video younger than a week', () => {
-		const test = [rel('t1', 3, 100)];
-		const base = [rel('b1', 30, 100)];
-		const c = confidenceOf(test, base, ['youtube'], NOW);
-		expect(c.level).toBe('early');
-		expect(c.nextAt).toBe(test[0].at + FORMAT_AGE_MS);
+	it('ranks tests against Standard and sets them against each other', () => {
+		const a = [rel('a1', 20, 1500), rel('a2', 18, 1500), rel('a3', 16, 1500)];
+		const b = [rel('b1', 19, 600), rel('b2', 17, 600), rel('b3', 15, 600)];
+		const young = [rel('y1', 1, 9000)];
+		const usual = [rel('u1', 14, 1000), rel('u2', 13, 1000), rel('u3', 12, 1000)];
+		const testOf = membership([...inTest('A', a), ...inTest('B', b), ...inTest('Y', young)]);
+		const s = standings(['Y', 'B', 'A'], [...a, ...b, ...young, ...usual], testOf, at(NOW));
+		const results = [STANDARD, 'Y', 'B', 'A'].map((id) => compareStyles(s, id));
+		expect(rankStyles(results, 'views').map((r) => r.id)).toEqual(['A', STANDARD, 'B', 'Y']);
+		expect(leaderOf(results, 'views')).toMatchObject({ kind: 'test', id: 'A', ratio: 1.5 });
+		expect(bestOn(results, 'views')).toBe('A');
+		expect(bestOn(results.filter((r) => r.id !== 'A'), 'views')).toBe(STANDARD);
+		expect(bestOn(results, 'followers')).toBeNull();
+		expect(compareStyles(s, 'B', 'A').metrics.views).toMatchObject({ ratio: 0.4, verdict: 'worse' });
+		const only = (id: string) => leaderOf([compareStyles(s, STANDARD), compareStyles(s, id)], 'views').kind;
+		expect(only('B')).toBe('standard');
+		expect(only('Y')).toBe('early');
+	});
+
+	it('names every age it offers', () => {
+		expect(COMPARE_AGES.map(ageWords)).toEqual(['a day old', '3 days old', 'a week old', 'two weeks old', 'a month old']);
+	});
+
+	it('counts a young video at a younger age', () => {
+		const early = (key: string, daysAgo: number, views: number) => {
+			const r = rel(key, daysAgo, views);
+			r.posts.youtube!.samples = [[r.at + 60_000, views]];
+			return r;
+		};
+		const test = [early('t1', 2, 300)];
+		const all = [...test, early('u1', 1.5, 100)];
+		const testOf = membership(inTest('X', test));
+		expect(compareStyles(standings(['X'], all, testOf, at(NOW)), 'X').confidence.level).toBe('early');
+		expect(compareStyles(standings(['X'], all, testOf, at(NOW, 1)), 'X').metrics.views.ratio).toBe(3);
+	});
+
+	it('takes the middle of whole videos, leaving out one that lacks a platform', () => {
+		const both: StatPlatform[] = ['youtube', 'tiktok'];
+		const mixed = (key: string, daysAgo: number, yt: number, tt: number) => {
+			const r = rel(key, daysAgo, yt, { platforms: both });
+			r.posts.tiktok = post('tiktok', r.at, tt);
+			return r;
+		};
+		const tests = [mixed('t1', 20, 300, 600), mixed('t2', 19, 1200, 300), mixed('t3', 18, 1000, 500), rel('lone', 17, 9000)];
+		const base = [mixed('b1', 16, 500, 500)];
+		const s = standings(['X'], [...tests, ...base], membership(inTest('X', tests)), at(NOW));
+		// 900, 1500 and 1500: a video's own total, not the platforms' medians added up (1,600).
+		expect(compareStyles(s, 'X').metrics.views).toMatchObject({ test: 1500, base: 1000 });
+		expect(videoValue(tests[3], 'views', both, 7)).toEqual({ value: 9000, missing: ['tiktok'] });
 	});
 
 	it('sums each platform only where both sides have it', () => {
 		const tests = [rel('t1', 20, 500, { platforms: ['youtube', 'instagram'] })];
 		const base = [rel('b1', 22, 400, { platforms: ['youtube'] })];
-		const testOf = membership([{ job: 't1', formatTest: 'X' }]);
-		const views = compareFormat('X', [...tests, ...base], testOf, NOW, NOW).metrics[0];
-		expect(views.test).toBe(500);
-		expect(views.base).toBe(400);
-		expect(views.verdict).toBe('better');
+		const s = standings(['X'], [...tests, ...base], membership(inTest('X', tests)), at(NOW));
+		expect(compareStyles(s, 'X').metrics.views).toMatchObject({ test: 500, base: 400, verdict: 'better' });
 	});
 });

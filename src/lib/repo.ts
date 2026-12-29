@@ -1,5 +1,5 @@
 import type { SubmissionPost } from './submissions';
-import { readFormatTest, type FormatTest } from './formattest';
+import { conclusionProblem, readFormatTest, type FormatTest } from './formattest';
 import { pb, PB_URL } from './pb';
 import { PLATFORMS, PLATFORM_IDS, isPlatformId } from './platforms';
 import { MoveRefused, landReason, lockReason } from './reschedule';
@@ -2278,13 +2278,42 @@ export async function updateFormatTest(before: FormatTest, patch: { name: string
 	return readFormatTest(row);
 }
 
-/** Completes a test — no more videos join it, its baseline stops at that moment — or opens it again. */
-export async function setFormatTestStatus(test: FormatTest, completed: boolean): Promise<FormatTest> {
+/**
+ * Writes what was learned. On its own first, because a PocketBase without the
+ * field drops it without a word: then nothing else may change either.
+ */
+async function writeConclusion(test: FormatTest, text: string): Promise<Record<string, unknown>> {
+	const problem = conclusionProblem(text);
+	if (problem) throw new Error(problem);
+	const row = await pb.collection('format_tests').update<Record<string, unknown>>(test.id, { conclusion: text.trim() });
+	if (typeof row.conclusion !== 'string') throw new Error('PocketBase has no field for the conclusion yet: run "pnpm setup-pb" once.');
+	return row;
+}
+
+/** Completes a test with what was learned: no more videos join it, and its Standard stops at that moment. */
+export async function completeFormatTest(test: FormatTest, conclusion: string): Promise<FormatTest> {
 	assertDeviceNamed();
+	await writeConclusion(test, conclusion);
 	const row = await pb
 		.collection('format_tests')
-		.update<Record<string, unknown>>(test.id, completed ? { status: 'completed', completed_at: new Date().toISOString() } : { status: 'active', completed_at: '' });
-	logAction('settings', completed ? 'Completed a format test' : 'Reopened a format test', test.name);
+		.update<Record<string, unknown>>(test.id, { status: 'completed', completed_at: new Date().toISOString() });
+	logAction('settings', 'Completed a format test', `${test.name} — ${conclusion.trim()}`);
+	return readFormatTest(row);
+}
+
+/** Changes what was learned, on a completed test. */
+export async function updateFormatConclusion(test: FormatTest, conclusion: string): Promise<FormatTest> {
+	assertDeviceNamed();
+	const row = await writeConclusion(test, conclusion);
+	if (conclusion.trim() !== test.conclusion) logAction('settings', "Changed a format test's conclusion", `${test.name} — ${conclusion.trim()}`);
+	return readFormatTest(row);
+}
+
+/** Opens a completed test again. Its conclusion stays, to start from the next time it is completed. */
+export async function reopenFormatTest(test: FormatTest): Promise<FormatTest> {
+	assertDeviceNamed();
+	const row = await pb.collection('format_tests').update<Record<string, unknown>>(test.id, { status: 'active', completed_at: '' });
+	logAction('settings', 'Reopened a format test', test.name);
 	return readFormatTest(row);
 }
 

@@ -21,7 +21,9 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
-	{ at: '2026-12-29T13:30:00+01:00', version: '0.29.0', line: 'Added: Worker > 48 Hours' },
+	{ at: '2026-12-29T12:56:04+01:00', version: '0.29.1', line: 'Changed: Format Test > Board' },
+	{ at: '2026-12-29T12:56:04+01:00', version: '0.29.1', line: 'Added: Format Test > History' },
+	{ at: '2026-12-29T12:43:24+01:00', version: '0.29.0', line: 'Added: Worker > 48 Hours' },
 	{ at: '2026-12-29T11:45:00+01:00', version: '0.28.43', line: 'Added: Auto-Insta > Delete' },
 	{ at: '2026-12-29T10:33:28+01:00', version: '0.28.42', line: 'Added: Auto-YT > One Plan' },
 	{ at: '2026-12-29T09:37:42+01:00', version: '0.28.41', line: 'Added: Details > Hour Views' },
