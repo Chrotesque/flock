@@ -1,51 +1,50 @@
 <script lang="ts">
-	import { tileOf, workWords, type WorkerDot, type WorkerTask } from '$lib/workerstatus';
+	import { base } from '$app/paths';
+	import { ringOf, tileOf, type WorkerDot } from '$lib/workerstatus';
 
 	/**
-	 * The workers in the sidebar (v0.28.8, the user's design; two bare dots
-	 * before): a tile each, PC and NAS, or one for a setup with a lone worker.
-	 * A PC that is off gets a red dot; a whole red tile is for the one that publishes. While
-	 * one is at work a line under them says at what, in the room the rail
-	 * keeps there anyway, so nothing moves. They only show: dark, a full border
-	 * while the worker runs and a dashed one while it does not. A grey dot
-	 * until the heartbeats are read.
+	 * The workers in the sidebar (v0.28.8, the user's design): a tile each,
+	 * PC and NAS, or one for a setup with a lone worker, both leading to the
+	 * Worker page (v0.29.0). While one is at work a green ring round its dot
+	 * says how far, turning when nothing does. A PC that is off gets a red
+	 * dot; a whole red tile is for the one that publishes. A grey dot until
+	 * the heartbeats are read.
 	 */
-	let {
-		dots,
-		tasks,
-		now
-	}: {
-		dots: WorkerDot[];
-		tasks: WorkerTask[];
-		now: number;
-	} = $props();
+	let { dots, active }: { dots: WorkerDot[]; active: boolean } = $props();
+
+	/** The ring's length: radius 7. */
+	const ROUND = 2 * Math.PI * 7;
 
 	const PC = 'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM7 20h10M9 16v4M15 16v4';
 	const SERVER =
 		'M3 7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 15a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM7 8v.01M7 16v.01';
-
-	const words = $derived(workWords(tasks, now));
 </script>
 
 <section class="workers" aria-label="Worker status">
 	<div class="tiles" class:one={dots.length === 1}>
 		{#each dots as dot (dot.role)}
 			{@const tile = tileOf(dot)}
-			<div class="tile {tile.look}" role="img" title={dot.title} aria-label={dot.title}>
+			{@const ring = ringOf(dot.tasks ?? [])}
+			{@const said = `${dot.title}${ring ? `, at work${ring.progress === null ? '' : ` (${Math.round(ring.progress)}%)`}` : ''}`}
+			<a class="tile {tile.look}" class:active href="{base}/worker" title={said} aria-label={said} aria-current={active ? 'page' : undefined}>
 				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
 					<path d={dot.role === 'local' ? PC : SERVER} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
 				</svg>
 				<span class="name">{tile.name}</span>
-				{#if tile.word}<span class="word">{tile.word}</span>{:else}<span class="dot"></span>{/if}
-			</div>
+				{#if ring}
+					<svg class="ring" class:turning={ring.progress === null} viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
+						<circle class="track" cx="9" cy="9" r="7" />
+						<circle class="arc" cx="9" cy="9" r="7" stroke-dasharray="{(ROUND * (ring.progress ?? 28)) / 100} {ROUND}" />
+						<circle class="core" cx="9" cy="9" r="3.5" />
+					</svg>
+				{:else if tile.word}<span class="word">{tile.word}</span>{:else}<span class="dot"></span>{/if}
+			</a>
 		{/each}
 	</div>
-	{#if words}<p class="work" title={words}>{words}</p>{/if}
 </section>
 
 <style>
 	.workers {
-		position: relative;
 		min-width: 0;
 	}
 
@@ -72,7 +71,21 @@
 		font-weight: 560;
 		color: var(--text-dim);
 		white-space: nowrap;
-		cursor: default;
+		text-decoration: none;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+
+	.tile:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.tile.active {
+		background: var(--accent-grad-soft);
+		border-color: rgba(255, 77, 158, 0.5);
+		color: var(--text);
 	}
 
 	.tile svg {
@@ -88,6 +101,53 @@
 		border-radius: 50%;
 		background: var(--ok);
 		box-shadow: 0 0 6px rgba(52, 211, 153, 0.55);
+	}
+
+	/* As far right as the dot is, with room for its ring. */
+	.tile .ring {
+		margin: 0 -5px 0 auto;
+		color: var(--ok);
+	}
+
+	.covering .ring {
+		color: var(--warn);
+	}
+
+	.ring circle {
+		stroke: currentColor;
+		stroke-width: 2;
+	}
+
+	.ring .track {
+		opacity: 0.22;
+	}
+
+	.ring .arc {
+		stroke-linecap: round;
+		transform: rotate(-90deg);
+		transform-origin: center;
+		transition: stroke-dasharray 0.6s ease;
+	}
+
+	.ring .core {
+		fill: currentColor;
+		stroke: none;
+	}
+
+	.ring.turning {
+		animation: turn 1.6s linear infinite;
+	}
+
+	@keyframes turn {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ring.turning {
+			animation: none;
+		}
 	}
 
 	.off .dot {
@@ -126,7 +186,7 @@
 	}
 
 	.covering,
-	.covering svg {
+	.tile.covering svg {
 		color: var(--warn);
 	}
 
@@ -138,27 +198,5 @@
 
 	.covering .word {
 		font-size: 10px;
-	}
-
-	/* Hangs in the gap to Log and Settings. */
-	.work {
-		position: absolute;
-		top: calc(100% + 3px);
-		left: 2px;
-		right: 2px;
-		margin: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 11px;
-		line-height: 1.35;
-		color: var(--text-dim);
-		font-variant-numeric: tabular-nums;
-	}
-
-	@media (max-width: 860px) {
-		.work {
-			display: none;
-		}
 	}
 </style>

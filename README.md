@@ -423,7 +423,9 @@ The worker keeps retrying for five minutes.
 The sidebar shows a tile per worker, *PC* and *NAS* (or one, *Worker*): a green
 dot while it runs, a red dot for a PC that is off, red *Down* for the one that
 publishes, amber *Covering* while the PC does the NAS worker's work as well.
-Under them stands what is being done right now.
+While one is at work, a ring round its dot shows how far it is. A tile opens the
+*Worker* page: everything the workers did in the last 48 hours, newest first,
+with a check, an X and the reason, or how far it is.
 
 #### Without Node: a single program
 

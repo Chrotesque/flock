@@ -10,6 +10,9 @@
 export type WorkerRole = 'all' | 'nas' | 'local';
 
 export interface WorkerTask {
+	/** Its own id and start, since 0.29.0: the Worker page's order, and what tells an ended task apart. */
+	id?: string;
+	startedAt?: string;
 	text: string;
 	/** For a release the worker is holding until its slot. */
 	until?: string;
@@ -46,15 +49,13 @@ export interface WorkerDot {
 	role: WorkerRole;
 	state: DotState;
 	title: string;
+	/** What it has in hand; empty for one that is not running. */
+	tasks?: WorkerTask[];
 }
 
 export interface WorkerView {
 	dots: WorkerDot[];
 	lines: WorkerTask[];
-	/** The tasks in hand of the workers running (To finish's Worker section). */
-	tasks: WorkerTask[];
-	/** What is said beside them: covering, waiting, idle, not running. */
-	notes: string[];
 }
 
 /** Mirrors STALE_MS in worker/roles.mjs: three missed beats and it is down. */
@@ -115,16 +116,14 @@ export function tileOf(dot: WorkerDot): WorkerTile {
 	return dot.role === 'local' ? { name, look: 'off', word: '' } : { name, look: 'down', word: 'Down' };
 }
 
-/** The work in hand as one short line, the upload under way first; '' when there is none. */
-export function workWords(tasks: WorkerTask[], now: number): string {
-	if (tasks.length === 0) return '';
-	const task = tasks.find((t) => t.progress !== undefined) ?? tasks[0];
-	let words = task.text;
-	if (task.progress !== undefined) words = `${words.replace(/^Publishing to /, 'Uploading to ')} ${Math.round(task.progress)}%`;
-	else if (task.until && Date.parse(task.until) > now) {
-		words += ` · out at ${new Date(task.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-	}
-	return tasks.length > 1 ? `${words} · ${tasks.length - 1} more` : words;
+/**
+ * The ring round a busy worker's dot: how far the upload under way has got,
+ * null while nothing says so (processing, a held release); none when idle.
+ */
+export function ringOf(tasks: WorkerTask[]): { progress: number | null } | null {
+	if (tasks.length === 0) return null;
+	const going = tasks.find((t) => t.progress !== undefined && t.progress < 100);
+	return { progress: going?.progress ?? null };
 }
 
 function lastSeen(beat: WorkerBeat): number {
@@ -132,6 +131,10 @@ function lastSeen(beat: WorkerBeat): number {
 }
 
 function dot(role: WorkerRole, beat: WorkerBeat | null | undefined, now: number): WorkerDot {
+	return { ...stateOf(role, beat, now), tasks: isAlive(beat, now) ? (beat?.doing ?? []) : [] };
+}
+
+function stateOf(role: WorkerRole, beat: WorkerBeat | null | undefined, now: number): Omit<WorkerDot, 'tasks'> {
 	const name = NAMES[role];
 	// Which copy runs where: a PC worker is carried over by hand, and an old
 	// one still running looks the same as the new one otherwise.
@@ -163,15 +166,15 @@ export function workerView(beats: WorkerBeats, now: number, known = true): Worke
 
 	const roles: WorkerRole[] = split ? ['local', 'nas'] : ['all'];
 	if (!known) {
-		const dots = roles.map((role): WorkerDot => ({ role, state: 'unknown', title: `${NAMES[role]}: not read yet` }));
-		return { dots, lines: [], tasks: [], notes: [] };
+		const dots = roles.map((role): WorkerDot => ({ role, state: 'unknown', title: `${NAMES[role]}: not read yet`, tasks: [] }));
+		return { dots, lines: [] };
 	}
 	const dots = roles.map((role) => dot(role, beats[role], now));
 
 	const alive = roles.map((role) => beats[role]).filter((b): b is WorkerBeat => isAlive(b, now));
 	if (alive.length === 0) {
 		const text = newest ? `Not running · last seen ${ago(now - lastSeen(newest))}` : 'Not running';
-		return { dots, lines: [{ text }], tasks: [], notes: [text] };
+		return { dots, lines: [{ text }] };
 	}
 
 	const lines: WorkerTask[] = [];
@@ -179,10 +182,7 @@ export function workerView(beats: WorkerBeats, now: number, known = true): Worke
 	const nas = beats.nas;
 	if (split && isAlive(local, now) && local?.covering) lines.push({ text: 'PC covering for the NAS' });
 	if (split && isAlive(nas, now) && nas?.waiting) lines.push({ text: 'NAS waiting for the PC to hand over' });
-	const notes = lines.map((line) => line.text);
-	const tasks = alive.flatMap((beat) => beat.doing ?? []);
-	lines.push(...tasks);
+	lines.push(...alive.flatMap((beat) => beat.doing ?? []));
 	if (lines.length === 0) lines.push({ text: 'Idle' });
-	if (tasks.length === 0) notes.push('Idle');
-	return { dots, lines, tasks, notes };
+	return { dots, lines };
 }

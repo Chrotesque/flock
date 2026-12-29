@@ -395,11 +395,13 @@ async function publishOne(pb, config, platform, target, job, label, claim) {
 	if (now && !(now.status === 'publishing' && now.handle?.run === run)) {
 		if (now.handle?.run === run) {
 			log(`${label} was recorded by the worker that took over, from this same upload`);
+			await hb.outcome(job.id, platform, { state: 'done' });
 			return;
 		}
 		const what = result ? `finished anyway as ${result.url} — a duplicate to remove` : `ended: ${failure}`;
 		log(`${label} was taken over by another worker while publishing here; this upload ${what}`);
 		if (result) pb.log(`Duplicate upload to ${platform}`, `${target.title || '(no title)'}: ${what}`);
+		await hb.outcome(job.id, platform, { state: 'stopped', note: 'Taken over by the other worker' });
 		return;
 	}
 
@@ -412,6 +414,7 @@ async function publishOne(pb, config, platform, target, job, label, claim) {
 	if (moved && later) {
 		await pb.updateTarget(target.id, { status: 'pending', handle: claim.prep ? { prep: claim.prep } : null, error: '' });
 		log(`${label} was not posted: it was given a later time while it was held`);
+		await hb.outcome(job.id, platform, { state: 'stopped', note: 'Not posted: it was given a later time' });
 		return;
 	}
 	// Stopped before posting for a move: back in the queue, where the move
@@ -419,6 +422,7 @@ async function publishOne(pb, config, platform, target, job, label, claim) {
 	if (moved) {
 		await pb.updateTarget(target.id, { status: 'pending', handle: null, error: '' });
 		log(`${label} was not posted: it was moved to another account while it was held`);
+		await hb.outcome(job.id, platform, { state: 'stopped', note: 'Not posted: it was moved to another brand' });
 		return;
 	}
 	await settleFailure(pb, config, platform, now ?? target, failure, label);
@@ -460,6 +464,7 @@ async function settleFailure(pb, config, platform, row, failure, label) {
 			failureSaid.set(row.id, verdict.reason);
 			log(`not calling ${label} failed yet: ${verdict.reason} — asking again on the next tick (${firstLine(failure)})`);
 		}
+		await hb.outcome(row.job, platform, { state: 'checking', error: failure });
 		return;
 	}
 	failureSaid.delete(row.id);
@@ -467,6 +472,7 @@ async function settleFailure(pb, config, platform, row, failure, label) {
 	await pb.updateTarget(row.id, { status: 'failed', error: error.slice(0, 1900) });
 	log(`FAILED ${label}: ${error}`);
 	pb.log(`Failed to publish to ${platform}`, `${row.title || '(no title)'}: ${error}`);
+	await hb.outcome(row.job, platform, { state: 'failed', error });
 }
 
 async function recordResult(pb, platform, target, result, label) {
@@ -495,6 +501,11 @@ async function recordResult(pb, platform, target, result, label) {
 			? 'sent to the TikTok inbox as a draft'
 			: `live as ${result.privacyStatus}`;
 	log(`done ${label} — ${how}  ${result.url}`);
+	await hb.outcome(target.job, platform, {
+		state: 'done',
+		note: notes.filter(Boolean).join(' '),
+		...(result.scheduled ? { release: new Date(String(target.scheduled_at).replace(' ', 'T')).toISOString() } : {})
+	});
 	// TikTok named no video for it: the stats pass looks for it among the
 	// account's videos (ttstats.mjs), soon rather than at its next tick.
 	if (platform === 'tiktok' && !result.draft && !videoIdOf(result.url)) tiktokLinkSoon();
@@ -542,7 +553,7 @@ async function copyOne(pb, job) {
 		const result = await hb.track(
 			`Filing "${job.title || job.video_name || job.id}" into its destination`,
 			() => copyToDestination({ job, pb, log: (m) => log(`  ${m}`) }),
-			{ publishing: true }
+			{ publishing: true, job: job.id }
 		);
 		// A PocketBase without the field (setup-pb not run yet) ignores it.
 		await pb.updateJob(job.id, { status: 'done', error: '', ...(result.stored ? { stored_path: result.stored } : {}) });
@@ -1017,7 +1028,8 @@ async function importOne(pb, config, job, watch) {
 				dir,
 				wanted: job.video_name || basename(from),
 				log: (m) => log(`  ${m}`)
-			})
+			}),
+			{ job: job.id }
 		);
 		await pb.updateJob(job.id, {
 			source_path: result.path,
@@ -1127,7 +1139,7 @@ async function folderPickPass(pb) {
 	try {
 		await answerPick(pb, ask, { status: 'open' });
 		log('folder dialog opened for Settings');
-		const path = await hb.track('Folder dialog open for Settings', () => pickFolder({ signal: controller.signal }));
+		const path = await hb.track('Folder dialog open for Settings', () => pickFolder({ signal: controller.signal }), { passing: true });
 		await answerPick(pb, ask, { status: path ? 'done' : 'cancelled', path: path ?? '' });
 		log(path ? `folder chosen: ${path}` : 'folder dialog cancelled');
 	} catch (err) {
@@ -1501,6 +1513,7 @@ async function preparePass(pb, config) {
 				await pb.updateTarget(row.id, { status: 'failed', error: text.slice(0, 1900) });
 				log(`FAILED instagram "${row.title || row.description?.slice(0, 40) || row.id}": ${text}`);
 				pb.log(`Instagram upload gave up`, `${row.title || '(no title)'}: ${text}`);
+				await hb.outcome(row.job, 'instagram', { state: 'failed', error: text });
 			}).catch((err) => log(`instagram: could not mark "${row.title || row.description?.slice(0, 40) || row.id}" failed: ${err.message.split('\n')[0]}`));
 			continue;
 		}
@@ -1881,7 +1894,9 @@ async function moveOne(pb, config, row) {
 	inHand.add(row.id);
 	try {
 		removed = await hb.track(`Deleting from ${name}: "${title}"`, () => adapter.remove(config, row.account ?? '', step.remoteId), {
-			publishing: true
+			publishing: true,
+			job: row.job,
+			platform: row.platform
 		});
 	} catch (err) {
 		const why = err instanceof Error ? err.message.split('\n')[0] : String(err);
@@ -1968,7 +1983,9 @@ async function rescheduleOne(pb, config, adapter, row, step) {
 	inHand.add(row.id);
 	try {
 		const done = await hb.track(`Moving on ${name}: "${title}"`, () => adapter.reschedule(config, row, step.to), {
-			publishing: true
+			publishing: true,
+			job: row.job,
+			platform: row.platform
 		});
 		const release = done?.release ? new Date(done.release).toISOString() : step.to;
 		await pb.updateTarget(row.id, { handle: movedHandle(row.handle, release) });
@@ -2075,7 +2092,11 @@ async function requestOne(pb, config, row) {
 	inHand.add(row.id);
 	try {
 		if (step.action === 'publish') {
-			const done = await hb.track(`Releasing on ${name}: "${title}"`, () => adapter.releaseNow(config, row), { publishing: true });
+			const done = await hb.track(`Releasing on ${name}: "${title}"`, () => adapter.releaseNow(config, row), {
+				publishing: true,
+				job: row.job,
+				platform: row.platform
+			});
 			await pb.updateTarget(row.id, releasedPatch(done, nowIso()));
 			log(`${label} is public on ${name} now${done.alreadyOut ? ' (YouTube had put it out already)' : ''} instead of at ${when}`);
 			pb.log(`Released ${name} now`, `${title}: public now instead of at ${when}. ${row.remote_url}`);
@@ -2083,7 +2104,9 @@ async function requestOne(pb, config, row) {
 		}
 
 		const removed = await hb.track(`Deleting from ${name}: "${title}"`, () => adapter.remove(config, row.account ?? '', step.remoteId), {
-			publishing: true
+			publishing: true,
+			job: row.job,
+			platform: row.platform
 		});
 		const what = removed?.alreadyGone ? 'was already gone from' : 'deleted from';
 		if (row.platform === 'youtube') await pb.forgetVideoStats(step.remoteId).catch(() => {});
@@ -2160,7 +2183,9 @@ async function editOne(pb, config, row, step) {
 		// A new cover is the job's file, put there by the page before it asked.
 		const job = edit.cover ? await pb.getJob(row.job).catch(() => null) : null;
 		const done = await hb.track(`Editing on ${name}: "${title}"`, () => adapter.retext(config, row, edit, { pb, job, log }), {
-			publishing: true
+			publishing: true,
+			job: row.job,
+			platform: row.platform
 		});
 		const missed = done.notes ?? [];
 		await pb.updateTarget(row.id, {
@@ -2245,7 +2270,9 @@ async function titleOne(pb, config, row) {
 
 	try {
 		const done = await hb.track(`Renaming on ${name}: "${ask.title}"`, () => adapter.retitle(config, ask.account, ask.videoId, ask.title), {
-			publishing: true
+			publishing: true,
+			job: row.job,
+			platform: row.platform
 		});
 		if (!done.unchanged) {
 			await keepRenamed(pb, ask, done).catch((err) => log(`renamed, but its stats row was not updated: ${err.message.split('\n')[0]}`));

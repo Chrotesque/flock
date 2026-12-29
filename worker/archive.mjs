@@ -12,6 +12,8 @@ import { basename, join, parse } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { resolveFolder } from './paths.mjs';
 import { typedJoin } from './watch.mjs';
+import { taskProgress } from './taskscope.mjs';
+import { progressMeter } from './upload.mjs';
 
 async function exists(path) {
 	try {
@@ -59,7 +61,7 @@ export async function copyInto({ source, dir, wanted, log }) {
 	log(`copying ${filename} (${(source.size / 1024 / 1024).toFixed(1)} MB) -> ${dir}`);
 
 	try {
-		await pipeline(source.stream, createWriteStream(partial));
+		await pipeline(source.stream, progressMeter(source.size, taskProgress), createWriteStream(partial));
 	} catch (err) {
 		await unlink(partial).catch(() => {});
 		throw new Error(`Copy failed: ${err.message}`);

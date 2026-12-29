@@ -16,7 +16,8 @@ import {
 	ownsPublishing
 } from './roles.mjs';
 import { WORKER_VERSION } from './version.mjs';
-import { inTask } from './taskscope.mjs';
+import { inTask, outcomeOf, taskOutcome } from './taskscope.mjs';
+import { addEntry, entryOf, historyKey, interruptedEntries, prune, readItems, settleEntry } from './taskhistory.mjs';
 
 /**
  * `live` is false for the one-shot modes, which write no heartbeat and simply
@@ -58,6 +59,12 @@ export function makeHeartbeat({
 	// restart it on the new code (see selfupdate.mjs).
 	let draining = false;
 	const warned = new Set();
+	// What this worker did in the last 48 hours (taskhistory.mjs). `loaded`:
+	// the stored list is in it, so writing cannot lose it.
+	let history = [];
+	let loaded = false;
+	let unsaved = false;
+	let saving = Promise.resolve();
 
 	function canPublish() {
 		return !draining && mayPublish();
@@ -96,6 +103,36 @@ export function makeHeartbeat({
 
 	async function write() {
 		await pb.setSetting(beatKey(role), payload());
+	}
+
+	async function saveHistoryNow() {
+		if (!unsaved) return;
+		if (!loaded) {
+			const row = await pb.getSetting(historyKey(role));
+			const known = new Set(history.map((item) => item.id));
+			history = prune([...history, ...readItems(row?.value).filter((item) => !known.has(item.id))], Date.now());
+			loaded = true;
+		}
+		unsaved = false;
+		try {
+			await pb.setSetting(historyKey(role), { items: history });
+		} catch (err) {
+			unsaved = true;
+			throw err;
+		}
+	}
+
+	/** One write at a time; one that fails is made again with the next beat. */
+	function saveHistory() {
+		saving = saving.then(saveHistoryNow).catch(() => {});
+		return saving;
+	}
+
+	function record(entry) {
+		if (!live) return;
+		history = addEntry(history, entry, Date.now());
+		unsaved = true;
+		void saveHistory();
 	}
 
 	/** Says once, until it stops being true, that another worker overlaps this one. */
@@ -178,6 +215,7 @@ export function makeHeartbeat({
 		try {
 			await decide();
 			await write();
+			void saveHistory();
 			lastError = '';
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
@@ -219,16 +257,31 @@ export function makeHeartbeat({
 		 * Runs `fn` as a named task: shown in the sidebar while it runs, and —
 		 * for publishing work — counted, so a handover waits for it.
 		 */
-		async track(text, fn, { publishing = false, until, job, platform } = {}) {
+		async track(text, fn, { publishing = false, until, job, platform, passing = false } = {}) {
 			const id = ++nextTask;
 			// `job` and `platform` let the page group a task under its upload;
 			// `progress` and `tries` are filled in while it runs (taskscope.mjs).
-			const task = { text, ...(until ? { until } : {}), ...(job ? { job } : {}), ...(platform ? { platform } : {}) };
+			// `passing` ones (a dialog open) are shown while they last and not kept.
+			const task = {
+				id: `${run}-${id}`,
+				startedAt: new Date().toISOString(),
+				text,
+				...(passing ? { passing } : {}),
+				...(until ? { until } : {}),
+				...(job ? { job } : {}),
+				...(platform ? { platform } : {})
+			};
 			tasks.set(id, task);
 			if (publishing) publishingTasks++;
 			beatSoon();
 			try {
-				return await inTask(task, beatSoon, fn);
+				const result = await inTask(task, beatSoon, fn);
+				if (!passing) record(entryOf(task, outcomeOf(task) ?? {}, Date.now()));
+				return result;
+			} catch (err) {
+				const error = err instanceof Error ? err.message : String(err);
+				if (!passing) record(entryOf(task, { state: err?.retry ? 'retry' : 'failed', error }, Date.now()));
+				throw err;
 			} finally {
 				tasks.delete(id);
 				if (publishing) publishingTasks--;
@@ -238,9 +291,28 @@ export function makeHeartbeat({
 			}
 		},
 
+		/**
+		 * What became of a post: said of the task in hand, or, once the platform
+		 * answers later, of the entry it left open.
+		 */
+		async outcome(job, platform, outcome) {
+			if (taskOutcome(outcome) || !live) return;
+			if (!loaded) {
+				unsaved = true;
+				await saveHistory();
+			}
+			const next = settleEntry(history, { job, platform }, outcome);
+			if (next === history) return;
+			history = next;
+			unsaved = true;
+			await saveHistory();
+		},
+
 		async start() {
 			if (!live) return;
 			const mine = await read(beatKey(role)).catch(() => null);
+			// A run that ended in the middle of something says so, first of all.
+			for (const entry of interruptedEntries(mine, run).reverse()) record(entry);
 			if (isAlive(mine, Date.now()) && mine.run !== run) {
 				log(
 					`warning: another "${role}" worker seems to be running (pid ${mine.pid} on ${mine.host}) — ` +
@@ -257,6 +329,7 @@ export function makeHeartbeat({
 			stopped = true;
 			clearInterval(timer);
 			clearTimeout(soon);
+			await saveHistory();
 			await write().catch(() => {});
 		}
 	};

@@ -3,7 +3,7 @@
 // inside this scope, and an adapter calls `taskProgress` / `taskTries`
 // wherever it already knows — no adapter has to be handed the task. Outside
 // a tracked task both do nothing, so the one-shot modes and tests are
-// unaffected. The page shows them in To finish's Worker section.
+// unaffected. The page shows them on its Worker screen.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -23,6 +23,22 @@ export function taskProgress(pct) {
 	here.task.progress = value;
 	here.touch();
 }
+
+/** Outcomes by task: kept off the task itself, which goes out with every beat. */
+const outcomes = new WeakMap();
+
+/**
+ * What the current task came to, for one that ends without throwing
+ * (taskhistory.mjs lists the states). False outside a tracked task.
+ */
+export function taskOutcome(outcome) {
+	const here = scope.getStore();
+	if (!here) return false;
+	outcomes.set(here.task, outcome);
+	return true;
+}
+
+export const outcomeOf = (task) => outcomes.get(task);
 
 /** The try the current task is on, and the most it will make (0 when there is no fixed most). */
 export function taskTries(n, max = 0) {

@@ -509,7 +509,7 @@
 					<BrandPicker up />
 				{/if}
 
-				<WorkerTiles dots={workers.view.dots} tasks={workers.view.tasks} now={workers.now} />
+				<WorkerTiles dots={workers.view.dots} active={isActive('/worker')} />
 			</div>
 
 			<nav class="utility">

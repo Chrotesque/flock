@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, dialogHost, tileOf, workWords, workerView, STALE_MS, type WorkerBeat } from './workerstatus';
+import { ago, dialogHost, tileOf, ringOf, workerView, STALE_MS, type WorkerBeat } from './workerstatus';
 
 const now = Date.parse('2026-10-04T12:00:00Z');
 const beat = (role: WorkerBeat['role'], msAgo: number, extra: Partial<WorkerBeat> = {}): WorkerBeat => ({
@@ -111,8 +111,6 @@ describe('before the first read', () => {
 		const old = 86_400_000;
 		const view = workerView({ local: beat('local', old), nas: beat('nas', old) }, now, false);
 		expect(view.dots.map((d) => [d.role, d.state])).toEqual([['local', 'unknown'], ['nas', 'unknown']]);
-		expect(view.tasks).toEqual([]);
-		expect(view.notes).toEqual([]);
 		expect(tileOf(view.dots[1])).toEqual({ name: 'NAS', look: 'unknown', word: '' });
 	});
 });
@@ -130,19 +128,14 @@ describe('tileOf', () => {
 	});
 });
 
-describe('workWords', () => {
-	it('is empty with nothing in hand', () => {
-		expect(workWords([], now)).toBe('');
+describe('ringOf', () => {
+	it('is none with nothing in hand', () => {
+		expect(ringOf([])).toBeNull();
 	});
 
-	it('leads with the upload under way and counts the rest', () => {
-		const tasks = [{ text: 'Copying "a" to the NAS' }, { text: 'Publishing to YouTube', progress: 42.6 }];
-		expect(workWords(tasks, now)).toBe('Uploading to YouTube 43% · 1 more');
-	});
-
-	it('says when a held release goes out', () => {
-		const until = new Date(now + 60_000).toISOString();
-		expect(workWords([{ text: 'Publishing to Instagram', until }], now)).toMatch(/^Publishing to Instagram · out at /);
-		expect(workWords([{ text: 'Publishing to Instagram', until: new Date(now - 60_000).toISOString() }], now)).toBe('Publishing to Instagram');
+	it('follows the upload under way, and turns without a figure', () => {
+		expect(ringOf([{ text: 'a' }, { text: 'b', progress: 42 }])).toEqual({ progress: 42 });
+		expect(ringOf([{ text: 'a' }])).toEqual({ progress: null });
+		expect(ringOf([{ text: 'a', progress: 100 }])).toEqual({ progress: null });
 	});
 });
