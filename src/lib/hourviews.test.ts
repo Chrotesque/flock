@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, gainedIn, hourOf, hourRows } from './hourviews';
+import { HOUR_MS, UNREAD_SLOW_MS, gainedIn, hourOf, hourRows, releaseStamp } from './hourviews';
 
 const T = Date.parse('2026-12-28T13:00:00Z');
 const at = (h: number) => T + h * HOUR_MS;
@@ -35,6 +35,18 @@ describe('gainedIn', () => {
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(-5), to: iso(1.5) }, { from: iso(1.55), to: iso(9) }])).toBe(0);
 		expect(gainedIn(p, at(1), at(2), [{ from: iso(20), to: iso(30) }])).toBe(0);
 	});
+});
+
+it('allows a platform read every ten minutes a missed read', () => {
+	const p = post([[0.1, 5]]);
+	const runs = [{ from: iso(-5), to: iso(1.75) }];
+	expect(gainedIn(p, at(1), at(2), runs)).toBeNull();
+	expect(gainedIn(p, at(1), at(2), runs, UNREAD_SLOW_MS)).toBe(0);
+});
+
+it('releaseStamp gives the day and the time to the second', () => {
+	expect(releaseStamp(new Date(2026, 11, 6, 6, 3, 2).getTime())).toBe('06.12.26, 06:03:02');
+	expect(releaseStamp(new Date(2026, 11, 26, 18, 30, 22).getTime())).toBe('26.12.26, 18:30:22');
 });
 
 it('hourOf counts from 1', () => {

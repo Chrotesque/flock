@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyOf, mixedContent, playerBox, readVolume, shortPath, stepVolume, storedProblem, TALL, WIDE } from './storedcopy';
+import { copyOf, mixedContent, playerBox, readVolume, stepVolume, storedProblem, TALL, WIDE } from './storedcopy';
 
 const job = (fields: Partial<Parameters<typeof copyOf>[0]> = {}) => ({
 	destination_path: '\\\\nas\\shared\\testing',
@@ -34,14 +34,6 @@ describe('copyOf', () => {
 		expect(copyOf(job({ status: 'stored' }))).toEqual({ state: 'pending' });
 		expect(copyOf(job({ destination_path: ' ' }))).toEqual({ state: 'none' });
 		expect(copyOf(job({ destination_path: '', stored_path: '\\\\nas\\x\\clip.mp4' }))).toEqual({ state: 'none' });
-	});
-});
-
-describe('shortPath', () => {
-	it('keeps the folder and the file, in the path’s own separators', () => {
-		expect(shortPath('\\\\nas\\shared\\testing\\clip.mp4')).toBe('testing\\clip.mp4');
-		expect(shortPath('/mnt/user/Shared/testing/clip.mp4')).toBe('testing/clip.mp4');
-		expect(shortPath('clip.mp4')).toBe('clip.mp4');
 	});
 });
 

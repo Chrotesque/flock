@@ -9,6 +9,7 @@
 // also reads the account's follower count for the Dashboard's followers per
 // reel (followers.mjs) — Instagram names no post for a follow.
 
+import { readRuns } from './readruns.mjs';
 import { explain, graph, listMedia } from './instagram.mjs';
 import { instagramReady } from './accounts.mjs';
 import { creditWords, followerStep } from './followers.mjs';
@@ -180,6 +181,9 @@ async function readFollowers(pb, ig, rows, byPost, log) {
 	}
 }
 
+/** When each account was read, for the Dashboard's views per hour. */
+const runs = readRuns('instagram_stats_status', 'accounts');
+
 /**
  * One read of every connected account. A missing `post_stats` collection
  * (setup-pb not run since this arrived) turns the pass off for the run with
@@ -200,6 +204,7 @@ export async function instagramStatsPass({ pb, config, log }) {
 		return;
 	}
 	const byPost = new Map(existing.map((row) => [row.post_id, row]));
+	await runs.load(pb);
 
 	for (const entry of accounts) {
 		const ig = { ...entry, apiVersion: config.instagram.apiVersion };
@@ -216,7 +221,7 @@ export async function instagramStatsPass({ pb, config, log }) {
 			if (added) log(`instagram stats @${ig.username}: ${added} new post${added === 1 ? '' : 's'}`);
 			if (before) log(`instagram stats @${ig.username}: recovered`);
 			said.delete(ig.igUserId);
-			reports[ig.igUserId] = { username: ig.username, polledAt: now, posts: items.length, error: '' };
+			reports[ig.igUserId] = { username: ig.username, polledAt: now, posts: items.length, error: '', runs: runs.note(ig.igUserId, now, config.igStatsSeconds) };
 		} catch (err) {
 			const message = explain(err).message;
 			if (message !== before) {
@@ -227,7 +232,8 @@ export async function instagramStatsPass({ pb, config, log }) {
 				username: ig.username,
 				polledAt: new Date().toISOString(),
 				posts: 0,
-				error: message.slice(0, 500)
+				error: message.slice(0, 500),
+				runs: runs.of(ig.igUserId)
 			};
 		}
 	}

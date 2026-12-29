@@ -2,23 +2,44 @@
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { PLATFORMS } from '$lib/platforms';
 	import { makeTime } from '$lib/format';
-	import { HOUR_MS, hourOf, hourRows, type ReadRun } from '$lib/hourviews';
-	import { viewsAt, type Post } from '$lib/releases';
+	import { HOUR_MS, UNREAD_MS, UNREAD_SLOW_MS, hourOf, hourRows, releaseStamp, type ReadRun } from '$lib/hourviews';
+	import { type Post, type StatPlatform } from '$lib/releases';
 	import { listVideoRenames } from '$lib/repo';
-	import { titleChange, type TitleRequest } from '$lib/retitle';
+	import type { TitleRequest } from '$lib/retitle';
 	import { titleRequests } from '$lib/stores/titlerequests.svelte';
 
 	/**
-	 * Beside an opened row's facts: the views it gained on YouTube in each of its
-	 * first hours (hourviews.ts), and the renames flock carried out on it, by hand or
-	 * by an extension, each with the views it had by then.
+	 * Under an opened row's curve, a column per platform: when it went out, the
+	 * way to it and to everything the platform reports, and the views it gained in
+	 * each of its first hours (hourviews.ts), an hour in which flock renamed it — by
+	 * hand or by an extension — marked.
 	 */
-	let { posts, runs, now }: { posts: Post[]; runs: ReadRun[]; now: number } = $props();
+	let {
+		posts,
+		runsOf,
+		now,
+		oninfo
+	}: {
+		posts: Post[];
+		/** When a post's numbers were read. */
+		runsOf: (post: Post) => ReadRun[];
+		now: number;
+		/** Opens everything the platform reports about its post. */
+		oninfo: (platform: StatPlatform) => void;
+	} = $props();
 
-	const youtube = $derived(posts.find((p) => p.platform === 'youtube'));
-	const rows = $derived(youtube ? hourRows(youtube, now, runs) : []);
-	const known = $derived(rows.some((r) => r.views !== null));
-	const most = $derived(Math.max(1, ...rows.map((r) => r.views ?? 0)));
+	const columns = $derived(
+		posts.map((post) => {
+			const rows = hourRows(post, now, runsOf(post), post.platform === 'youtube' ? UNREAD_MS : UNREAD_SLOW_MS);
+			return {
+				post,
+				rows,
+				known: rows.some((r) => r.views !== null),
+				// Each platform's bars against its own best hour.
+				most: Math.max(1, ...rows.map((r) => r.views ?? 0))
+			};
+		})
+	);
 
 	/* ---- renames ---- */
 
@@ -51,18 +72,9 @@
 			})
 			.sort((a, b) => a.at - b.at);
 	});
-	const several = $derived(new Set(renames.map((r) => r.request.platform)).size > 1);
 
 	const clock = (ms: number) => makeTime(new Date(ms).getHours(), new Date(ms).getMinutes());
-	const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 	const num = (n: number) => n.toLocaleString();
-
-	function age(ms: number): string {
-		const m = Math.max(0, Math.floor(ms / 60_000));
-		if (m < 60) return `${m} min`;
-		if (m < 48 * 60) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
-		return `${Math.floor(m / 1440)} days`;
-	}
 
 	/** An hour's tooltip: the clock hour it is. */
 	function hourTitle(released: number, hour: number, views: number | null): string {
@@ -72,40 +84,33 @@
 		return from + HOUR_MS > now ? `${when}, still running` : when;
 	}
 
-	const renamedIn = (hour: number) => renames.filter((r) => r.post === youtube && hourOf(r.post.at, r.at) === hour);
+	const renamedIn = (post: Post, hour: number) =>
+		renames.filter((r) => r.request.platform === post.platform && hourOf(post.at, r.at) === hour);
 </script>
 
-{#if rows.length > 0 || renames.length > 0}
-	<div class="side">
-	{#if renames.length > 0}
-		<div class="block">
-			<h4>Renames</h4>
-			<ol class="log">
-				<li>
-					<span class="t">{renames[0].request.before}</span>
-					<span class="m">Released {day(renames[0].post.at)}, {clock(renames[0].post.at)}</span>
-				</li>
-				{#each renames as r (r.request.id)}
-					{@const d = titleChange(r.request.before, r.request.title)}
-					{@const views = viewsAt(r.post, r.at)}
-					<li>
-						<span class="t">{d.head}{#if d.removed}<s>{d.removed}</s>{/if}{#if d.added}<ins>{d.added}</ins>{/if}{d.tail}</span>
-						<span class="m">
-							{day(r.at)}, {clock(r.at)} · after {age(r.at - r.post.at)}{#if views !== null}&nbsp;· at {num(views)} views{/if}{#if r.request.device}&nbsp;· {r.request.device}{/if}{#if several}&nbsp;· {PLATFORMS[r.request.platform].label}{/if}
-						</span>
-					</li>
-				{/each}
-			</ol>
-		</div>
-	{/if}
-	{#if youtube && rows.length > 0}
-		<div class="block">
-			<h4><PlatformIcon platform="youtube" size={13} /> Views per hour</h4>
+<div class="columns">
+	{#each columns as { post, rows, known, most } (post.platform)}
+		{@const label = PLATFORMS[post.platform].label}
+		<section class="block" aria-label={label}>
+			<h4><PlatformIcon platform={post.platform} size={13} /> {label} @ {releaseStamp(post.at)}</h4>
+			<div class="acts">
+				{#if post.url}
+					<a class="act" href={post.url} target="_blank" rel="noopener" title="Open the video on {label}">
+						<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" /></svg>
+						Link
+					</a>
+				{/if}
+				<button class="act" onclick={() => oninfo(post.platform)} title="Everything {label} reports about it">
+					<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.6M8 5v.1" /></svg>
+					Info
+				</button>
+			</div>
 			{#if known}
-				<ol class="hours" aria-label="Views gained on YouTube in each hour after release">
+				<h5>Views per hour</h5>
+				<ol class="hours" aria-label="Views gained on {label} in each hour after release">
 					{#each rows as row (row.hour)}
-						{@const named = renamedIn(row.hour)}
-						<li class:running={row.running} title={hourTitle(youtube.at, row.hour, row.views)}>
+						{@const named = renamedIn(post, row.hour)}
+						<li class:running={row.running} title={hourTitle(post.at, row.hour, row.views)}>
 							<span class="h">{row.hour} h</span>
 							<span class="sum">
 								<i style:width="{Math.max(0, ((row.views ?? 0) / most) * 100)}%"></i>
@@ -115,13 +120,12 @@
 						</li>
 					{/each}
 				</ol>
-			{:else}
+			{:else if rows.length > 0}
 				<p class="none">flock was not reading it in its first hours.</p>
 			{/if}
-		</div>
-	{/if}
-	</div>
-{/if}
+		</section>
+	{/each}
+</div>
 
 <style>
 	h4 {
@@ -136,11 +140,57 @@
 		color: var(--text-faint);
 	}
 
-	.side {
+	h5 {
+		margin: 12px 0 4px;
+		font-size: 10.5px;
+		font-weight: 650;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-faint);
+	}
+
+	/* The platforms the video is on share the whole width. */
+	.columns {
+		grid-column: 1 / -1;
 		display: grid;
-		align-content: start;
-		gap: 12px;
+		grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+		gap: 14px 28px;
 		min-width: 0;
+	}
+
+	.acts {
+		display: flex;
+		gap: 8px;
+	}
+
+	.act {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 11px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--text-dim);
+		font: inherit;
+		font-size: 12px;
+		line-height: 1.3;
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.act:hover,
+	.act:focus-visible {
+		color: var(--text);
+		border-color: var(--pink-soft);
+	}
+
+	.act svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	.block {
@@ -154,9 +204,13 @@
 		display: grid;
 		grid-template-columns: max-content minmax(90px, 1fr);
 		column-gap: 12px;
-		max-width: 360px;
+		max-width: 720px;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.acts + .none {
+		margin-top: 12px;
 	}
 
 	.hours li {
@@ -213,33 +267,4 @@
 		color: var(--text-faint);
 	}
 
-	.log {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		gap: 8px;
-		font-size: 12px;
-	}
-
-	.t {
-		display: block;
-		color: var(--text);
-		overflow-wrap: anywhere;
-	}
-
-	.t ins,
-	.t s {
-		color: #4da3ff;
-		font-weight: 700;
-	}
-
-	.t ins {
-		text-decoration: none;
-	}
-
-	.m {
-		color: var(--text-dim);
-		font-size: 11.5px;
-	}
 </style>

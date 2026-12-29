@@ -18,6 +18,7 @@
 // account's videos — by when it went out and its caption — and records the
 // video's own address on the post.
 
+import { readRuns } from './readruns.mjs';
 import { TikTokError, grantedTikTokScope, hasScope, listVideos, userStats } from './tiktok.mjs';
 import { saveRows } from './igstats.mjs';
 import { noteGone, readVerdict } from './gone.mjs';
@@ -218,12 +219,15 @@ export function explainStats(err) {
 	return String(err?.message ?? err);
 }
 
+/** When each account's videos were read, for the Dashboard's views per hour. */
+const runs = readRuns('tiktok_stats_status', 'accounts');
+
 /** One account's read: its videos and its counts, as far as its grant goes. */
 async function readAccount({ pb, config, account, byPost, existing, log }) {
 	const reach = statsReach(grantedTikTokScope(account));
 	const now = new Date().toISOString();
 	const name = account.username ? `@${account.username}` : account.openId;
-	const report = { username: account.username ?? '', polledAt: now, posts: 0, error: '', missing: [], counts: null };
+	const report = { username: account.username ?? '', polledAt: now, posts: 0, error: '', missing: [], counts: null, runs: runs.of(account.openId) };
 	if (!reach.videos) report.missing.push('video.list');
 	if (!reach.counts) report.missing.push('user.info.stats');
 
@@ -240,6 +244,7 @@ async function readAccount({ pb, config, account, byPost, existing, log }) {
 		const mine = (r) => r.account === String(account.openId) || (handle !== '' && String(r.handle ?? '').toLowerCase() === handle);
 		await noteGone(pb, 'tiktok', readVerdict(existing, rows, mine), log, `tiktok ${name}`);
 		report.posts = videos.length;
+		report.runs = runs.note(account.openId, now, config.ttStatsSeconds);
 		// A failed lookup costs the links this time, never the numbers.
 		try {
 			await linkPosts(pb, account, config.tiktok.accounts, videos, log);
@@ -295,6 +300,7 @@ export async function tiktokStatsPass({ pb, config, log }) {
 		}
 	}
 	const byPost = new Map(existing.map((row) => [row.post_id, row]));
+	await runs.load(pb);
 
 	for (const account of accounts) {
 		const name = account.username ? `@${account.username}` : account.openId;
@@ -334,7 +340,8 @@ export async function tiktokStatsPass({ pb, config, log }) {
 				posts: 0,
 				error: message.slice(0, 500),
 				missing: [],
-				counts: null
+				counts: null,
+				runs: runs.of(account.openId)
 			};
 		}
 	}

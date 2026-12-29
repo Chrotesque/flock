@@ -9,6 +9,7 @@
 // video_insights, which need read_insights — optional, so a Page whose grant
 // lacks it is still read without views, and the status says why.
 
+import { readRuns } from './readruns.mjs';
 import { GraphError, graph } from './instagram.mjs';
 import { explainFacebook, facebookAccount, reelUrl } from './facebook.mjs';
 import { facebookReady } from './accounts.mjs';
@@ -227,6 +228,9 @@ async function readPage(page, limit) {
 	return { items: await listReels(page, limit, FIELDS), views: noInsights.get(page.pageId).why };
 }
 
+/** When each Page's views were read, for the Dashboard's views per hour. */
+const runs = readRuns('facebook_stats_status', 'pages');
+
 /**
  * One read of every connected Page. A missing `post_stats` collection turns
  * the pass off for the run with one line; a Page's failure, and its views
@@ -247,6 +251,7 @@ export async function facebookStatsPass({ pb, config, log }) {
 		return;
 	}
 	const byPost = new Map(existing.map((row) => [row.post_id, row]));
+	await runs.load(pb);
 
 	for (const entry of pages) {
 		const page = facebookAccount(config, entry.pageId);
@@ -271,14 +276,14 @@ export async function facebookStatsPass({ pb, config, log }) {
 			}
 			if (note) said.set(page.pageId, note);
 			else said.delete(page.pageId);
-			reports[page.pageId] = { name, polledAt: now, posts: items.length, error: '', views };
+			reports[page.pageId] = { name, polledAt: now, posts: items.length, error: '', views, runs: views ? runs.of(page.pageId) : runs.note(page.pageId, now, config.fbStatsSeconds) };
 		} catch (err) {
 			const message = explainFacebook(err).message;
 			if (message !== before) {
 				log(`facebook stats ${name} failed: ${message.split('\n')[0]}`);
 				said.set(page.pageId, message);
 			}
-			reports[page.pageId] = { name, polledAt: new Date().toISOString(), posts: 0, error: message.slice(0, 500), views: '' };
+			reports[page.pageId] = { name, polledAt: new Date().toISOString(), posts: 0, error: message.slice(0, 500), views: '', runs: runs.of(page.pageId) };
 		}
 	}
 

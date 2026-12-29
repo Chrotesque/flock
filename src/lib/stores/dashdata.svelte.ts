@@ -12,18 +12,20 @@ import { keepLarge, keptLarge } from '../pagecache';
 import type { DashTarget } from '../dashboard';
 import type { StatsStatus } from '../types';
 import type { FollowerState } from '../followers';
+import type { ReadRun } from '../hourviews';
 import { storageUsage } from './storageusage.svelte';
 
 /** The Instagram stats pass's heartbeat (worker/igstats.mjs). */
 export interface IgStatsStatus {
 	polledAt?: string;
-	accounts?: Record<string, { polledAt?: string; posts?: number; error?: string }>;
+	/** `runs`: the stretches an account was read without a break (hourviews.ts); the same in the other two. */
+	accounts?: Record<string, { polledAt?: string; posts?: number; error?: string; runs?: ReadRun[] }>;
 }
 
 /** The Facebook stats pass's heartbeat (worker/fbstats.mjs); `views` says why a Page's views are not read. */
 export interface FbStatsStatus {
 	polledAt?: string;
-	pages?: Record<string, { name?: string; polledAt?: string; posts?: number; error?: string; views?: string }>;
+	pages?: Record<string, { name?: string; polledAt?: string; posts?: number; error?: string; views?: string; runs?: ReadRun[] }>;
 }
 
 /**
@@ -42,6 +44,7 @@ export interface TtStatsStatus {
 			error?: string;
 			missing?: string[];
 			counts?: { followers: number | null; likes: number | null; videos: number | null } | null;
+			runs?: ReadRun[];
 		}
 	>;
 }

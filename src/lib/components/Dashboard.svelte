@@ -104,7 +104,9 @@
 	import { UPLOADS_A_DAY, quotaToday, refreshState, resetsIn, shareWords, stopLines, stopToday, type QuotaRow } from '$lib/youtubequota';
 	import { formatBytes, formatDuration, makeTime, shortCount } from '$lib/format';
 	import SortMenu from './SortMenu.svelte';
+	import Modal from './Modal.svelte';
 	import StatBoxCard from './StatBoxCard.svelte';
+	import VideoFile from './VideoFile.svelte';
 	import VideoHistory from './VideoHistory.svelte';
 	import { statBoxes } from '$lib/stores/statboxes.svelte';
 	import { users } from '$lib/stores/users.svelte';
@@ -125,6 +127,7 @@
 	import { KIND_LABELS } from '$lib/videokind';
 	import { TREND, changeWords } from '$lib/trend';
 	import { reelFacts, youtubeFacts, type FactGroup } from '$lib/videofacts';
+	import { releaseStamp, type ReadRun } from '$lib/hourviews';
 	import type { PlatformId, UploadJob, UploadTarget, VideoStats } from '$lib/types';
 	import {
 		ALL_PLATFORMS,
@@ -1461,6 +1464,8 @@
 	}
 
 	let openKey = $state<string | null>(null);
+	/** What the opened row's player found out about its file. */
+	let playing = $state<{ key: string; length: number; size: number } | null>(null);
 
 	// A TikTok cover's address lives a few hours (worker/ttstats.mjs renews the
 	// newest ones), so one that no longer loads shows the platform's mark.
@@ -1487,6 +1492,21 @@
 		const reel = reels.find((x) => x.id === post.record);
 		return reel ? reelFacts(reel, ago) : null;
 	}
+
+	/** When a post's numbers were read (hourviews.ts): YouTube's by the pass, the others' by account. */
+	function runsOf(post: Post): ReadRun[] {
+		if (post.platform === 'youtube') return status?.runs ?? [];
+		const reel = reels.find((x) => x.id === post.record);
+		if (!reel) return [];
+		if (post.platform === 'instagram') return igStatus?.accounts?.[reel.account]?.runs ?? [];
+		if (post.platform === 'facebook') return fbStatus?.pages?.[reel.account]?.runs ?? [];
+		return tiktokReportOf(ttStatus?.accounts, { account_id: reel.account, handle: reel.handle })?.runs ?? [];
+	}
+
+	/** The post whose facts are open in a popup, from an opened row's Info button. */
+	let info = $state<{ key: string; platform: StatPlatform } | null>(null);
+	const infoRow = $derived(info ? rows.find((x) => x.release.key === info!.key) : undefined);
+	const infoPost = $derived(info ? infoRow?.release.posts[info.platform] : undefined);
 
 	/**
 	 * The opened row's thumbnail at its largest, for the player to stand on
@@ -1842,11 +1862,6 @@
 		if (o.left.length > 0) lines.push(`Left out, with nothing to compare: ${names(o.left)}`);
 		lines.push("Each platform at the video's own age, up to its first week; within a fifth either way is about usual.");
 		return lines.join('\n');
-	}
-
-	function linkTitle(p: PlatformId): string {
-		const label = PLATFORMS[p].label;
-		return isStatPlatform(p) ? `Open on ${label}` : `Open on ${label} — flock posted it there but does not read its views yet`;
 	}
 
 	/** A platform the filter shows: the others' marks and links stay off the Dashboard. */
@@ -2903,7 +2918,7 @@
 					{@const comment = videoComments.of(commentKeys(r))}
 					<div class="details">
 						{#if comment}<p class="ctext"><CommentIcon size={15} /><span>{comment.text}</span></p>{/if}
-						<div class="lead">
+						<div class="lead" class:upright={r.kind === 'short'}>
 							<NasPlayer
 								job={r.job}
 								title={r.title}
@@ -2911,6 +2926,7 @@
 								upright={r.kind === 'short'}
 								duration={r.duration}
 								watch={watchOf(r)}
+								onfile={(file) => (playing = { key: r.key, ...file })}
 							/>
 							<div class="chart">
 								<h4>
@@ -2922,54 +2938,16 @@
 										<span class="dash">usual for its kind, dashed</span>
 									</span>
 								</h4>
-								<ViewsCurve curves={row.curves} big />
-								<p class="links">
-									{#each ALL_PLATFORMS.filter((p) => r.links[p] && shownPlatform(p)) as p (p)}
-										<a href={r.links[p]} target="_blank" rel="noopener" title={linkTitle(p)}
-											><PlatformIcon platform={p} size={13} /> {PLATFORMS[p].label}</a
-										>
-									{/each}
-									{#if r.job}
-										<a href="{base}/log/upload?job={encodeURIComponent(r.job)}">Upload overview</a>
-									{/if}
-									{#if r.matched && multi}<span class="match">{matchWords(r)}</span>{/if}
-								</p>
+								<ViewsCurve curves={row.curves} big tall={r.kind === 'short'} />
+								<VideoFile job={r.job} seconds={playing?.key === r.key && playing.length ? playing.length : r.duration} size={playing?.key === r.key ? playing.size : 0} />
 							</div>
 						</div>
-						{#each view.platforms as p (p)}
-							{@const post = r.posts[p]}
-							{#if post}
-								{@const facts = factsFor(post)}
-								<div class="facts">
-									<h4><PlatformIcon platform={p} size={13} /> {PLATFORMS[p].label}</h4>
-									{#if facts}
-										<div class="groups">
-											{#each facts as group (group.title)}
-												<section class="group">
-													<h5>{group.title}</h5>
-													<dl>
-														{#each group.rows as [label, value] (label)}
-															<dt>{label}</dt>
-															<dd>{value}</dd>
-														{/each}
-													</dl>
-												</section>
-											{/each}
-										</div>
-										{@const full = p === 'youtube' ? fullRow(post) : null}
-										{#if full}
-											<details class="raw">
-												<summary>Everything the API returned</summary>
-												<pre>{JSON.stringify(full.data, null, 2)}</pre>
-											</details>
-										{/if}
-									{:else}
-										<p class="none">{fullRows[post.record] === 'failed' ? 'Could not read it.' : 'Reading…'}</p>
-									{/if}
-								</div>
-							{/if}
-						{/each}
-						<VideoHistory posts={view.platforms.flatMap((p) => r.posts[p] ?? [])} runs={dashData.status?.runs ?? []} {now} />
+						<VideoHistory
+							posts={view.platforms.flatMap((p) => r.posts[p] ?? [])}
+							{runsOf}
+							{now}
+							oninfo={(platform) => (info = { key: r.key, platform })}
+						/>
 					</div>
 				{/if}
 			</div>
@@ -3084,6 +3062,44 @@
 			{:else}
 				<p class="cpline none">No platform in view has it</p>
 			{/each}
+		</div>
+	{/if}
+	<!-- An opened row's Info: everything the platform reports about its post. -->
+	{#if info && infoRow && infoPost}
+		{@const p = info.platform}
+		{@const facts = factsFor(infoPost)}
+		<div use:portal>
+			<Modal
+				bind:open={() => info !== null, (open) => { if (!open) info = null; }}
+				title={PLATFORMS[p].label}
+				subtitle="{shownTitle(infoRow.release)} · {releaseStamp(infoPost.at)}"
+				width="620px"
+			>
+				{#if facts}
+					<div class="groups">
+						{#each facts as group (group.title)}
+							<section>
+								<h5>{group.title}</h5>
+								<dl>
+									{#each group.rows as [label, value] (label)}
+										<dt>{label}</dt>
+										<dd>{value}</dd>
+									{/each}
+								</dl>
+							</section>
+						{/each}
+					</div>
+					{@const full = p === 'youtube' ? fullRow(infoPost) : null}
+					{#if full}
+						<details class="raw">
+							<summary>Everything the API returned</summary>
+							<pre>{JSON.stringify(full.data, null, 2)}</pre>
+						</details>
+					{/if}
+				{:else}
+					<p class="none">{fullRows[infoPost.record] === 'failed' ? 'Could not read it.' : 'Reading…'}</p>
+				{/if}
+			</Modal>
 		</div>
 	{/if}
 	<!-- A header's choice of what to sort by: every platform, or one. -->
@@ -4987,6 +5003,11 @@
 		padding-top: 6px;
 	}
 
+	/* An upright player leaves more room: the curve ends where it does beside a wide one (WIDE − an upright width, storedcopy.ts). */
+	.lead.upright {
+		grid-template-columns: auto minmax(0, 1214px);
+	}
+
 	.chart {
 		min-width: 0;
 	}
@@ -5012,31 +5033,6 @@
 
 	.dash {
 		font-style: italic;
-	}
-
-	.links {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px 14px;
-		margin: 10px 0 0;
-		font-size: 12px;
-	}
-
-	.links a {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		color: var(--text-dim);
-	}
-
-	.links a:hover {
-		color: var(--pink-soft);
-	}
-
-	.match {
-		color: var(--text-faint);
-		font-size: 11.5px;
 	}
 
 	.groups {
@@ -5241,7 +5237,8 @@
 	}
 
 	@media (max-width: 960px) {
-		.lead {
+		.lead,
+		.lead.upright {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}

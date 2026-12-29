@@ -755,8 +755,12 @@ on the one before and red where it fell, the stronger the bigger the change;
   × 100, every platform together on top (weighed by views) and each below.
   Click a column's name to sort by it, best first. Where a column holds
   several platforms' numbers, a small menu asks whether to sort by all of them
-  or by one; pick the same one again for the other way round. Click a video for everything YouTube
-  and Instagram report about it, and to play it. It plays the copy flock filed
+  or by one; pick the same one again for the other way round. Click a video to
+  play it and to see its views from release, how long it runs, where it is saved
+  on the NAS, and its upload overview. Under that, each platform shows
+  when the video went out, a *Link* to it, an *Info* button with everything the
+  platform reports about it, and the views it gained in each of its first 14
+  hours. It plays the copy flock filed
   in the upload's NAS folder, streamed by the NAS worker; a video sent from the
   browser plays from flock's own copy when the worker cannot. Click the
   picture to play or pause. Hover the speaker for the volume (top right

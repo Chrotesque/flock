@@ -4,15 +4,19 @@
 	/**
 	 * A video's views from release, one line per platform, with the usual
 	 * line of the platform's other videos of its kind dashed beside it. Small
-	 * in a list row; with `big`, axes and a legend for an opened row.
+	 * in a list row; with `big`, axes and a legend for an opened row — `tall`
+	 * beside an upright player, where it is wider and as much higher.
 	 */
-	let { curves, big = false }: { curves: Curve[]; big?: boolean } = $props();
+	let { curves, big = false, tall = false }: { curves: Curve[]; big?: boolean; tall?: boolean } = $props();
 
 	const H = 3600_000;
 
 	let width = $state(600);
 	const W = $derived(big ? Math.max(240, width) : 132);
-	const HGT = $derived(big ? 180 : 34);
+	/** The size beside a wide player (Dashboard's .lead), whose shape a taller one keeps. */
+	const BASE_W = 980;
+	const BASE_H = 180;
+	const HGT = $derived(big ? (tall ? Math.max(BASE_H, Math.round((W * BASE_H) / BASE_W)) : BASE_H) : 34);
 	const M = $derived(big ? { top: 10, right: 14, bottom: 24, left: 46 } : { top: 3, right: 2, bottom: 3, left: 2 });
 	const plotW = $derived(W - M.left - M.right);
 	const plotH = $derived(HGT - M.top - M.bottom);

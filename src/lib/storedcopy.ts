@@ -44,12 +44,6 @@ export function copyOf(job: Pick<PlayerJob, 'destination_path' | 'stored_path' |
 	return job.status === 'done' && name ? { state: 'stored', path: typedJoin(folder, name) } : { state: 'pending' };
 }
 
-/** The end of a typed path to show under the player: its folder and file. */
-export function shortPath(path: string): string {
-	const parts = path.split(/[\\/]/).filter(Boolean);
-	return parts.slice(-2).join(path.includes('\\') ? '\\' : '/');
-}
-
 /**
  * Whether the page cannot use an address at all: an https page may not play
  * from plain http (mixed content), except from the loopback address, which

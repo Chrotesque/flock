@@ -14,7 +14,6 @@
 		playbackReason,
 		playerBox,
 		readVolume,
-		shortPath,
 		stepVolume,
 		storedProblem,
 		VOLUME_KEY,
@@ -35,7 +34,8 @@
 		poster = '',
 		upright = false,
 		duration = 0,
-		watch = null
+		watch = null,
+		onfile
 	}: {
 		/** The flock upload, '' for a video that went out some other way. */
 		job: string;
@@ -47,6 +47,8 @@
 		duration?: number;
 		/** Where else to watch it, for a video with no copy. */
 		watch?: { label: string; url: string } | null;
+		/** Told once the video is read: its length in seconds and the NAS copy's size (0 when it plays from elsewhere). */
+		onfile?: (file: { length: number; size: number }) => void;
 	} = $props();
 
 	type Phase =
@@ -277,6 +279,7 @@
 		if (!video) return;
 		length = Number.isFinite(video.duration) ? video.duration : 0;
 		if (video.videoWidth && video.videoHeight) ratio = video.videoWidth / video.videoHeight;
+		onfile?.({ length, size: phase.kind === 'ready' && phase.from === 'nas' ? phase.size : 0 });
 	}
 
 	function onProgress() {
@@ -494,16 +497,9 @@
 		{/if}
 	</div>
 
-	{#if phase.kind === 'ready'}
-		<p class="src" title={phase.from === 'nas' ? phase.path : phase.note}>
-			{#if phase.from === 'nas'}
-				<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" class="line"
-					><path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3.1l1.5 1.6h5.4c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z" /></svg
-				>
-				<span class="path">{shortPath(phase.path)}</span>
-			{:else}
-				<span>Stored in flock</span>
-			{/if}
+	{#if phase.kind === 'ready' && phase.from === 'flock'}
+		<p class="src" title={phase.note}>
+			<span>Stored in flock</span>
 			{#if phase.size > 0}<span class="size">· {formatBytes(phase.size)}</span>{/if}
 		</p>
 	{/if}
@@ -1045,19 +1041,6 @@
 		margin: 7px 0 0;
 		font-size: 11.5px;
 		color: var(--text-faint);
-	}
-
-	.src svg {
-		flex: none;
-	}
-
-	.path {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-family: var(--mono);
-		font-size: 11px;
-		color: var(--text-dim);
 	}
 
 	.size {
