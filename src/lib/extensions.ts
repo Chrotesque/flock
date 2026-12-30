@@ -179,6 +179,8 @@ export interface VideoNote {
 export interface Extension {
 	/** Its name in Settings → Extensions' list, and its settings' heading. */
 	title: string;
+	/** Its own version, MAJOR.FEATURE.ITERATION, behind its name in that list; it does not follow flock's. */
+	version?: string;
 	/** What it does, a sentence for that list. */
 	description?: string;
 	/**

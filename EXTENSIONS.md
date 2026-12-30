@@ -43,6 +43,7 @@ Everything but `title` is optional:
 | Field | What it brings |
 | --- | --- |
 | `description` | A sentence for the list in Settings |
+| `version` | Its own version, shown behind its name in that list |
 | `background` | What its part in the worker does, a few words; gives it the second switch, and a tab to hold it |
 | `start` | Runs when flock opens or the extension is switched on for the profile; return a function that undoes it |
 | `Settings` | A component with its settings, on a tab of its own |

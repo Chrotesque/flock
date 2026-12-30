@@ -38,7 +38,7 @@
 			{@const tab = tabOf(ext.id)}
 			<li class:off={!on}>
 				<div class="what">
-					<strong>{ext.title}</strong>
+					<strong>{ext.title}</strong>{#if ext.version}{' '}<span class="version">(v{ext.version})</span>{/if}
 					{#if ext.description}<p>{ext.description}</p>{/if}
 					{#if on && (!ext.background || extensionSwitches.background.isOn(ext.id))}
 						{#each ext.active?.() ?? [] as line (line)}<p class="now">{line}</p>{/each}
@@ -110,6 +110,11 @@
 	strong {
 		font-size: 13.5px;
 		font-weight: 620;
+	}
+
+	.version {
+		font-size: 12px;
+		color: var(--text-dim);
 	}
 
 	li p {

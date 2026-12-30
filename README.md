@@ -1020,7 +1020,7 @@ open the list over the page.
   replaces your profile's settings with another's; *Delete* removes a profile,
   whose browsers are then asked for one again. Copy and Delete take three
   presses.
-- *Extensions:* your own additions to flock. *Show for me* is your profile's
+- *Extensions:* your own additions to flock, each with its version. *Show for me* is your profile's
   own; one that also works in the background has a second switch for that, for
   everyone, at the bottom of its own tab. None come with flock; [EXTENSIONS.md](EXTENSIONS.md)
   shows how to write one.
