@@ -28,7 +28,6 @@
 	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
 	import { extensionCovers, extensionSeveralBrands, extensionVideoActions, extensionVideoNotes, type ActedVideo, type VideoAction } from '$lib/extensions';
-	import BrandPicker from './BrandPicker.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
@@ -2804,9 +2803,7 @@
 	<h1 class="hidden">Stats</h1>
 	<div class="toolbar">
 		<DashFilter bind:filter {counts} overridden={ratioView} />
-		{#if phone.current}
-			<BrandPicker compact />
-		{:else}
+		{#if !phone.current}
 			<button class="monthsbtn" title="Month over month" onclick={() => (monthsOpen = true)}>
 				<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
 					<path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
@@ -5978,7 +5975,7 @@
 		.page {
 			padding-top: 12px;
 		}
-		/* The toolbar: the filter's funnel, one brand button, then the status and Refresh at the right. */
+		/* The toolbar: the filter's funnel, then the status and Refresh at the right. */
 		.toolbar {
 			flex-wrap: nowrap;
 			gap: 8px;
