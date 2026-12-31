@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-31T18:06:48+01:00', version: '0.31.7', line: 'Added: Phone > Auto-Insta' },
+	{ at: '2026-12-31T18:03:27+01:00', version: '0.31.7', line: 'Added: Planner > Released' },
 	{ at: '2026-12-31T17:31:03+01:00', version: '0.31.6', line: 'Added: Phone > Settings' },
 	{ at: '2026-12-31T17:31:03+01:00', version: '0.31.6', line: 'Changed: Phone > Bottom Bar' },
 	{ at: '2026-12-31T17:18:00+01:00', version: '0.31.5', line: 'Added: TikTok > Skip Preview' },
