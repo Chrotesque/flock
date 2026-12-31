@@ -36,7 +36,7 @@
 {#if chosen}
 	<p class="note">
 		<span class="dot" style:background={colourHex(chosen.colour)} aria-hidden="true"></span>
-		{chosen.description || 'Compared with the brand’s other videos on the Dashboard.'}
+		{chosen.description || 'Compared with the brand’s other videos in Stats.'}
 	</p>
 	{#if chosen.status !== 'active'}
 		<p class="note warn">This test is completed: the video stays in it, but no new one joins.</p>

@@ -2407,7 +2407,7 @@ export async function replaceReel(o: {
 	});
 	const target = targets.find((t) => t.remote_url === o.oldUrl) ?? (targets.length === 1 ? targets[0] : undefined);
 	if (!target) throw new Error('The upload no longer has that post.');
-	if (target.remote_url !== o.oldUrl) throw new Error('The upload’s post changed since the Dashboard read it. Refresh and try again.');
+	if (target.remote_url !== o.oldUrl) throw new Error('The upload’s post changed since Stats read it. Refresh and try again.');
 	const at = new Date().toISOString();
 	if (o.oldPostId) {
 		const stored = readReplaced((await findSetting(REPLACED_KEY))?.value);

@@ -28,7 +28,7 @@
 
 	async function finish(answer: ReturnType<typeof readReturn>) {
 		if (answer.kind === 'none') {
-			shown = { kind: 'failed', text: 'TikTok sent nothing back. Start the sign-in again from the Dashboard.' };
+			shown = { kind: 'failed', text: 'TikTok sent nothing back. Start the sign-in again from Stats.' };
 			return;
 		}
 		try {
@@ -38,7 +38,7 @@
 			if (!handed) {
 				shown = {
 					kind: 'failed',
-					text: 'No sign-in was waiting for this (it may have run out). Start it again from the Dashboard.'
+					text: 'No sign-in was waiting for this (it may have run out). Start it again from Stats.'
 				};
 				return;
 			}
@@ -57,7 +57,7 @@
 				return;
 			}
 			if (row?.status === 'failed' || row?.status === 'expired') {
-				shown = { kind: 'failed', text: row.error || 'The sign-in ran out. Start it again from the Dashboard.' };
+				shown = { kind: 'failed', text: row.error || 'The sign-in ran out. Start it again from Stats.' };
 				return;
 			}
 		}
@@ -74,7 +74,7 @@
 			</div>
 			<p role="status">{shown.text}</p>
 			{#if shown.kind !== 'working'}
-				<a class="btn" href="{base}/dashboard">Back to the Dashboard</a>
+				<a class="btn" href="{base}/dashboard">Back to Stats</a>
 			{/if}
 		</div>
 	</div>

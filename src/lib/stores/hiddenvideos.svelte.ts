@@ -58,7 +58,7 @@ class HiddenVideos {
 			this.#own = true;
 			this.error = '';
 			const where = posts.map((p) => PLATFORMS[p.platform].label).join(', ');
-			logAction('upload', on ? 'Hid on the Dashboard' : 'Shown on the Dashboard again', `${title} (${where})`);
+			logAction('upload', on ? 'Hid in Stats' : 'Shown in Stats again', `${title} (${where})`);
 			return true;
 		} catch (err) {
 			this.marks = before;

@@ -1642,10 +1642,10 @@
 		const r = row.release;
 		const all = Object.keys(r.posts).length;
 		const where = row.posts.map((p) => PLATFORMS[p.platform].label).join(' and ');
-		if (r.hidden) return `Hidden — show it on the Dashboard again${row.posts.length < all ? ` (on ${where}, the platforms in view)` : ''}`;
+		if (r.hidden) return `Hidden — show it in Stats again${row.posts.length < all ? ` (on ${where}, the platforms in view)` : ''}`;
 		return row.posts.length < all
-			? `Hide its ${where} post from the Dashboard — only the platforms in view; the rest stays`
-			: 'Hide this video from the Dashboard: from the list, the totals, the stat boxes and the usual';
+			? `Hide its ${where} post from Stats — only the platforms in view; the rest stays`
+			: 'Hide this video from Stats: from the list, the totals, the stat boxes and the usual';
 	}
 
 	const totals = $derived.by(() => {
@@ -2798,7 +2798,7 @@
 <div class="page" class:old={outdated}>
 	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt} {now} updating={loading} />
 	<!-- One row: what is looked at, for which brand, as which accounts — and when each was read. -->
-	<h1 class="hidden">Dashboard</h1>
+	<h1 class="hidden">Stats</h1>
 	<div class="toolbar">
 		<DashFilter bind:filter {counts} overridden={ratioView} />
 		{#if phone.current}
@@ -3134,8 +3134,8 @@
 								<button
 									class="boxtool"
 									type="button"
-									aria-label="Take {boxName(b)} off the Dashboard"
-									title="Take it off the Dashboard (it stays among the stat boxes)"
+									aria-label="Take {boxName(b)} off Stats"
+									title="Take it off Stats (it stays among the stat boxes)"
 									onclick={() => setLayout(unplaceBox(layout, b.id))}
 								>
 									<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
@@ -3165,7 +3165,7 @@
 					{#if picking}
 						<div class="boxpicker" class:rightward={pickRight} role="menu" aria-label="Stat boxes to add" tabindex="-1" onkeydown={onPickerKey}>
 							{#if unplaced.length === 0}
-								<p class="pickempty">Every stat box is on the Dashboard already.</p>
+								<p class="pickempty">Every stat box is in Stats already.</p>
 							{/if}
 							{#each unplaced as b (b.id)}
 								{@const room = fits(b)}

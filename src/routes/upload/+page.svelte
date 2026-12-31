@@ -892,7 +892,7 @@
 				{#if edited.newVideo}
 					<p class="caveat">
 						The new video went in as an upload of its own. The old one stays stored on the NAS until it is deleted
-						under Dashboard → Stored on the NAS.
+						under Stats → Stored on the NAS.
 					</p>
 				{/if}
 				<div class="resultbuttons">

@@ -265,8 +265,8 @@
 	<div class="library">
 		<div class="libhead">
 			<p class="lead">
-				Every stat box anyone made, shared by every profile. Place them on the Dashboard in its Edit mode, for each brand on its own; what
-				each counts is set here, and never by the Dashboard's filter.
+				Every stat box anyone made, shared by every profile. Place them in Stats, in its Edit mode, for each brand on its own; what
+				each counts is set here, and never by the filter there.
 			</p>
 			<button class="btn btn-primary small" type="button" onclick={startNew} disabled={!me}>New stat box</button>
 		</div>
@@ -282,7 +282,7 @@
 						<span class="by" class:flock={isFlockBox(b)} class:own={b.creator === me?.id}
 							>{b.creator === me?.id ? 'by you' : `by ${creatorWords(b, users.list)}`}</span
 						>
-						{#if onMine.has(b.id)}<span class="placed" title="On your Dashboard for the brand in view">on {brands.multiple ? `${brands.current?.name ?? "the brand"}'s` : "your"} Dashboard</span>{/if}
+						{#if onMine.has(b.id)}<span class="placed" title="In your Stats for the brand in view">in {brands.multiple ? `${brands.current?.name ?? "the brand"}'s` : "your"} Stats</span>{/if}
 					</div>
 					<p class="sum">{boxSummary(b)}</p>
 					<div class="acts">
@@ -294,7 +294,7 @@
 							<ConfirmButton
 								label="Delete"
 								danger
-								title="Deletes it for everyone, and takes it off every Dashboard"
+								title="Deletes it for everyone, and takes it off everyone's Stats"
 								onconfirm={() => remove(b)}
 							/>
 						{/if}
@@ -318,7 +318,7 @@
 					placeholder={suggestedName(draft)}
 					bind:value={draft.name}
 				/>
-				<span class="hint">What the Dashboard shows over it. Empty is “{suggestedName(draft)}”.</span>
+				<span class="hint">What Stats shows over it. Empty is “{suggestedName(draft)}”.</span>
 			</label>
 
 			<div class="field">
@@ -465,7 +465,7 @@
 						>
 					{/each}
 				</div>
-				<span class="hint">Public videos only; ones hidden on the Dashboard never count.</span>
+				<span class="hint">Public videos only; ones hidden in Stats never count.</span>
 			</div>
 
 			<div class="field">

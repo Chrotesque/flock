@@ -60,12 +60,12 @@ export function userSettingKey(area: UserArea, userId: string): string {
 
 /** What a profile has of its own, in words: the Profiles tab's list, and what a copy copies. */
 export const PERSONAL_WORDS = [
-	"The Dashboard's columns and the stat boxes on it",
+	'The columns and stat boxes in Stats',
 	'The To finish indicator, and the brands it follows',
 	'Extra time zones',
 	"Where the sidebar's brand selector sits",
-	'Format tests, and whether the Dashboard tints their videos',
-	'Videos hidden on the Dashboard',
+	'Format tests, and whether Stats tints their videos',
+	'Videos hidden in Stats',
 	'Which extensions show'
 ];
 

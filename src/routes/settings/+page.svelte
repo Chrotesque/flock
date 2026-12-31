@@ -276,7 +276,7 @@
 									</svg>
 								</span>
 								<span class="who">
-									<span class="name">Dashboard</span>
+									<span class="name">Stats</span>
 									<span class="sub">{shownCount} columns in the list</span>
 								</span>
 							</button>
@@ -521,8 +521,8 @@
 								onchange={(next) => general.setFormatTests(next)}
 							/>
 							<p class="otherhint">
-								Videos made differently on purpose, compared on the Dashboard with the brand's other videos — the
-								Dashboard's Format Test button, the Details step's box and the tinted rows. Off, every part of it is
+								Videos made differently on purpose, compared in Stats with the brand's other videos — the
+								Format Test button there, the Details step's box and the tinted rows. Off, every part of it is
 								hidden for your profile; the tests and the videos in them are kept.
 							</p>
 
@@ -537,17 +537,17 @@
 									</svg>
 								</span>
 								<div>
-									<h2>Dashboard</h2>
+									<h2>Stats</h2>
 									<p>
 										{dashTab === 'columns'
-											? "The columns of the Dashboard's list of videos: which are shown, and in what order. Your profile's alone; other profiles keep their own."
-											: 'The stat boxes over the list: what each counts. Every profile shares them; which are on your Dashboard is yours.'}
+											? "The columns of the list of videos in Stats: which are shown, and in what order. Your profile's alone; other profiles keep their own."
+											: 'The stat boxes over the list: what each counts. Every profile shares them; which are in your Stats is yours.'}
 									</p>
 								</div>
 							</div>
 						</header>
 
-						<div class="tabs" role="tablist" aria-label="Dashboard">
+						<div class="tabs" role="tablist" aria-label="Stats">
 							<button role="tab" aria-selected={dashTab === 'columns'} class:active={dashTab === 'columns'} onclick={() => (dashTab = 'columns')}
 								>Columns</button
 							>

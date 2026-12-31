@@ -94,7 +94,7 @@
 {/if}
 
 <p class="hint">
-	A profile is a person or a machine — whatever should have its own settings: the Dashboard's
+	A profile is a person or a machine — whatever should have its own settings: Stats'
 	columns, the To finish indicator, time zones, hidden videos and extensions. Brands, uploads and folders are
 	shared by everyone. The Log signs every change with the profile's name.
 </p>

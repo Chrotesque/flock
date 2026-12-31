@@ -198,8 +198,13 @@
 	const DASHBOARD_ICON =
 		'M5.1 3.5h3.8a1.6 1.6 0 0 1 1.6 1.6v6.3a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6V5.1a1.6 1.6 0 0 1 1.6-1.6ZM15.1 3.5h3.8a1.6 1.6 0 0 1 1.6 1.6v2.3a1.6 1.6 0 0 1-1.6 1.6h-3.8a1.6 1.6 0 0 1-1.6-1.6V5.1a1.6 1.6 0 0 1 1.6-1.6ZM5.1 16h3.8a1.6 1.6 0 0 1 1.6 1.6v1.3a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6v-1.3A1.6 1.6 0 0 1 5.1 16ZM15.1 12h3.8a1.6 1.6 0 0 1 1.6 1.6v5.3a1.6 1.6 0 0 1-1.6 1.6h-3.8a1.6 1.6 0 0 1-1.6-1.6v-5.3a1.6 1.6 0 0 1 1.6-1.6Z';
 
-	const links = [
-		{ href: '/dashboard', label: 'Dashboard', hint: 'Analytics & Dashboard', icon: DASHBOARD_ICON },
+	/** Bars of different heights: the numbers. */
+	const STATS_ICON = 'M5 20v-6.5M12 20V4M19 20v-9.5';
+
+	/** Without an `href` a page is still to come: named, greyed out and no link. */
+	const links: { href?: string; label: string; hint: string; icon: string }[] = [
+		{ label: 'Dashboard', hint: 'All at a glance', icon: DASHBOARD_ICON },
+		{ href: '/dashboard', label: 'Stats', hint: "Every video's numbers", icon: STATS_ICON },
 		{
 			href: '/upload',
 			label: 'Upload',
@@ -234,14 +239,9 @@
 	/** The pages with a layout for a phone, in its bar; an extension's says so itself (`phone`). */
 	const PHONE_PAGES = ['/dashboard', '/calendar', '/settings'];
 
-	/** Bars of different heights: the numbers. */
-	const STATS_ICON = 'M5 20v-6.5M12 20V4M19 20v-9.5';
 	const iconOf = (href: string) => [...links, ...utilities].find((link) => link.href === href)?.icon;
 
-	/**
-	 * A phone's bar. Dash is a page still to come, greyed out until then; the
-	 * Dashboard is called Stats here ahead of the wide layout's rename.
-	 */
+	/** A phone's bar. Dash is the Dashboard, a page still to come, greyed out until then. */
 	const phoneTabs = $derived<PhoneTab[]>([
 		{ label: 'Dash', icon: DASHBOARD_ICON },
 		{ label: 'Stats', href: `${base}/dashboard`, active: isActive('/dashboard'), icon: STATS_ICON },
@@ -334,22 +334,27 @@
 				<div class="picker"><BrandPicker /></div>
 			{/if}
 			<nav>
-				{#each links as link (link.href)}
-					<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)}>
-						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-							<path
-								d={link.icon}
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-						</svg>
-						<span class="text">
-							{link.label}
-							<em>{link.hint}</em>
-						</span>
-					</a>
+				{#snippet inLink(link: (typeof links)[number])}
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+						<path
+							d={link.icon}
+							stroke="currentColor"
+							stroke-width="1.7"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					<span class="text">
+						{link.label}
+						<em>{link.hint}</em>
+					</span>
+				{/snippet}
+				{#each links as link (link.label)}
+					{#if link.href}
+						<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)}>{@render inLink(link)}</a>
+					{:else}
+						<span class="navlink off" role="link" aria-disabled="true" title="Still to come">{@render inLink(link)}</span>
+					{/if}
 				{/each}
 			</nav>
 
@@ -854,8 +859,13 @@
 		transition: background 0.15s, color 0.15s;
 	}
 
-	/* The Dashboard link is a button: no chrome of its own. */
-	.navlink:hover {
+	/* A page still to come. */
+	.navlink.off {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.navlink:not(.off):hover {
 		background: var(--surface-2);
 		color: var(--text);
 	}

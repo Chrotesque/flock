@@ -16,7 +16,7 @@ its own text and its own release time for each platform.
   with Y" rules, applied when you confirm.
 - **See exactly what goes out** before anything is sent.
 - **Test a format.** Mark videos made differently on purpose as a format
-  test; the Dashboard compares them, at the same age, with as many made the
+  test; Stats compares them, at the same age, with as many made the
   usual way.
 - **Your PC can be off at release time.** The video and the schedule go to a
   PocketBase instance (on a NAS, say), and a worker publishes from there.
@@ -115,7 +115,7 @@ keeps running when no browser is open. It:
 - lists the watch and upload folders, copies videos from your PC to the
   network, and files finished videos into their NAS folder.
 - reads YouTube's, Instagram's, TikTok's and Facebook's numbers for the
-  Dashboard (followers included),
+  Stats page (followers included),
 - looks up the TikTok accounts a caption @mentions, so the compose screen
   shows whose each one is before it goes out, and
 - scores titles with vidIQ if you set that up.
@@ -155,7 +155,7 @@ Good to know:
 - **Playlists need a broader permission.** Connect with
   `pnpm worker:auth --with-playlists` to have videos added to playlists.
   Without it they are skipped, and the Review step says so.
-- **Subscribers per video** and the Dashboard's YouTube **skip rate** (plays
+- **Subscribers per video** and Stats' YouTube **skip rate** (plays
   that never became an engaged view) come from YouTube Analytics, about two
   days late. A channel connected before flock asked for Analytics (0.16.40)
   keeps flock's own subscriber estimate and shows no YouTube skip rate until it
@@ -163,12 +163,12 @@ Good to know:
 - **Covers need a verified channel** (youtube.com/verify). An upload with a cover
   waits for YouTube to finish processing before the cover is set. What YouTube did
   not take, *To finish* in the sidebar lists with a link to the video in Studio.
-- **Stats cost API quota.** The Dashboard's YouTube numbers come from the
+- **Stats cost API quota.** The YouTube numbers in Stats come from the
   newest 50 videos, read every 30 seconds, and each channel's subscriber count,
   read every 10 minutes: under half of the 10,000 units a day. Uploads have
   their own allowance of 100 a day; the units also pay for playlist adds, renames
   and Calendar edits. At 8,000 units the automatic reads stop until the quota
-  resets (Refresh on the Dashboard still reads until 9,000), so the last 1,000
+  resets (Refresh in Stats still reads until 9,000), so the last 1,000
   are always left for those. `statsSeconds`, `statsVideos`, `statsBudget` and
   `statsCeiling` in the config adjust it.
 
@@ -200,9 +200,9 @@ pnpm worker:auth --tiktok
 - If the browser lands on a page that does not load, paste that page's address
   into the terminal.
 - `pnpm worker:tiktok` shows who each account posts as, which audiences it
-  offers and whether the Dashboard reads its numbers.
+  offers and whether Stats reads its numbers.
 
-**TikTok on the Dashboard** (optional): add the **Display API** to the app and
+**TikTok in Stats** (optional): add the **Display API** to the app and
 tick `video.list` and `user.info.stats` too — on a live app that is a
 portal revision TikTok reviews; a sandbox can grant them straight away. Then
 sign each account in again with them:
@@ -215,7 +215,7 @@ The worker then reads the account's newest public videos (views, likes,
 comments, shares) and its follower count every 10 minutes into PocketBase's
 `post_stats` (`ttStatsPosts`, `ttStatsSeconds`; 0 turns it off), and links
 each post flock made to its video. Without `--with-stats` the sign-in asks for
-posting only, and TikTok shows no videos on the Dashboard.
+posting only, and TikTok shows no videos in Stats.
 
 To try it on a sandbox without touching your running worker's config:
 `pnpm tiktok:demo init` writes `worker/.worker-config.demo.json` (TikTok key,
@@ -225,7 +225,7 @@ tiktok:demo sign-in` signs a sandbox target user in with the reading scopes,
 and `pnpm tiktok:demo read` reads its videos and followers once. A brand whose
 TikTok account has the same handle shows them.
 
-**Signing in from flock's page.** The Dashboard's info button (ⓘ) turns red
+**Signing in from flock's page.** The info button (ⓘ) in Stats turns red
 while a brand's TikTok account cannot be read, and its popup has *Continue
 with TikTok*. TikTok sends the browser back to flock's `/connect/tiktok` page,
 which has to be registered on the app as a redirect URI (on flock's website:
@@ -304,7 +304,7 @@ The worker keeps each Page's own token, which does not expire.
 - **Reel views:** with `instagram_manage_insights` granted, the worker also
   reads each account's newest 100 posts, their views and each reel's skip rate
   every 10 minutes, into PocketBase's `post_stats` (`igStatsPosts`,
-  `igStatsSeconds`; 0 turns it off), and the Dashboard shows them.
+  `igStatsSeconds`; 0 turns it off), and Stats shows them.
 
 #### Trial reels and the Paid partnership label
 
@@ -334,7 +334,7 @@ Instagram app, or Instagram itself if it does well.
 To keep the storage free of charge, flock uploads nothing that would take the
 bucket past 8 GB, or past 10,000 requests in a month, and nothing at all when
 it cannot check. The post then fails and says why; a trial never goes out as a
-normal reel instead. Other reels do not use the storage. The Dashboard's info
+normal reel instead. Other reels do not use the storage. Stats' info
 button (ⓘ) shows what is used.
 
 ### Facebook
@@ -372,11 +372,11 @@ Then choose each brand's Page in Settings → *Brands*.
   post's entry in the Log says why, and *To finish* warns of it.
 - **Reel numbers:** the worker reads each Page's newest 100 reels every 10
   minutes — every reel on the Page, including the ones Instagram shares there —
-  with their likes and comments, for the Dashboard (`fbStatsPosts`,
+  with their likes and comments, for Stats (`fbStatsPosts`,
   `fbStatsSeconds`; 0 turns it off). Their **views** need one more permission,
   `read_insights`: add it in the Graph API Explorer and run the setup again
   (`pnpm worker:auth --instagram --token`, or `--facebook --token` if you
-  listed your Pages that way). Until then the Dashboard says the views are not
+  listed your Pages that way). Until then Stats says the views are not
   read.
 
 ### vidIQ (optional)
@@ -489,7 +489,7 @@ create a container from `node:24-alpine` with:
 - for TikTok cover images, static Linux `ffmpeg` and `ffprobe` binaries in
   the config folder, executable by the container's user (`chmod 755`). Not
   `apk add`: it needs root, which `--user` takes away;
-- for the Dashboard's player: port 8790 mapped, `FLOCK_PREVIEW_HOST=0.0.0.0`,
+- for the player in Stats: port 8790 mapped, `FLOCK_PREVIEW_HOST=0.0.0.0`,
   an https address in front of that port (Tailscale Serve, for example — the
   page is https, so the browser will not play from plain http), and
   `FLOCK_PREVIEW_URL` set to that address.
@@ -517,7 +517,7 @@ Then restart the container.
 **Pick a profile.** Nothing can be uploaded or changed until this browser is
 on one: the Log signs every change with the profile's name. There are no
 logins — pick an existing profile or add one; a profile can be a person or a
-machine. Each has its own Dashboard columns, *To finish* Indicator, time zones
+machine. Each has its own columns in Stats, *To finish* Indicator, time zones
 and hidden videos, while brands, uploads and folders are shared by everyone.
 Opening flock from another address counts as another browser.
 
@@ -715,7 +715,8 @@ all of them). Click it to reload. It waits while a video is
 uploading, and asks for a second click when an upload being composed would
 be lost.
 
-**Dashboard** is the page flock opens on. For the brand picked in the sidebar it
+**Stats** is the page flock opens on. *Dashboard*, above it in the sidebar, is greyed
+out until it has a page. For the brand picked in the sidebar it
 shows what follows. *Month over month*, right of the filter, opens the brand's
 **months** (with several brands in view, one at a time):
 views, likes and comments in each whole month of the last year against the
@@ -872,14 +873,14 @@ TikTok's numbers are read once its accounts are signed in with
 When each platform was last read, and today's YouTube quota, sit behind the
 ⓘ at the top right.
 
-**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard, the
+**On a phone** (a screen up to 640 pixels wide) flock is Stats, the
 Calendar, any page of an extension made for a phone and a short Settings page.
-The bar along the bottom switches between them; the Dashboard is called *Stats*
-there, and *Dash* is greyed out until it has a page. Tapping the page you are on
+The bar along the bottom switches between them; *Dash*
+is greyed out until it has a page. Tapping the page you are on
 goes back to its start. flock asks for a profile as it opens while the browser has
 none, and a pink dot on *Settings* says that a newer flock is out.
 
-- *Dashboard*: the filter is the funnel, the brand one button. A row is the
+- *Stats*: the filter is the funnel, the brand one button. A row is the
   project (the title for a video that has none) over its release, the
   platforms it is on, followers, views, likes and comments, which turn pink once
   there are any. Tap a total for each platform's part. Each column has an icon
@@ -905,7 +906,7 @@ current hour is marked in pink; hover a box to read every post of that upload,
 with its project beside the date. Behind a platform's name a green $ says the
 post is marked as paid for and, for a brand with trial reels, a blue hourglass that
 the reel is a trial; a grey one says it is not. The last line names the format it tests,
-*Standard* for none. Like the Dashboard it opens on what
+*Standard* for none. Like Stats it opens on what
 your last visit showed while it reads the schedule afresh; *Edit* waits for that.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
 to move that platform's post, or a box's grip (its left edge; none on an upload that is
@@ -1032,7 +1033,7 @@ open the list over the page.
 - *Brands:* add, rename, order and delete brands, and pick each brand's
   accounts. Deleting a brand keeps its uploads, and anything queued still goes
   out. Also where the sidebar shows the *Brand* menu, for your profile.
-- *Dashboard:* the columns of the Dashboard's list of videos. Drag them into
+- *Stats:* the columns of its list of videos. Drag them into
   order in the preview, or move them one place at a time below it, and untick
   any you do not want. The thumbnail and the title always lead.
 - *Other:* YouTube's official branding, whether the *To finish* Indicator

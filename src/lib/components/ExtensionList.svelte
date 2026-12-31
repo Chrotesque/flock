@@ -20,7 +20,7 @@
 {#if installedExtensions.length === 0}
 	<p class="hint">
 		None in this build. An extension is a file in the <code>src/extensions/</code> folder of the flock
-		you build yourself: it can add settings, pages, Dashboard buttons and popups, and run in the
+		you build yourself: it can add settings, pages, buttons in Stats and popups, and run in the
 		worker. <a href={GUIDE} target="_blank" rel="noreferrer">How to write one ↗</a>
 	</p>
 {:else}

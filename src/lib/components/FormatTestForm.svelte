@@ -109,7 +109,7 @@
 				></button>
 			{/each}
 		</div>
-		<span class="hint">Its videos' rows on the Dashboard are washed in it.</span>
+		<span class="hint">Its videos' rows in Stats are washed in it.</span>
 	</div>
 	{#if error}<p class="err">Not saved: {error}</p>{/if}
 	<div class="actions">

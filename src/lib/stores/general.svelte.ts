@@ -213,7 +213,7 @@ class GeneralStore {
 		}
 
 		if (before.showFormatTests !== after.showFormatTests) {
-			logAction('settings', `${after.showFormatTests ? 'Showed' : 'Hid'} format tests on the Dashboard`);
+			logAction('settings', `${after.showFormatTests ? 'Showed' : 'Hid'} format tests in Stats`);
 		}
 
 		if (before.showTodo !== after.showTodo) {
@@ -232,7 +232,7 @@ class GeneralStore {
 
 		const columnsWere = columnWords(before.dashboardColumns);
 		const columnsNow = columnWords(after.dashboardColumns);
-		if (columnsWere !== columnsNow) logAction('settings', 'Changed the Dashboard columns', `${columnsWere} → ${columnsNow}`);
+		if (columnsWere !== columnsNow) logAction('settings', 'Changed the columns in Stats', `${columnsWere} → ${columnsNow}`);
 
 		const boxWords = (ids: string[]) => ids.map((id) => this.#boxNames[id] ?? id).join(', ') || 'none';
 		const boxKeys = new Set([...Object.keys(before.dashboardBoxes), ...Object.keys(after.dashboardBoxes)]);
@@ -241,7 +241,7 @@ class GeneralStore {
 			const boxesNow = boxWords(layoutFor(after.dashboardBoxes, key));
 			if (boxesWere === boxesNow) continue;
 			const whose = this.#boxScopes[key] ?? key;
-			logAction('settings', "Changed the Dashboard's stat boxes", `${whose}: ${boxesWere} → ${boxesNow}`);
+			logAction('settings', 'Changed the stat boxes in Stats', `${whose}: ${boxesWere} → ${boxesNow}`);
 		}
 
 		for (const key of ['watchFolders', 'projectFolders'] as const) this.#logFolders(key, before, after);
