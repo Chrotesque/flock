@@ -40,6 +40,7 @@ import type { ReelPlatform, ReelRow, Sample, YouTubeRow } from './releases';
 import { readSkipRate } from './releases';
 import { FOLLOWER_PREFIX, facebookFollows, readFollowerState, type FollowerState } from './followers';
 import { cleanName, readTitleRequest, type TitleRequest } from './retitle';
+import { readVideoChange, type Privacy, type VideoChange } from './videochanges';
 import type { PlayerJob } from './storedcopy';
 import type { SlotPost } from './takenhours';
 import { needsAsking, type TikTokHandle } from './tiktokmentions';
@@ -1659,6 +1660,96 @@ export function subscribeTitleRequests(onRow: (row: TitleRequest, action: string
 	const sub = pb.collection('title_requests').subscribe('*', (e) => onRow(readTitleRequest(e.record), e.action));
 	sub.catch(() => {});
 	return () => void sub.then((unsubscribe) => unsubscribe()).catch(() => {});
+}
+
+/* ---- private, public and covers from the Dashboard (videochanges.ts) ---- */
+
+/** The YouTube video to change, as the Dashboard knows it. */
+export interface ChangeAsk {
+	videoId: string;
+	account: string;
+	title: string;
+	/** The flock upload it came from; '' when it went out some other way. */
+	job: string;
+}
+
+async function requestChange(ask: ChangeAsk, fields: Record<string, string | File>, action: string): Promise<VideoChange> {
+	assertDeviceNamed();
+	const form = new FormData();
+	const all = { platform: 'youtube', video_id: ask.videoId, account: ask.account, title: ask.title.slice(0, 300), status: 'pending', device: deviceName(), job: ask.job, ...fields };
+	for (const [key, value] of Object.entries(all)) form.set(key, value);
+	let row: Record<string, unknown>;
+	try {
+		row = await pb.collection('video_changes').create(form);
+	} catch (err) {
+		if ((err as { status?: number }).status === 404) {
+			throw new Error('This PocketBase has no video_changes collection yet — run pnpm setup-pb.');
+		}
+		throw err;
+	}
+	logAction('upload', action, `"${ask.title}"`, { job: ask.job });
+	return readVideoChange(row);
+}
+
+/** Asks the worker to make a video on YouTube private or public. */
+export function requestPrivacy(ask: ChangeAsk, privacy: Privacy): Promise<VideoChange> {
+	return requestChange(ask, { kind: 'privacy', value: privacy }, `Asked to make it ${privacy} on YouTube`);
+}
+
+/** Asks the worker to put another cover on a video on YouTube. */
+export function requestCover(ask: ChangeAsk, file: File): Promise<VideoChange> {
+	return requestChange(ask, { kind: 'cover', file }, 'Asked for another cover on YouTube');
+}
+
+/** The changes asked for since `since` and every one of a video's visibility; null when they cannot be read. */
+export async function listRecentChanges(since: Date): Promise<VideoChange[] | null> {
+	try {
+		const rows = await pb.collection('video_changes').getFullList<Record<string, unknown>>({
+			filter: pb.filter("created >= {:since} || kind = 'privacy'", { since }),
+			sort: 'created'
+		});
+		return rows.map(readVideoChange);
+	} catch {
+		return null;
+	}
+}
+
+/** Every change made to these videos, by YouTube's own ids, oldest first; [] when they cannot be read. */
+export async function listChangesOf(ids: string[]): Promise<VideoChange[]> {
+	if (ids.length === 0) return [];
+	try {
+		const rows = await pb.collection('video_changes').getFullList<Record<string, unknown>>({
+			filter: ids.map((id) => pb.filter('video_id = {:id}', { id })).join(' || '),
+			sort: 'created'
+		});
+		return rows.map(readVideoChange);
+	} catch {
+		return [];
+	}
+}
+
+/** Each change as it is asked and as the worker answers it. Returns the unsubscribe. */
+export function subscribeVideoChanges(onRow: (row: VideoChange, action: string) => void): () => void {
+	const sub = pb.collection('video_changes').subscribe('*', (e) => onRow(readVideoChange(e.record), e.action));
+	sub.catch(() => {});
+	return () => void sub.then((unsubscribe) => unsubscribe()).catch(() => {});
+}
+
+/** The cover a video has on YouTube, as last read: a Short's upright one where YouTube gives it; '' for none. */
+export async function loadYouTubeCover(record: string): Promise<string> {
+	const row = (await pb.collection('video_stats').getOne(record, { fields: 'data.snippet.thumbnails' })) as unknown as {
+		data?: { snippet?: { thumbnails?: Record<string, { url?: string }> } };
+	};
+	const t = row.data?.snippet?.thumbnails ?? {};
+	return t.shortsAspectRatio?.url ?? t.maxres?.url ?? t.high?.url ?? t.medium?.url ?? '';
+}
+
+/** The YouTube cover an upload was made with: its address and how to fetch it; null when it had none. */
+export async function loadUploadCover(job: string): Promise<{ url: string; file: () => Promise<File | null> } | null> {
+	const row = await pb.collection('upload_jobs').getOne<UploadJob>(job).catch(() => null);
+	const stored = row?.thumbnail;
+	if (!row || typeof stored !== 'string' || !stored) return null;
+	return { url: pb.files.getURL(row, stored), file: () => loadJobImage(row, stored) };
 }
 
 /* ---- TikTok handles (tiktokmentions.ts, worker/tiktokhandles.mjs) ---- */

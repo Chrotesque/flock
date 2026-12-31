@@ -96,6 +96,8 @@ export interface YouTubeRow {
 	followers?: number | null;
 	/** Its plays that never became an engaged view, % (followers.ts youtubeSkipRate); null when not known. */
 	skipRate?: number | null;
+	/** Made private from flock after it was out (videochanges.ts). */
+	pulled?: boolean;
 }
 
 /** A `post_stats` row for a reel (Instagram's or Facebook's) or a TikTok video, slim. */
@@ -338,6 +340,8 @@ export interface Release {
 	kind: VideoKind;
 	/** YouTube's privacy; a reel on its own is public. */
 	privacy: string;
+	/** Its YouTube video was out and then made private from flock: it says so, and still counts. */
+	pulled?: boolean;
 	/** Seconds, as YouTube reports it; 0 when unknown. */
 	duration: number;
 	thumb: string;
@@ -476,7 +480,8 @@ export function buildUploads(
 			posts: { youtube: post },
 			links: { ...(jobs.get(job)?.links ?? {}), youtube: post.url },
 			job,
-			matched: ''
+			matched: '',
+			...(row.pulled && row.privacy === 'private' ? { pulled: true } : {})
 		};
 	});
 
@@ -614,6 +619,7 @@ export function mergeReleases(group: Release[], submission: string): Release {
 		thumb: sorted.find((r) => r.thumb)?.thumb ?? '',
 		duration: sorted.find((r) => r.duration)?.duration ?? 0,
 		privacy: sorted.some((r) => r.privacy === 'public') ? 'public' : first.privacy,
+		pulled: sorted.some((r) => r.pulled) || undefined,
 		posts,
 		links,
 		matched: 'job',
@@ -789,12 +795,17 @@ export function visibilityOf(release: Release, platforms: StatPlatform[]): strin
 	return platforms.includes('youtube') && release.posts.youtube ? release.privacy : 'public';
 }
 
+/** The visibility a release is listed and counted by: as shown, but one made private from flock goes on as it was. */
+export function countedAs(release: Release, platforms: StatPlatform[]): string {
+	return release.pulled ? 'public' : visibilityOf(release, platforms);
+}
+
 function onPlatforms(release: Release, platforms: StatPlatform[]): boolean {
 	return platforms.some((p) => release.posts[p]);
 }
 
 function visible(release: Release, filter: DashFilter): boolean {
-	const v = visibilityOf(release, filter.platforms);
+	const v = countedAs(release, filter.platforms);
 	return !(v === 'unlisted' && !filter.unlisted) && !(v === 'private' && !filter.private);
 }
 
@@ -832,7 +843,7 @@ export function filterCounts(releases: Release[], filter: DashFilter): FilterCou
 		}
 		if (onPlatforms(r, filter.platforms) && visible(r, filter)) out.kinds[r.kind] += 1;
 		if (onPlatforms(r, filter.platforms) && filter.kinds.includes(r.kind)) {
-			const v = visibilityOf(r, filter.platforms);
+			const v = countedAs(r, filter.platforms);
 			if (v === 'unlisted') out.unlisted += 1;
 			if (v === 'private') out.private += 1;
 		}
@@ -889,8 +900,10 @@ export function postsOn(release: Pick<Release, 'posts' | 'parts'>, platform: Sta
 export function peerGroups(releases: Release[]): Map<string, Post[]> {
 	const out = new Map<string, Post[]>();
 	for (const r of releases) {
-		if (r.privacy !== 'public' || r.hidden) continue;
+		if ((r.privacy !== 'public' && !r.pulled) || r.hidden) continue;
 		for (const p of STAT_PLATFORMS) {
+			// Nobody could watch it any more: its views stand still.
+			if (r.privacy !== 'public' && p === 'youtube') continue;
 			// A submission's posts one by one: their sum would raise the bar for a single video.
 			for (const post of postsOn(r, p)) {
 				if (post.trial) continue;
@@ -1145,7 +1158,7 @@ export function statsOfPeriod(
 		const posts = filter.platforms.map((p) => r.posts[p]).filter((p): p is Post => Boolean(p));
 		if (posts.length === 0) continue;
 		const first = Math.min(...posts.map((p) => p.at));
-		const out = visibilityOf(r, filter.platforms) === 'public' && first >= start && first <= end;
+		const out = countedAs(r, filter.platforms) === 'public' && first >= start && first <= end;
 		if (out) stats.released += 1;
 		for (const post of posts) {
 			const views = post.views ?? 0;
@@ -1236,7 +1249,7 @@ export function periodAverage(
 	let firstEver = Infinity;
 	for (const r of releases) {
 		const posts = filter.platforms.map((p) => r.posts[p]).filter((p): p is Post => Boolean(p));
-		if (posts.length === 0 || visibilityOf(r, filter.platforms) !== 'public') continue;
+		if (posts.length === 0 || countedAs(r, filter.platforms) !== 'public') continue;
 		const first = Math.min(...posts.map((p) => p.at));
 		firstEver = Math.min(firstEver, first);
 		if (first <= end && first >= rangeFrom) out.push({ first, posts });

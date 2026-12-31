@@ -4,9 +4,12 @@
 	import { makeTime } from '$lib/format';
 	import { HOURS_SHOWN, HOUR_MS, UNREAD_MS, UNREAD_SLOW_MS, hourOf, hourRows, laterViews, listedViews, releaseStamp, sharePercent, type ReadRun } from '$lib/hourviews';
 	import { type Post } from '$lib/releases';
-	import { listVideoRenames } from '$lib/repo';
+	import { listChangesOf, listVideoRenames } from '$lib/repo';
 	import type { TitleRequest } from '$lib/retitle';
 	import { titleRequests } from '$lib/stores/titlerequests.svelte';
+	import { videoChanges } from '$lib/stores/videochanges.svelte';
+	import { groupNotes, madeNotes, type MadeNote, type VideoChange } from '$lib/videochanges';
+	import HandIcon from './HandIcon.svelte';
 
 	/**
 	 * Under an opened row's curve, one matrix of the views gained in each of the
@@ -14,7 +17,8 @@
 	 * per video still up under its platform's heading (numbered oldest first when
 	 * a platform has several), with the way to the video and to everything the
 	 * platform reports about it over each. An hour in which flock renamed a video,
-	 * by hand or by an extension, says so at the right of its cell. Under them
+	 * gave it another cover or made it private or public says so at the right of
+	 * its cell, with a hand in front when it was not an extension. Under them
 	 * their sum, then what came after them.
 	 */
 	let {
@@ -52,9 +56,10 @@
 	const hours = $derived(Math.max(0, ...lanes.map((l) => l.rows.length)));
 	const known = $derived(lanes.some((l) => l.rows.some((r) => r.views !== null)));
 
-	/* ---- renames ---- */
+	/* ---- what was done to them ---- */
 
 	let stored = $state<TitleRequest[]>([]);
+	let storedChanges = $state<VideoChange[]>([]);
 	const ids = $derived(posts.map((p) => p.id).join(' '));
 	$effect(() => {
 		const wanted = ids.split(' ').filter(Boolean);
@@ -62,27 +67,17 @@
 		void listVideoRenames(wanted).then((list) => {
 			if (!gone) stored = list;
 		});
+		void listChangesOf(wanted).then((list) => {
+			if (!gone) storedChanges = list;
+		});
 		return () => {
 			gone = true;
 		};
 	});
 
-	interface Rename {
-		request: TitleRequest;
-		post: Post;
-		at: number;
-	}
-	/** Done ones, oldest first; those of the last day arrive live. */
-	const renames = $derived.by((): Rename[] => {
-		const byId = new Map([...stored, ...titleRequests.rows].map((r) => [r.id, r]));
-		return [...byId.values()]
-			.flatMap((request) => {
-				const post = posts.find((p) => p.platform === request.platform && p.id === request.video_id);
-				const at = Date.parse(request.updated.replace(' ', 'T'));
-				return post && request.status === 'done' && Number.isFinite(at) ? [{ request, post, at }] : [];
-			})
-			.sort((a, b) => a.at - b.at);
-	});
+	const byId = <T extends { id: string }>(...lists: T[][]) => [...new Map(lists.flat().map((r) => [r.id, r])).values()];
+	/** Oldest first; those of the last day arrive live. */
+	const made = $derived(madeNotes(byId(stored, titleRequests.rows), byId(storedChanges, videoChanges.rows)));
 
 	const clock = (ms: number) => makeTime(new Date(ms).getHours(), new Date(ms).getMinutes());
 	const num = (n: number) => n.toLocaleString();
@@ -95,18 +90,22 @@
 		return from + HOUR_MS > now ? `${when}, still running` : when;
 	}
 
-	/** A video's renames in an hour after its release; after the listed hours with `hour` null. */
-	const renamedIn = (post: Post, hour: number | null) =>
-		renames.filter((r) => r.post === post && (hour === null ? hourOf(post.at, r.at) > HOURS_SHOWN : hourOf(post.at, r.at) === hour));
-	const showLater = $derived(lanes.some((l) => (l.later?.views ?? 0) > 0 || renamedIn(l.post, null).length > 0));
+	/** What was done to a video in an hour after its release; after the listed hours with `hour` null. */
+	const madeIn = (post: Post, hour: number | null) =>
+		made.filter((n) => n.platform === post.platform && n.video === post.id && (hour === null ? hourOf(post.at, n.at) > HOURS_SHOWN : hourOf(post.at, n.at) === hour));
+	const showLater = $derived(lanes.some((l) => (l.later?.views ?? 0) > 0 || madeIn(l.post, null).length > 0));
 	const stamp = (at: number) => releaseStamp(at).slice(0, -3);
 </script>
 
-{#snippet renamed(list: Rename[], dated = false)}
+{#snippet notes(list: MadeNote[], dated = false)}
 	{#if list.length}
-		<em title={list.map((r) => `Renamed ${dated ? stamp(r.at) : clock(r.at)}: “${r.request.title}”`).join('\n')}
-			>renamed{list.length > 1 ? ` ×${list.length}` : ''}</em
-		>
+		<span class="notes">
+			{#each groupNotes(list) as g (`${g.word}:${g.byHand}`)}
+				<em title={g.notes.map((n) => `${dated ? stamp(n.at) : clock(n.at)}, ${n.byHand ? `by hand${n.by ? ` (${n.by})` : ''}` : 'automatic'}. ${n.words}`).join('\n')}
+					>{#if g.byHand}<HandIcon size={12} />{/if}{g.word}{g.notes.length > 1 ? ` ×${g.notes.length}` : ''}</em
+				>
+			{/each}
+		</span>
 	{/if}
 {/snippet}
 
@@ -160,7 +159,7 @@
 										<span class="sum" class:running={row.running} title={hourTitle(post.at, row.hour, row.views)}>
 											<i style:width="{Math.max(0, ((row.views ?? 0) / most) * 100)}%"></i>
 											<b>{row.views === null ? '—' : num(row.views)}</b>
-											{@render renamed(renamedIn(post, row.hour))}
+											{@render notes(madeIn(post, row.hour))}
 										</span>
 									{/if}
 								</td>
@@ -185,7 +184,7 @@
 											<b>{later.views === null ? '—' : `${later.views > 0 ? '+' : ''}${num(later.views)}`}</b>
 											{#if later.share !== null}<span class="share" title="Of all its views">({sharePercent(later.share)})</span>{/if}
 											<span class="more">in {num(later.hours)}h</span>
-											{@render renamed(renamedIn(post, null), true)}
+											{@render notes(madeIn(post, null), true)}
 										</span>
 									{/if}
 								</td>
@@ -409,9 +408,19 @@
 	}
 
 	/* Right-bound in its cell, over the bar. */
-	.sum em {
+	.notes {
 		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0 9px;
 		margin-left: auto;
+	}
+
+	.notes em {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		font-style: normal;
 		font-size: 11px;
 		white-space: nowrap;

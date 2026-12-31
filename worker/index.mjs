@@ -52,6 +52,8 @@ import {
 	refreshYouTubeChannels,
 	rescheduleYouTube,
 	retitleYouTube,
+	setYouTubeCover,
+	setYouTubePrivacy,
 	editYouTube,
 	youtubeChannels,
 	youtubeRelease
@@ -102,7 +104,7 @@ import { facebookStatsPass } from './fbstats.mjs';
 import { tiktokStatsPass, statsReach, videoIdOf } from './ttstats.mjs';
 import { hostBeat, signinPass } from './tiktoksignin.mjs';
 import { msUntil } from './upload.mjs';
-import { errorText } from './net.mjs';
+import { errorText, isNetworkError } from './net.mjs';
 import { startPreviewServer } from './preview.mjs';
 import { makeRemoteLog } from './remotelog.mjs';
 import { randomBytes } from 'node:crypto';
@@ -121,6 +123,8 @@ import { SYNC_PLATFORMS, movedHandle, movedLater, refusedHandle, rescheduleStep 
 import { releasedPatch, requestStep } from './requests.mjs';
 import { isPaused, pauseFor, pauseState, resume } from './pause.mjs';
 import { readTitleRequest } from './retitle.mjs';
+import { changeWords, privacyStats, readVideoChange } from './videochanges.mjs';
+import { withCoverRetries } from './coverretry.mjs';
 import { seedHandles, tiktokHandlePass } from './tiktokhandles.mjs';
 import { inJob } from './jobscope.mjs';
 
@@ -138,7 +142,8 @@ import { inJob } from './jobscope.mjs';
  * `publishReady` finishes a post another run left processed but unpublished
  * (orphans.mjs); `remove` deletes a post from the account it went out on, for
  * one moved to another brand (moves.mjs); `retitle` renames one that is out,
- * for the Dashboard (retitle.mjs). A platform whose credentials are missing is skipped with a
+ * for the Dashboard (retitle.mjs), `setPrivacy` and `setCover` change it for
+ * the same (videochanges.mjs). A platform whose credentials are missing is skipped with a
  * notice rather than failed: its rows wait in the queue for the day it is set
  * up.
  */
@@ -150,6 +155,8 @@ const ADAPTERS = {
 		releaseNow: releaseYouTubeNow,
 		reschedule: rescheduleYouTube,
 		retitle: retitleYouTube,
+		setPrivacy: setYouTubePrivacy,
+		setCover: setYouTubeCover,
 		retext: editYouTube,
 		release: youtubeRelease,
 		timing: 'now',
@@ -2311,6 +2318,95 @@ async function keepRenamed(pb, ask, done) {
 	await pb.updatePostStats(row.id, { caption: done.caption.slice(0, 2200), data: { ...data, description: done.caption } });
 }
 
+/* ---- private, public and covers asked for on the Dashboard (videochanges.mjs) ---- */
+
+let changesBusy = false;
+let changesOff = false;
+const changeSaid = new Set();
+
+/** Changes videos that are on YouTube already, as the Dashboard's row menu asked; as titlePass, on the slot tick. */
+async function changePass(pb, config) {
+	if (changesBusy || changesOff || dry || !hb.canPublish()) return;
+	changesBusy = true;
+	try {
+		let rows;
+		try {
+			rows = await pb.pendingVideoChanges();
+		} catch (err) {
+			// A PocketBase without the collection (setup-pb not run since).
+			if (!/ -> 404\b/.test(err.message)) throw err;
+			changesOff = true;
+			log('private, public and covers from the Dashboard are off: there is no video_changes collection — run pnpm setup-pb');
+			return;
+		}
+		for (const row of rows) {
+			if (!hb.canPublish()) break;
+			await inJob(row.job, () =>
+				changeOne(pb, config, row).catch((err) => log(`could not change ${row.platform} ${row.video_id}: ${err.message.split('\n')[0]}`))
+			);
+		}
+	} finally {
+		changesBusy = false;
+	}
+}
+
+async function changeOne(pb, config, row) {
+	const ask = readVideoChange(row);
+	const title = row.title || row.video_id;
+	if (ask.error) {
+		await pb.updateVideoChange(row.id, { status: 'failed', error: `Not changed: ${ask.error}.` });
+		log(`not changing "${title}": ${ask.error}`);
+		return;
+	}
+	const name = NAMES[ask.platform];
+	const words = changeWords(ask);
+	const adapter = ADAPTERS[ask.platform];
+	const act = ask.kind === 'cover' ? adapter?.setCover : adapter?.setPrivacy;
+	if (!act || !adapter.ready(config)) {
+		if (!changeSaid.has(row.id)) log(`${words.doing.toLowerCase()} for "${title}": ${name} is not set up here — waiting`);
+		changeSaid.add(row.id);
+		return;
+	}
+	changeSaid.delete(row.id);
+
+	try {
+		const done = await hb.track(
+			`${words.doing} on ${name}: "${title}"`,
+			async () => {
+				if (ask.kind === 'privacy') return act(config, ask.account, ask.videoId, ask.value);
+				const { error } = await withCoverRetries(async () => act(config, ask.account, ask.videoId, await pb.openChangeCover(row), log), {
+					retryable: (err) => isNetworkError(err) || err?.status === 429 || err?.status >= 500,
+					log
+				});
+				if (error) throw error;
+				return {};
+			},
+			{ publishing: true, job: row.job, platform: ask.platform }
+		);
+		if (ask.kind === 'privacy') {
+			const stats = await pb.videoStatsOf(ask.videoId).catch(() => null);
+			if (stats) {
+				await pb.updateVideoStats(stats.id, privacyStats(stats, ask.value)).catch((err) =>
+					log(`changed, but its stats row was not updated: ${err.message.split('\n')[0]}`)
+				);
+			}
+		}
+		// `before` is what YouTube had: one that was so already is no change to note.
+		await pb.updateVideoChange(row.id, { status: 'done', error: '', ...(done.before !== undefined ? { before: done.before } : {}) });
+		if (done.unchanged) {
+			log(`"${title}" was ${ask.value} on ${name} already`);
+			return;
+		}
+		log(`${words.done.toLowerCase()} on ${name}: "${title}"`);
+		pb.log(`${words.done} on ${name}`, `"${title}"`);
+	} catch (err) {
+		const why = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+		await pb.updateVideoChange(row.id, { status: 'failed', error: `${words.not}: ${why}`.slice(0, 2000) });
+		log(`${words.not.toLowerCase()} on ${name}: "${title}": ${why}`);
+		pb.log(`${words.not} on ${name}`, `"${title}": ${why}.`);
+	}
+}
+
 /**
  * The tray icon (tray.mjs), when this worker has one, and the warnings its
  * card was last told of.
@@ -2721,6 +2817,7 @@ async function main() {
 		await reschedulePass(pb, config);
 		await requestPass(pb, config);
 		await titlePass(pb, config);
+		await changePass(pb, config);
 		await pass(pb, config);
 		await slotPass(pb, config, { wait: true });
 		await archivePass(pb);
@@ -2942,6 +3039,7 @@ async function main() {
 		void reschedulePass(pb, config).catch((err) => log(`reschedule pass failed: ${err.message.split('\n')[0]}`));
 		void requestPass(pb, config).catch((err) => log(`request pass failed: ${err.message.split('\n')[0]}`));
 		void titlePass(pb, config).catch((err) => log(`rename pass failed: ${err.message.split('\n')[0]}`));
+		void changePass(pb, config).catch((err) => log(`video change pass failed: ${err.message.split('\n')[0]}`));
 		void archivePass(pb).catch((err) => log(`project rename failed: ${err.message.split('\n')[0]}`));
 		void nudgeMain(pb, config).catch(() => {});
 	};

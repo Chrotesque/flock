@@ -55,6 +55,7 @@ Everything but `title` is optional:
 | `pasteReader` | More keys to read from a pasted flock block |
 | `productWarnings` | Sentences to warn with before a project's name is changed on the Dashboard |
 | `videoActions` | Lines in the right-click menu of the Dashboard's videos, usable outside Edit mode; each is handed the video's brand, uploads and posts, and answers with a sentence and a page to open |
+| `covers` | Pictures kept for a video, offered when its YouTube cover is replaced on the Dashboard |
 | `detailsBoxes` | Boxes in the side column of Upload → Details, each for one platform; what they collect is kept in `draft.extras` under a key of their own |
 | `uploaded` | Runs for each upload right after it was written, handed its id, brand, platforms and `draft.extras`; answers with a sentence for the page, if any |
 | `videoNote` | A few words or small marks on a video's line on the Dashboard, with a tooltip; handed the video's brand and uploads and the time, and asked again as either changes |
@@ -102,6 +103,11 @@ export default {
 every piece of work: it is true while *Runs in the background* is on *and* this
 worker is the one doing the publishing. If something has to be finished after
 the extension is switched off, use its two halves, `enabled()` and `publishing()`.
+
+An extension that makes a video private or public, or changes its cover, writes a
+finished row to `video_changes` (`status` done, `device` starting with `auto-`),
+and signs its `title_requests` the same way: the Dashboard's hourly views then
+show the change as automatic, without the hand.
 
 Rebuild or redeploy the worker after a change (`pnpm build:worker` or
 `pnpm deploy:worker`).

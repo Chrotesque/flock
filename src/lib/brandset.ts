@@ -34,13 +34,16 @@ export function brandSet(
 	marks: HiddenPosts,
 	multiple: boolean,
 	/** Posts gone from their platforms (goneposts.ts), left out like hidden ones. */
-	gone: GonePosts = NONE_GONE
+	gone: GonePosts = NONE_GONE,
+	/** YouTube videos made private from flock (videochanges.ts), which go on counting. */
+	pulled: Set<string> = new Set()
 ): { releases: Release[]; followers: FollowerState[] } {
 	const states = data.followers;
 	const videos = data.videos.map((v) => ({
 		...v,
 		followers: creditedFollowers(stateOf(states, 'youtube', v.channelId), v.video_id, postTime(v.published_at)),
-		skipRate: youtubeSkipRate(engagedOf(states, v.video_id), v.views)
+		skipRate: youtubeSkipRate(engagedOf(states, v.video_id), v.views),
+		pulled: pulled.has(v.video_id)
 	}));
 	const reels = data.reels.map((r) =>
 		r.platform === 'instagram' || r.platform === 'tiktok'

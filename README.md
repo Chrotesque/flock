@@ -827,6 +827,17 @@ on the one before and red where it fell, the stronger the bigger the change;
   (51 units of the day's quota); on Facebook the caption's first line is the
   name and the rest of the caption stays. Instagram and TikTok are listed but
   cannot be ticked: neither lets an app change a post once it is out.
+- **Private or public, and another cover** (YouTube): in the same menu, *Make
+  private on YouTube* or *Make public on YouTube* asks for a second press, then
+  the worker does it within seconds (51 units). A video made private this way
+  stays in the list, marked *private*, and its views go on counting. *Replace
+  cover…* offers the later covers waiting for the video, the cover it was
+  uploaded with, or a picture of yours (JPEG or PNG, up to 10 MB; 50 units). A
+  scheduled video is released from the Calendar instead.
+- **What was done and when:** an opened row's *Views per hour* notes each
+  rename, new cover, and time it was made private or public in the hour it
+  happened. A small hand in front means someone did it, no hand that an
+  extension did.
 - **Hiding a video**, a test post say: in edit mode, right-click its row and
   pick *Hide*. It leaves the list, the totals, the periods and what counts as
   usual, for every browser; *Undo* in the pink banner brings the last one back.

@@ -21,6 +21,9 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-31T15:55:00+01:00', version: '0.31.0', line: 'Added: Row > Private, Public' },
+	{ at: '2026-12-31T15:55:00+01:00', version: '0.31.0', line: 'Added: Row > Replace Cover' },
+	{ at: '2026-12-31T15:55:00+01:00', version: '0.31.0', line: 'Added: Hourly Views > Hand' },
 	{ at: '2026-12-30T10:33:00+01:00', version: '0.30.8', line: 'Added: Extensions > Version' },
 	{ at: '2026-12-29T23:27:00+01:00', version: '0.30.7', line: 'Changed: Projects > Folded' },
 	{ at: '2026-12-29T22:08:27+01:00', version: '0.30.6', line: 'Changed: Planner > Used/Max' },

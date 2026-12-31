@@ -16,6 +16,8 @@
 		title?: string;
 		/** Usable outside Edit mode too. */
 		always?: boolean;
+		/** Asks first: the line says this until a second press, within two seconds. */
+		confirm?: string;
 		act: () => void;
 	}
 
@@ -28,6 +30,19 @@
 		close
 	}: { title: string; items: Item[]; editing: boolean; x: number; y: number; close: () => void } = $props();
 
+	let sure = $state('');
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	function press(item: Item) {
+		clearTimeout(timer);
+		if (item.confirm && sure !== item.label) {
+			sure = item.label;
+			timer = setTimeout(() => (sure = ''), 2000);
+			return;
+		}
+		close();
+		item.act();
+	}
+
 	let node = $state<HTMLElement | null>(null);
 	let width = $state(0);
 	let height = $state(0);
@@ -37,7 +52,7 @@
 	onMount(() => {
 		const back = document.activeElement as HTMLElement | null;
 		node?.focus({ preventScroll: true });
-		const press = (event: PointerEvent) => {
+		const pressed = (event: PointerEvent) => {
 			const target = event.target as HTMLElement;
 			if (!node?.contains(target) && !target.closest('.btn.edit')) close();
 		};
@@ -56,12 +71,13 @@
 				usable[at < 0 ? (step > 0 ? 0 : usable.length - 1) : (at + step + usable.length) % usable.length].focus();
 			}
 		};
-		window.addEventListener('pointerdown', press, true);
+		window.addEventListener('pointerdown', pressed, true);
 		window.addEventListener('keydown', key, true);
 		window.addEventListener('scroll', close, true);
 		window.addEventListener('resize', close);
 		return () => {
-			window.removeEventListener('pointerdown', press, true);
+			clearTimeout(timer);
+			window.removeEventListener('pointerdown', pressed, true);
 			window.removeEventListener('keydown', key, true);
 			window.removeEventListener('scroll', close, true);
 			window.removeEventListener('resize', close);
@@ -88,10 +104,8 @@
 			class:always={item.always}
 			disabled={!(editing || item.always) || Boolean(item.off)}
 			title={editing || item.always ? item.off || item.title : ''}
-			onclick={() => {
-				close();
-				item.act();
-			}}>{item.label}</button
+			class:sure={sure === item.label}
+			onclick={() => press(item)}>{sure === item.label ? item.confirm : item.label}</button
 		>
 	{/each}
 	{#if !editing}
@@ -142,6 +156,12 @@
 	button:focus-visible {
 		background: var(--accent-grad-soft);
 		outline: none;
+	}
+
+	button.sure,
+	button.sure:hover:not(:disabled) {
+		background: var(--pink);
+		color: #fff;
 	}
 
 	button:not(.always) + button.always {

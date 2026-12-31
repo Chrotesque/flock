@@ -148,6 +148,30 @@ export function makeClient(baseUrl) {
 			});
 		},
 
+		/** Changes to videos on YouTube asked for on the Dashboard and not done yet, oldest first (videochanges.mjs). */
+		async pendingVideoChanges() {
+			const filter = encodeURIComponent('status="pending"');
+			const res = await request(`/api/collections/video_changes/records?perPage=20&sort=created&filter=${filter}`);
+			return res.items ?? [];
+		},
+
+		async updateVideoChange(id, data) {
+			return request(`/api/collections/video_changes/records/${id}`, {
+				method: 'PATCH',
+				body: JSON.stringify(data)
+			});
+		},
+
+		/** The picture a change brings, as bytes. */
+		async openChangeCover(row) {
+			const res = await fetchOrExplain(`${baseUrl}/api/files/video_changes/${row.id}/${encodeURIComponent(row.file)}`);
+			if (!res.ok) throw new Error(`Cannot read the picture (${res.status})`);
+			return {
+				bytes: Buffer.from(await res.arrayBuffer()),
+				mimeType: res.headers.get('content-type') || 'image/jpeg'
+			};
+		},
+
 		/**
 		 * What the warning card looks at (alerts.mjs undelivered): posts that
 		 * failed since `since`, and every one still waiting, each with its job's

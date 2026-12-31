@@ -1033,3 +1033,22 @@ describe('trial reels', () => {
 		expect(out.find((r) => r.posts.youtube)?.posts.instagram?.id).toBe('n');
 	});
 });
+
+describe('a video made private from flock after it was out', () => {
+	const build = (extra: Partial<YouTubeRow>) => buildReleases([video('aaaaaaaaaaa', T0, { privacy: 'private', ...extra })], [reel('R1', T0 + 60_000)], []);
+	it('stays in the list and counts on, and says it is private', () => {
+		const [r] = build({ pulled: true });
+		expect(visibilityOf(r, DEFAULT_FILTER.platforms)).toBe('private');
+		expect(inView(r, DEFAULT_FILTER)).toBe(true);
+		expect(filterCounts([r], DEFAULT_FILTER).private).toBe(0);
+		expect(periodStats([r], DEFAULT_FILTER, new Date(T0 + D)).at(-1)!.released).toBe(1);
+	});
+	it('leaves its YouTube views out of what is usual, not its reel', () => {
+		const groups = peerGroups(build({ pulled: true }));
+		expect([...groups.keys()]).toEqual(['instagram:short']);
+	});
+	it('any other private video stays out, and one public again is as any', () => {
+		expect(inView(build({})[0], DEFAULT_FILTER)).toBe(false);
+		expect(build({ privacy: 'public', pulled: true })[0].pulled).toBeUndefined();
+	});
+});

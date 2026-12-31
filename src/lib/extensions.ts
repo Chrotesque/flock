@@ -163,6 +163,18 @@ export interface VideoAction {
 	act: (video: ActedVideo) => Promise<{ ok: boolean; message: string; open?: { label: string; href: string } }>;
 }
 
+/** A picture an extension keeps to be a video's cover, offered in the Dashboard's *Replace cover…*. */
+export interface WaitingCover {
+	id: string;
+	/** Its address, small. */
+	url: string;
+	/** It was the video's cover once. */
+	used: boolean;
+	file: () => Promise<File | null>;
+	/** Told once it was asked for (true), and again if YouTube refused it (false). */
+	use: (used: boolean) => Promise<void>;
+}
+
 /** What an extension says on a Dashboard row (`videoNote`). */
 export interface VideoNote {
 	/** A small filled mark in front: its path and the viewBox that is drawn in. */
@@ -216,6 +228,8 @@ export interface Extension {
 	productWarnings?: (change: ProductChange) => Promise<string[]>;
 	/** Lines of its own in the right-click menu of the Dashboard's videos (see VideoAction). */
 	videoActions?: VideoAction[];
+	/** Pictures it keeps for a video on YouTube, to choose from when its cover is replaced on the Dashboard. Read reactively. */
+	covers?: (video: ActedVideo) => WaitingCover[];
 	/** Boxes of its own on Upload → Details (see DetailsBox). */
 	detailsBoxes?: DetailsBox[];
 	/** Run for each upload right after it was written; the upload stands whatever comes of this. Hands back a sentence for the page, if any. */
@@ -323,6 +337,11 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 /** The extensions' lines for a Dashboard row's menu. */
 export function extensionVideoActions(): VideoAction[] {
 	return activeExtensions().flatMap((ext) => ext.videoActions ?? []);
+}
+
+/** The pictures the extensions keep for a video's cover. */
+export function extensionCovers(video: ActedVideo): WaitingCover[] {
+	return activeExtensions().flatMap((ext) => ext.covers?.(video) ?? []);
 }
 
 /** The extensions' boxes on Upload → Details for the platform composed. */

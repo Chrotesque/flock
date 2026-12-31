@@ -10,6 +10,7 @@
 	import ViewsCurve from './ViewsCurve.svelte';
 	import RenameDialog from './RenameDialog.svelte';
 	import RowMenu from './RowMenu.svelte';
+	import CoverDialog from './CoverDialog.svelte';
 	import CommentDialog from './CommentDialog.svelte';
 	import ProductDialog from './ProductDialog.svelte';
 	import CommentIcon from './CommentIcon.svelte';
@@ -25,7 +26,7 @@
 	import { isOld } from '$lib/pagecache';
 	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
-	import { extensionSeveralBrands, extensionVideoActions, extensionVideoNotes, type ActedVideo, type VideoAction } from '$lib/extensions';
+	import { extensionCovers, extensionSeveralBrands, extensionVideoActions, extensionVideoNotes, type ActedVideo, type VideoAction } from '$lib/extensions';
 	import BrandPicker from './BrandPicker.svelte';
 	import { general } from '$lib/stores/general.svelte';
 	import { jestrCampaigns } from '$lib/stores/jestrcampaigns.svelte';
@@ -46,6 +47,9 @@
 	import FormatTestOverview from './FormatTestOverview.svelte';
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
+	import { videoChanges } from '$lib/stores/videochanges.svelte';
+	import { changeNotes, privacyOffers, type VideoChange } from '$lib/videochanges';
+	import type { ChangeAsk } from '$lib/repo';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { sizeWords } from '$lib/trialreel';
 	import { storageUsage } from '$lib/stores/storageusage.svelte';
@@ -148,6 +152,7 @@
 		joinSubmissions,
 		linkKey,
 		postsOn,
+		youtubeId,
 		peerGroups,
 		inTimeframe,
 		timeframeWords,
@@ -280,7 +285,8 @@
 		dashData.videos.map((v) => ({
 			...v,
 			followers: creditedFollowers(stateOf(followerStates, 'youtube', v.channelId), v.video_id, postTime(v.published_at)),
-			skipRate: youtubeSkipRate(engagedOf(followerStates, v.video_id), v.views)
+			skipRate: youtubeSkipRate(engagedOf(followerStates, v.video_id), v.views),
+			pulled: videoChanges.pulled.has(v.video_id)
 		}))
 	);
 	const reels = $derived(
@@ -414,6 +420,8 @@
 		const stopBoxes = statBoxes.subscribe();
 		void titleRequests.load();
 		const stopRenames = titleRequests.subscribe();
+		void videoChanges.load();
+		const stopChanges = videoChanges.subscribe();
 		const stopReels = subscribeReels((reel, action) => {
 			dashData.putReel(reel, action);
 			if (action !== 'delete') baseIfNew(`${reel.platform}:${reel.id}`, reel);
@@ -439,6 +447,7 @@
 			stopTests();
 			stopBoxes();
 			stopRenames();
+			stopChanges();
 			stopReels();
 			stopTargets();
 		};
@@ -666,7 +675,7 @@
 	// Ratio View's usual: each platform's middle rate over the public videos in the
 	// list with enough views — never a hidden one, as for the views' usual.
 	const usuals = $derived.by(() => {
-		const counted = inViewList.filter((r) => !r.hidden && r.privacy === 'public');
+		const counted = inViewList.filter((r) => !r.hidden && (r.privacy === 'public' || r.pulled));
 		return Object.fromEntries(
 			STAT_PLATFORMS.map((p) => [p, usualOf(counted.flatMap((r) => postsOn(r, p)).filter((post) => !post.trial))])
 		) as Record<StatPlatform, Usual>;
@@ -1275,6 +1284,7 @@
 		if (editing) {
 			editing = false;
 			renaming = null;
+			covering = null;
 			commenting = null;
 			naming = null;
 			lastHidden = null;
@@ -1298,6 +1308,70 @@
 	function openRename(r: Release) {
 		renaming = { release: r, choices: renameChoices(r, videos, reels) };
 	}
+
+	/* Private, public and covers (videochanges.ts), for a row or line with one YouTube video. */
+
+	/** The video whose cover is being replaced. */
+	let covering = $state<{ ask: ChangeAsk; record: string; upright: boolean; acted: ActedVideo } | null>(null);
+
+	function youtubeItems(row: Row) {
+		const r = row.release;
+		const list = postsOn(r, 'youtube');
+		if (list.length === 0) return [];
+		const post = list[0];
+		const video = videos.find((v) => v.id === post.record);
+		const target = dashData.targets.find((t) => t.platform === 'youtube' && t.remote_url && youtubeId(t.remote_url) === post.id);
+		const off = r.gone
+			? 'Gone from YouTube'
+			: list.length > 1
+				? 'Several YouTube videos: right-click the one meant, on its own line'
+				: video
+					? ''
+					: 'flock has not read this video yet';
+		const privacy = video?.privacy ?? '';
+		// The post stays `scheduled` in flock once YouTube has put it out.
+		const held = privacy === 'private' && target?.status === 'scheduled' && postTime(target.scheduled_at) > now ? 'Scheduled: release it from the Calendar' : '';
+		const pending = (kind: VideoChange['kind']) =>
+			videoChanges.rows.some((c) => c.video_id === post.id && c.kind === kind && c.status === 'pending') ? 'Waiting for the worker' : '';
+		const ask: ChangeAsk = { videoId: post.id, account: video?.channelId ?? '', title: video?.title || r.title, job: target?.job ?? '' };
+		return [
+			...privacyOffers(privacy || 'public').map((to) => ({
+				label: `Make ${to} on YouTube`,
+				confirm: `Make it ${to}? Press again`,
+				off: off || held || pending('privacy'),
+				title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
+				act: () => void setPrivacy(ask, to)
+			})),
+			{
+				label: 'Replace cover…',
+				off: off || pending('cover'),
+				title: 'On YouTube: a later cover, the one from the upload or a new picture',
+				act: () => {
+					const acted = actedVideo(row);
+					covering = {
+						ask,
+						record: post.record,
+						upright: r.kind === 'short',
+						// Only this video's own upload, where a submission has several.
+						acted: { ...acted, uploads: ask.job ? [{ job: ask.job, product: '', titles: [ask.title] }] : [], posts: [{ platform: 'youtube', id: post.id }] }
+					};
+				}
+			}
+		];
+	}
+
+	async function setPrivacy(ask: ChangeAsk, to: 'private' | 'public') {
+		try {
+			await videoChanges.setPrivacy(ask, to);
+		} catch (err) {
+			clearTimeout(answerTimer);
+			answer = { ok: false, message: `Not asked: ${err instanceof Error ? err.message : String(err)}` };
+			answerTimer = setTimeout(() => (answer = null), 10_000);
+		}
+	}
+
+	/** What a change waiting or refused is called on a row. */
+	const changeWord = (c: VideoChange) => (c.kind === 'cover' ? 'new cover' : `made ${c.value}`);
 
 	/** The video being commented on. */
 	let commenting = $state<{ title: string; keys: string[] } | null>(null);
@@ -1398,9 +1472,10 @@
 			title: eyeTitle(row),
 			act: () => void toggleHidden(row)
 		};
-		if (row.place?.line) return [move, hide];
+		if (row.place?.line) return [...youtubeItems(row), move, hide];
 		return [
 			{ label: 'Rename…', act: () => openRename(r) },
+			...youtubeItems(row),
 			name,
 			move,
 			...(jestrOn && !marksJestr
@@ -2404,6 +2479,7 @@
 	{:else if col === 'video'}
 		{@const visibility = visibilityOf(r, view.platforms)}
 		{@const note = renameNote(r)}
+		{@const change = isProject(row) ? { waiting: [], refused: [] } : changeNotes(postsOn(r, 'youtube'), videoChanges.rows, now)}
 		{@const product = nameOf(row)}
 		{@const place = row.place}
 		<span class="vid {cellOf(col)}">
@@ -2423,6 +2499,12 @@
 						>not renamed</span
 					><span class="dot">·</span>
 				{/if}
+				{#each change.waiting as c (c.id)}
+					<span class="rnote wait" title="Asked of YouTube — waiting for the worker">being {c.kind === 'cover' ? 'given a new cover' : changeWord(c)}…</span><span class="dot">·</span>
+				{/each}
+				{#each change.refused as c (c.id)}
+					<span class="rnote bad" title={c.error}>{c.kind === 'cover' ? 'cover not replaced' : `not ${changeWord(c)}`}</span><span class="dot">·</span>
+				{/each}
 				<span title={new Date(r.at).toLocaleString()}>{isProject(row) ? 'Newest: ' : ''}{releasedAt(r.at)} · {span(now - r.at)} ago</span>
 				{#if !isProject(row) && !place?.line && !ratioView}
 					<span class="dot">·</span>{KIND_ONE[r.kind]}{#if r.duration > 0}&nbsp;{formatDuration(r.duration)}{/if}
@@ -3424,6 +3506,11 @@
 			void projectPlaces.load(true).catch(() => {});
 			void dashData.refresh();
 		}} onclose={() => (moving = null)} />
+{/if}
+
+{#if covering}
+	{@const acted = covering.acted}
+	<CoverDialog ask={covering.ask} record={covering.record} upright={covering.upright} waiting={() => extensionCovers(acted)} onclose={() => (covering = null)} />
 {/if}
 
 {#if commenting}

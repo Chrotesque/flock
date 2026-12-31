@@ -17,6 +17,7 @@
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
 	import { brandSet } from '$lib/brandset';
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
+	import { videoChanges } from '$lib/stores/videochanges.svelte';
 	import {
 		BOX_HOWS,
 		BOX_METRICS,
@@ -59,6 +60,7 @@
 		if (!dashData.loaded) void dashData.refresh();
 		void accounts.load();
 		void hiddenVideos.load().catch(() => {});
+		void videoChanges.load();
 		return statBoxes.subscribe();
 	});
 
@@ -78,7 +80,8 @@
 					(p) => !accounts.forBrand(p, previewBrand) && !brands.multiple && accounts.forPlatform(p).length <= 1,
 					hiddenVideos.marks,
 					brands.multiple,
-					gonePosts.posts
+					gonePosts.posts,
+					videoChanges.pulled
 				)
 			: { releases: [], followers: [] }
 	);

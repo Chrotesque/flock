@@ -25,7 +25,7 @@ import {
 	peerGroups,
 	pooledSkipRate,
 	skipPosts,
-	visibilityOf,
+	countedAs,
 	type Overall,
 	type Post,
 	PERIOD_LABELS,
@@ -491,7 +491,7 @@ export interface BoxRates extends BoxRate {
 export function boxRates(releases: Release[], filter: DashFilter, from: number, to: number, now: number, peers: Release[]): BoxRates {
 	const out = releases.filter((r) => {
 		const posts = filter.platforms.map((p) => r.posts[p]).filter((p): p is Post => Boolean(p));
-		if (posts.length === 0 || visibilityOf(r, filter.platforms) !== 'public') return false;
+		if (posts.length === 0 || countedAs(r, filter.platforms) !== 'public') return false;
 		const first = Math.min(...posts.map((p) => p.at));
 		return first >= from && first <= to;
 	});

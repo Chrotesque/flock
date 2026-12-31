@@ -358,6 +358,45 @@ const collections = [
 		indexes: ['CREATE INDEX `idx_title_requests_status` ON `title_requests` (`status`)']
 	},
 	{
+		// Other changes to videos that are on YouTube already, asked for in the
+		// Dashboard's row menu (videochanges.ts): private or public, or another
+		// cover. One row each, carried out by the worker that publishes
+		// (worker/videochanges.mjs), or written done by an extension that made
+		// one itself. Rows are kept: the hourly views note them by their time.
+		name: 'video_changes',
+		type: 'base',
+		...RULES,
+		fields: [
+			{ type: 'text', name: 'platform', required: true, max: 40 },
+			{ type: 'text', name: 'video_id', required: true, max: 120 },
+			{ type: 'text', name: 'account', max: 120 },
+			{ type: 'select', name: 'kind', required: true, maxSelect: 1, values: ['privacy', 'cover'] },
+			// 'private' or 'public'; '' for a cover.
+			{ type: 'text', name: 'value', max: 40 },
+			// The visibility YouTube had, once it is done.
+			{ type: 'text', name: 'before', max: 40 },
+			// The new cover, up to 10 MB.
+			{ type: 'file', name: 'file', maxSelect: 1, maxSize: 10485760, mimeTypes: ['image/jpeg', 'image/png'] },
+			// The video's name when it was asked.
+			{ type: 'text', name: 'title', max: 300 },
+			{
+				type: 'select',
+				name: 'status',
+				maxSelect: 1,
+				values: ['pending', 'done', 'failed']
+			},
+			{ type: 'text', name: 'error', max: 2000 },
+			// Who asked (log.ts deviceName), or an extension's "auto-…".
+			{ type: 'text', name: 'device', max: 120 },
+			{ type: 'text', name: 'job', max: 20 },
+			...stamps
+		],
+		indexes: [
+			'CREATE INDEX `idx_video_changes_status` ON `video_changes` (`status`)',
+			'CREATE INDEX `idx_video_changes_video` ON `video_changes` (`video_id`)'
+		]
+	},
+	{
 		// Format tests (formattest.ts): videos made differently on purpose,
 		// compared with the brand's other videos. A video joins one through
 		// upload_jobs.format_test; the test itself is only its name, what was
