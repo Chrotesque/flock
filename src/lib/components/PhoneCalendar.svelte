@@ -4,7 +4,6 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import BottomSheet from './BottomSheet.svelte';
-	import BrandPicker from './BrandPicker.svelte';
 	import PhonePostChange from './PhonePostChange.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { isoDate, relativeTo } from '$lib/format';
@@ -317,7 +316,6 @@
 					<path d={months ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
 				</svg>
 			</button>
-			<BrandPicker compact right />
 			<button class="today" aria-label="Go to today" onclick={() => goTo(today)}>
 				<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
 					<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9ZM8.5 4v3.5M15.5 4v3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />

@@ -18,11 +18,14 @@ import {
 	type BrandPick
 } from '../brands';
 import type { Brand } from '../types';
+import { phone } from './phone.svelte';
 
 /** The one brand every page shared until 0.27.4: where a page that has no choice of its own starts. */
 const SHARED_KEY = 'flock.brand';
 /** Each page's own choice since (brands.ts `BrandPick`). */
 const PICKS_KEY = 'flock.brand.pages';
+/** Among them, a phone's: one brand for all of its pages, picked on its bar (PhoneMenu.svelte). */
+const PHONE_PICK = '@phone';
 
 function stored(key: string): string {
 	try {
@@ -70,7 +73,8 @@ export interface BorrowedPick {
  * Each page keeps its own choice, per browser: a page says which it is and
  * what it can show (`enter`), and the sidebar's selector follows. Every
  * per-brand store reads `currentId`, the page's one brand; a page that adds
- * several up reads `picked`. Nothing here reads the stores back.
+ * several up reads `picked`. On a phone there is one brand for every page,
+ * and never several; the pages' own choices wait for a wider screen. Nothing here reads the stores back.
  */
 class BrandStore {
 	list = $state<Brand[]>([]);
@@ -121,7 +125,7 @@ class BrandStore {
 	}
 
 	get mode(): BrandMode {
-		return this.#asked.mode;
+		return phone.current && this.#asked.mode === 'many' ? 'one' : this.#asked.mode;
 	}
 
 	get tools(): BrandPage['tools'] {
@@ -132,10 +136,15 @@ class BrandStore {
 		return this.#asked.locked?.(id) ?? '';
 	}
 
+	/** What the choice in effect is kept under. */
+	get #slot(): string {
+		return phone.current ? PHONE_PICK : this.page;
+	}
+
 	/** The page's one brand: its own pick while it exists, else the one every page shared, else the first. */
 	get #one(): string {
 		const ordered = this.ordered;
-		const wanted = [this.#picks[this.page]?.one, stored(SHARED_KEY)];
+		const wanted = [this.#picks[this.#slot]?.one, phone.current ? this.#picks.dashboard?.one : '', stored(SHARED_KEY)];
 		return (wanted.map((id) => ordered.find((b) => b.id === id)).find(Boolean) ?? ordered[0])?.id ?? '';
 	}
 
@@ -176,12 +185,12 @@ class BrandStore {
 		return this.list.find((b) => b.id === id);
 	}
 
-	/** Only this brand, on the page on screen. */
+	/** Only this brand, on the page on screen; on a phone, on all of them. */
 	select(id: string) {
 		if (!this.byId(id)) return;
 		// Where only one can be shown, several ticked for the page's other view stay.
-		const several = this.mode !== 'many' && this.#picks[this.page]?.many;
-		this.#keep(this.page, { one: id, many: several && several.length > 1 ? several : [id] });
+		const several = this.mode !== 'many' && this.#picks[this.#slot]?.many;
+		this.#keep(this.#slot, { one: id, many: several && several.length > 1 ? several : [id] });
 	}
 
 	/** What another page has in view from its next opening on. */

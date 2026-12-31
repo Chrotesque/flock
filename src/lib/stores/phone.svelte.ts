@@ -24,6 +24,8 @@ export interface PhoneTab {
 	logo?: { viewBox: string; path: string };
 	/** A pink dot on it, and what it says to a screen reader. */
 	dot?: string;
+	/** With several brands it opens a small menu of them first, with the way to `href` in it (PhoneMenu.svelte). */
+	brands?: boolean;
 }
 
 /** Counts taps on the button of the page already open: the page goes back to its start. */

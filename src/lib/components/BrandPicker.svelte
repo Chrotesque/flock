@@ -10,19 +10,14 @@
 	 * several together, every brand has a tick box and the menu says so and
 	 * stays open; everywhere else it is an ordinary menu. What a page allows
 	 * is its own call (`brands.enter`), as is what it had in view last.
-	 * On a phone the Dashboard and the Calendar draw it themselves (`compact`). While To finish is
+	 * On a phone the bar's Settings button has the brands instead (PhoneMenu.svelte). While To finish is
 	 * open it shows and sets that list's brands instead (`brands.borrowed`).
 	 */
 	let {
-		up = false,
-		compact = false,
-		right = false
+		up = false
 	}: {
 		/** Opens upwards: it sits low in the sidebar. */
 		up?: boolean;
-		compact?: boolean;
-		/** Its menu lines up with the button's right edge: it sits at the right of a bar. */
-		right?: boolean;
 	} = $props();
 
 	let open = $state(false);
@@ -106,7 +101,7 @@
 
 {#if brands.multiple}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="picker" class:up class:compact class:right bind:this={root} onkeydown={onKey}>
+	<div class="picker" class:up bind:this={root} onkeydown={onKey}>
 		<button
 			class="trigger"
 			class:open
@@ -345,21 +340,6 @@
 		color: var(--text-faint);
 	}
 
-	/* In a bar rather than the rail: as wide as its words, up to a point. */
-	.compact .trigger {
-		width: auto;
-		max-width: 46vw;
-	}
-
-	.compact .tag {
-		display: none;
-	}
-
-	.compact .menu {
-		right: auto;
-		width: 240px;
-	}
-
 	@media (max-width: 860px) {
 		.trigger {
 			width: auto;
@@ -372,11 +352,6 @@
 			bottom: auto;
 			right: auto;
 			width: 240px;
-		}
-
-		.compact.right .menu {
-			left: auto;
-			right: 0;
 		}
 	}
 </style>

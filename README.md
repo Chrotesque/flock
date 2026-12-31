@@ -877,10 +877,11 @@ When each platform was last read, and today's YouTube quota, sit behind the
 Calendar, any page of an extension made for a phone and a short Settings page.
 The bar along the bottom switches between them; *Dash*
 is greyed out until it has a page. Tapping the page you are on
-goes back to its start. flock asks for a profile as it opens while the browser has
+goes back to its start. With several brands, *Settings* opens a small menu first: the
+brand every page shows, one at a time, and the way to Settings. flock asks for a profile as it opens while the browser has
 none, and a pink dot on *Settings* says that a newer flock is out.
 
-- *Stats*: the filter is the funnel, the brand one button. A row is the
+- *Stats*: the filter is the funnel. A row is the
   project (the title for a video that has none) over its release, the
   platforms it is on, followers, views, likes and comments, which turn pink once
   there are any. Tap a total for each platform's part. Each column has an icon
@@ -895,7 +896,7 @@ none, and a pink dot on *Settings* says that a newer flock is out.
   work on the posts you tick; the last two take three taps. A post that can no
   longer be changed says why. Editing its text needs a wider screen.
 - *Settings*: reloading into a newer flock, switching off what an extension does by
-  itself, and the profile. Everything else needs a wider screen.
+  itself for the brand chosen, and the profile. Everything else needs a wider screen.
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
 before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button

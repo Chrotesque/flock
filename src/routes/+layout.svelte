@@ -260,6 +260,7 @@
 			href: `${base}/settings`,
 			active: isActive('/settings'),
 			icon: iconOf('/settings'),
+			brands: true,
 			dot: appUpdate.available ? 'update available' : undefined
 		}
 	]);

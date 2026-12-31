@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { PhoneTab } from '$lib/stores/phone.svelte';
+	import { brands } from '$lib/stores/brands.svelte';
+	import PhoneMenu from './PhoneMenu.svelte';
 
 	/**
 	 * A phone's navigation: a button per page along the bottom of the screen
@@ -11,6 +14,12 @@
 		/** The page already open was tapped. */
 		onagain: () => void;
 	} = $props();
+
+	let open = $state(false);
+	$effect(() => {
+		void page.url.href;
+		open = false;
+	});
 </script>
 
 {#snippet inside(tab: PhoneTab)}
@@ -31,7 +40,20 @@
 
 <nav aria-label="Pages">
 	{#each tabs as tab (tab.label)}
-		{#if tab.href}
+		{#if tab.href && tab.brands && brands.multiple}
+			<button
+				class:active={tab.active || open}
+				aria-expanded={open}
+				aria-controls="phone-brand-menu"
+				aria-label="{tab.label} and brand, now {brands.current?.name ?? 'none'}{tab.dot ? `, ${tab.dot}` : ''}"
+				onclick={() => (open = !open)}
+			>
+				{@render inside(tab)}
+			</button>
+			{#if open}
+				<PhoneMenu href={tab.href} icon={tab.icon ?? ''} current={Boolean(tab.active)} dot={tab.dot} onclose={() => (open = false)} {onagain} />
+			{/if}
+		{:else if tab.href}
 			<a
 				href={tab.href}
 				class:active={tab.active}
@@ -63,6 +85,7 @@
 	}
 
 	a,
+	button,
 	.off {
 		display: flex;
 		flex-direction: column;
@@ -70,20 +93,23 @@
 		justify-content: center;
 		gap: 3px;
 		min-width: 0;
+		padding: 0;
 		text-decoration: none;
 		color: var(--text-dim);
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	a:active {
+	a:active,
+	button:active {
 		color: var(--text);
 	}
 
-	a.active {
+	.active {
 		color: var(--pink-soft);
 	}
 
-	a:focus-visible {
+	a:focus-visible,
+	button:focus-visible {
 		outline: 2px solid var(--pink);
 		outline-offset: -3px;
 		border-radius: var(--radius-sm);
