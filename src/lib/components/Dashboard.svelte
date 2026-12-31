@@ -1004,10 +1004,38 @@
 		engaged: 'M8 13.6S2.2 10.2 2.2 6.1A3 3 0 0 1 8 4.6a3 3 0 0 1 5.8 1.5c0 4.1-5.8 7.5-5.8 7.5Z'
 	};
 
-	// The list's header sticks to the top on a phone once scrolled past, and
-	// then draws a line under itself.
+	// The list's header sticks to the top once scrolled past, and then draws a
+	// line under itself. Ratio View in a window too narrow for it scrolls the
+	// list sideways (`sideways`), and inside a scroll container nothing sticks
+	// to the page: there the header is moved down by hand (`headShift`).
 	let listEl = $state<HTMLElement | null>(null);
+	let headEl = $state<HTMLElement | null>(null);
 	let stuck = $state(false);
+	let sideways = $state(false);
+	let headShift = $state(0);
+
+	$effect(() => {
+		const list = listEl;
+		const head = headEl;
+		const scroller = list?.closest<HTMLElement>('main');
+		if (!list || !head || !scroller) return;
+		const place = () => {
+			// The header is as wide as the columns, whatever the list shows of them.
+			sideways = ratioView && !phone.current && head.offsetWidth > list.clientWidth + 1;
+			const past = scroller.getBoundingClientRect().top - list.getBoundingClientRect().top;
+			stuck = past > 1;
+			headShift = sideways ? Math.max(0, Math.min(past - list.clientTop, list.clientHeight - head.offsetHeight)) : 0;
+		};
+		place();
+		scroller.addEventListener('scroll', place, { passive: true });
+		const sizes = new ResizeObserver(place);
+		sizes.observe(list);
+		sizes.observe(head);
+		return () => {
+			scroller.removeEventListener('scroll', place);
+			sizes.disconnect();
+		};
+	});
 
 	/**
 	 * On a phone a row shows only the sums: a tap on one opens what each
@@ -1038,7 +1066,6 @@
 
 	$effect(() => {
 		if (!phone.current) {
-			stuck = false;
 			cell = null;
 			return;
 		}
@@ -1046,7 +1073,6 @@
 		const scroller = list?.closest<HTMLElement>('main');
 		if (!list || !scroller) return;
 		const onScroll = () => {
-			stuck = list.getBoundingClientRect().top < scroller.getBoundingClientRect().top - 1;
 			cell = null;
 		};
 		// Before the row's own click, which would open the row. A tap that only
@@ -1061,7 +1087,6 @@
 			event.stopPropagation();
 			if (onSum) openCell(target!, key!, col!);
 		};
-		onScroll();
 		scroller.addEventListener('scroll', onScroll, { passive: true });
 		list.addEventListener('click', onTap, true);
 		return () => {
@@ -3153,6 +3178,7 @@
 		class:ratio={ratioView}
 		class:editing
 		class:stuck
+		class:sideways
 		class:nothumb={!columns.includes('thumb')}
 		aria-label="Every video"
 		bind:this={listEl}
@@ -3164,7 +3190,7 @@
 		onpointerleave={() => (crossCol = null)}
 	>
 		{@html crossStyle}
-		<div class="row cols">
+		<div class="row cols" bind:this={headEl} style:transform={headShift ? `translateY(${headShift}px)` : undefined}>
 			{@render sortHead('date', 'Video', 'left mdate', '', 1, HEAD_ICONS.date)}
 			{#each columns as col (col)}{@render (ratioView ? ratioHead : headCell)(col)}{/each}
 		</div>
@@ -4330,7 +4356,8 @@
 		/* Built from the layout (dashcolumns.ts): "vs usual" holds four platforms' marks. */
 		grid-template-columns: var(--cols);
 		column-gap: 12px;
-		overflow: hidden;
+		/* clip, not hidden: no scroll container, so the header sticks to the page's. */
+		overflow: clip;
 		padding: 0 16px;
 	}
 
@@ -4797,10 +4824,30 @@
 		background: color-mix(in srgb, var(--tint) 22%, var(--surface-2));
 	}
 
+	/* Sticks to the window's top once scrolled past, over the rows and an
+	   opened row's player. A sticky box stops at the page's padding (30px on
+	   <main>), hence the negative top. */
 	.row.cols {
+		position: sticky;
+		top: -30px;
+		z-index: 10;
 		border-top: 0;
 		padding-top: 10px;
 		padding-bottom: 8px;
+		background: var(--surface);
+	}
+
+	/* Moved by hand instead (`headShift`). */
+	.sideways .row.cols {
+		position: relative;
+		top: 0;
+	}
+
+	/* A shadow, not a border: the rows under it must not move. */
+	.stuck .row.cols {
+		box-shadow:
+			0 1px 0 var(--border-strong),
+			0 6px 14px rgba(0, 0, 0, 0.35);
 	}
 
 	.colhead {
@@ -5170,7 +5217,7 @@
 
 	/* A window too narrow for every platform's cells scrolls the list
 	   sideways rather than cutting columns off. */
-	.list.ratio {
+	.list.sideways {
 		overflow-x: auto;
 		overflow-y: hidden;
 	}
@@ -6075,16 +6122,9 @@
 		   likes…), the word in its tooltip. It sticks to the top once
 		   scrolled past. The marks set no column's width — the numbers do. */
 		.row.cols {
-			position: sticky;
 			top: 0;
-			z-index: 4;
 			padding-top: 9px;
 			padding-bottom: 7px;
-			background: var(--surface);
-		}
-		.stuck .row.cols {
-			border-bottom: 1px solid var(--border-strong);
-			box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
 		}
 		.row.cols > .colhead:not(.phoneoff, .c-video) {
 			display: flex;
