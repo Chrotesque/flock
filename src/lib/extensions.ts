@@ -214,6 +214,8 @@ export interface Extension {
 	 * what undoes it, run when it is switched off.
 	 */
 	start?: () => void | (() => void);
+	/** Whether the confirm on Upload → Review goes ahead for a platform without its video having loaded on the stage. Read reactively. */
+	skipsPreview?: (platform: PlatformId) => boolean;
 	/** Its settings, rendered under its heading. */
 	Settings?: Component;
 	/** Settings of its dashboard parts, shown under its title on Settings → Dashboard. */
@@ -311,6 +313,11 @@ export function syncExtensions(on: InstalledExtension[]) {
 /** What the extensions are changing right now, a short line each. */
 export function extensionsActive(): string[] {
 	return activeExtensions().flatMap((ext) => ext.active?.() ?? []);
+}
+
+/** Whether an extension takes the wait for a platform's preview off the confirm. */
+export function extensionSkipsPreview(platform: PlatformId): boolean {
+	return activeExtensions().some((ext) => ext.skipsPreview?.(platform) ?? false);
 }
 
 /** Settings → Extensions' tabs after the list: each with the extensions whose settings — or background switch — sit on it. */

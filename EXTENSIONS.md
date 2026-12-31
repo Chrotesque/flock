@@ -59,6 +59,7 @@ Everything but `title` is optional:
 | `detailsBoxes` | Boxes in the side column of Upload → Details, each for one platform; what they collect is kept in `draft.extras` under a key of their own |
 | `uploaded` | Runs for each upload right after it was written, handed its id, brand, platforms and `draft.extras`; answers with a sentence for the page, if any |
 | `videoNote` | A few words or small marks on a video's line on the Dashboard, with a tooltip; handed the video's brand and uploads and the time, and asked again as either changes |
+| `skipsPreview` | Whether an upload may be confirmed for a platform before its video has loaded on the Review step |
 | `active` | Lines saying what it is changing right now; kept with each upload in the Log |
 
 A page is not split by brand unless it says so. One that is asks the sidebar's brand

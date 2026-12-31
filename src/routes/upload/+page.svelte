@@ -44,7 +44,7 @@
 	import { allowanceWarning, postAllowance, youtubeGrantWarnings } from '$lib/accounts';
 	import { facebookProblems } from '$lib/facebook';
 	import { sizeProblems } from '$lib/filesize';
-	import { extensionsActive, extensionsUploaded } from '$lib/extensions';
+	import { extensionSkipsPreview, extensionsActive, extensionsUploaded } from '$lib/extensions';
 	import { VERSION } from '$lib/version';
 	import { formatBytes, isoDate } from '$lib/format';
 	import { imageFits, type ImagePlatform } from '$lib/coverimage';
@@ -93,13 +93,14 @@
 	 * Why the confirm tick waits, for TikTok: its posting rules still unmet —
 	 * the account check can turn up a cap on Review, and a folder pick's
 	 * length is only known once the stage has loaded it — or its video not
-	 * previewed yet, which TikTok's guidelines ask for before anything is sent.
+	 * previewed yet, which TikTok's guidelines ask for before anything is sent
+	 * (an extension can take that wait off).
 	 */
 	let tiktokHold = $derived.by(() => {
 		if (draft.step !== 3 || !plan.some((row) => row.platform === 'tiktok')) return '';
 		const problem = draft.tiktokProblems[0];
 		if (problem) return `TikTok: ${problem}`;
-		if (!draft.previewed[draft.slotFor('tiktok')]) {
+		if (!draft.previewed[draft.slotFor('tiktok')] && !extensionSkipsPreview('tiktok')) {
 			const tab = draft.slots.length > 1 ? ", on TikTok's tab" : '';
 			return `TikTok asks for the video to be previewed before it is posted: let it load on the stage${tab}. A video picked from a folder plays through the PC worker.`;
 		}
