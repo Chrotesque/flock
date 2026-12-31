@@ -46,8 +46,10 @@ export interface ExtensionPage {
 	mark?: { viewBox: string; path: string };
 	/** Its place among the extension pages, lowest first; 100 when left out, and equal ones in extension order. */
 	order?: number;
-	/** It has a layout for a phone (stores/phone.svelte.ts), so it is in the phone's menu too; up to its edges there, 8px at the sides. */
+	/** It has a layout for a phone (stores/phone.svelte.ts), so it is in the phone's bar too; up to its edges there, 8px at the sides. */
 	phone?: boolean;
+	/** Its name in that bar, about nine letters; `label` when left out. */
+	phoneLabel?: string;
 	/** Smaller links under it, in this order. */
 	links?: ExtensionPageLink[];
 	/** The page itself, rendered in the content area. */
@@ -218,6 +220,12 @@ export interface Extension {
 	skipsPreview?: (platform: PlatformId) => boolean;
 	/** Its settings, rendered under its heading. */
 	Settings?: Component;
+	/**
+	 * What of its settings a phone's Settings page shows, under its title and its
+	 * background switch; what is worth reaching from anywhere, above all what
+	 * turns it off. Without it the phone shows nothing of the extension.
+	 */
+	PhoneSettings?: Component;
 	/** Settings of its dashboard parts, shown under its title on Settings → Dashboard. */
 	DashboardSettings?: Component;
 	/** What it is changing right now, a short line each; read reactively. */
@@ -336,6 +344,11 @@ export function extensionTabs(): { label: string; modules: InstalledExtension[] 
 /** The extensions with settings on Settings → Dashboard. */
 export function extensionDashboardSettings(): InstalledExtension[] {
 	return activeExtensions().filter((ext) => ext.DashboardSettings);
+}
+
+/** The extensions with something on a phone's Settings page. */
+export function extensionPhoneSettings(): InstalledExtension[] {
+	return activeExtensions().filter((ext) => ext.PhoneSettings);
 }
 
 /** What the extensions show over every page. */

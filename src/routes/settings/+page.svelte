@@ -25,6 +25,8 @@
 	import { general } from '$lib/stores/general.svelte';
 	import { templates } from '$lib/stores/templates.svelte';
 	import { tagSets } from '$lib/stores/tagsets.svelte';
+	import PhoneSettings from '$lib/components/PhoneSettings.svelte';
+	import { phone } from '$lib/stores/phone.svelte';
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
 	import TodoCard from '$lib/components/TodoCard.svelte';
 	import { VERSION } from '$lib/version';
@@ -46,6 +48,9 @@
 	tagSets.load();
 	// Fresh, so an account the worker has just listed can be chosen at once.
 	accounts.load(true);
+
+	/** A phone has a short page of its own; a link to one section still opens that section here. */
+	const onPhone = $derived(phone.current && !page.url.searchParams.has('section') && !page.url.searchParams.has('platform'));
 
 	type Section = 'general' | 'brands' | 'templates' | 'dashboard' | 'other' | 'users' | 'extensions' | PlatformId;
 
@@ -188,6 +193,9 @@
 
 <div class="page">
 <DeviceGate what="Settings">
+	{#if onPhone}
+		<PhoneSettings />
+	{:else}
 		<header class="head">
 			<div>
 				<h1>Settings <span class="ver" title="flock's version">v{VERSION}</span></h1>
@@ -876,6 +884,7 @@
 				</section>
 			</div>
 		{/if}
+	{/if}
 </DeviceGate>
 </div>
 

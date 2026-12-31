@@ -44,6 +44,15 @@
 	--mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, monospace;
 
 	--nav-w: 232px;
+	/* How high the bar along the bottom of a phone is (PhoneBar.svelte); what is
+	   pinned to the bottom of the screen stays that much clear of it. */
+	--phone-bar: 0px;
+}
+
+@media (max-width: 640px) {
+	:root {
+		--phone-bar: calc(55px + env(safe-area-inset-bottom));
+	}
 }
 
 * {

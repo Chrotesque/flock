@@ -4635,7 +4635,7 @@
 	.answer {
 		position: fixed;
 		right: 24px;
-		bottom: 24px;
+		bottom: calc(24px + var(--phone-bar));
 		z-index: 90;
 		display: flex;
 		align-items: baseline;

@@ -24,6 +24,7 @@
 		type AgendaPost,
 		type Slot
 	} from '$lib/phonecalendar';
+	import { tappedAgain } from '$lib/stores/phone.svelte';
 	import { actionPlan, platformList, type ActionPost, type PostAction } from '$lib/postactions';
 	import { lockReason } from '$lib/reschedule';
 	import { hourKey, takenHours, takenLines, type SlotPost } from '$lib/takenhours';
@@ -202,6 +203,14 @@
 		await tick();
 		put(list.scrollHeight - below);
 	}
+
+	// The bar's Calendar button, tapped while on it.
+	let tappedBefore = tappedAgain.times;
+	$effect(() => {
+		if (tappedAgain.times === tappedBefore) return;
+		tappedBefore = tappedAgain.times;
+		untrack(() => void goTo(today));
+	});
 
 	// Opens on today, and stays on its day when the brands change.
 	$effect(() => {
@@ -596,7 +605,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding-bottom: calc(28px + env(safe-area-inset-bottom));
+		padding-bottom: 28px;
 	}
 
 	.earlier {

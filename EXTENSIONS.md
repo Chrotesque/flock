@@ -76,7 +76,9 @@ A page's `icon` is an SVG path stroked in a 24×24 box, or `logo` a filled one w
 its own viewBox. `links` adds smaller links under it: another `view` of the page (its address
 gets `&view=<view>`) or an `href` outside flock. `order` sets its place in the sidebar, lowest first (100 when left
 out). `phone: true` says the page has a layout for a phone (up to 640 pixels wide)
-and puts it in the menu there, which lists only such pages.
+and puts it in the bar along the bottom there, under `phoneLabel` if its own name is
+long. `PhoneSettings` is a component for the phone's short Settings page: what is
+worth reaching from anywhere, above all what turns the extension off.
 
 The types, with every detail, are in [`src/lib/extensions.ts`](src/lib/extensions.ts).
 For stored settings, `getSetting` and `setSetting` in `src/lib/repo.ts` keep a

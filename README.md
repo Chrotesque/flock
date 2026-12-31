@@ -872,11 +872,12 @@ TikTok's numbers are read once its accounts are signed in with
 When each platform was last read, and today's YouTube quota, sit behind the
 ⓘ at the top right.
 
-**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard and the
-Calendar; the menu at the top right switches between them
-and any page of an extension made for a phone. It asks for a profile as it
-opens while the browser has none, and a pink dot on the menu says that a newer
-flock is out.
+**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard, the
+Calendar, any page of an extension made for a phone and a short Settings page.
+The bar along the bottom switches between them; the Dashboard is called *Stats*
+there, and *Dash* is greyed out until it has a page. Tapping the page you are on
+goes back to its start. flock asks for a profile as it opens while the browser has
+none, and a pink dot on *Settings* says that a newer flock is out.
 
 - *Dashboard*: the filter is the funnel, the brand one button. A row is the
   project (the title for a video that has none) over its release, the
@@ -892,6 +893,8 @@ flock is out.
   text and a link to it. *Change time*, *Release now* and *Delete* at the bottom
   work on the posts you tick; the last two take three taps. A post that can no
   longer be changed says why. Editing its text needs a wider screen.
+- *Settings*: reloading into a newer flock, switching off what an extension does by
+  itself, and the profile. Everything else needs a wider screen.
 
 **Calendar** shows every release on a grid of all 24 hours, starting two days
 before today: 14 days, or 7 to 14 from *Show N days*. Hold the middle mouse button

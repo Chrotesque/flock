@@ -29,7 +29,9 @@
 	import TodoCard from '$lib/components/TodoCard.svelte';
 	import WorkerTiles from '$lib/components/WorkerTiles.svelte';
 	import { appUpdate } from '$lib/stores/appupdate.svelte';
-	import { phone } from '$lib/stores/phone.svelte';
+	import { phone, tappedAgain, type PhoneTab } from '$lib/stores/phone.svelte';
+	import { updateReload } from '$lib/stores/updatereload.svelte';
+	import PhoneBar from '$lib/components/PhoneBar.svelte';
 	import { changeLines } from '$lib/appupdate';
 	import { VERSION } from '$lib/version';
 
@@ -64,31 +66,15 @@
 
 	/*
 	 * "Update available!" (appupdate.ts): a newer flock is deployed than this
-	 * page runs, and a click reloads it. An upload going up holds it — the
-	 * reload would cut it off — and an upload being composed is in memory
-	 * only, so then it takes a second click within three seconds.
+	 * page runs, and a click reloads it (updatereload.svelte.ts).
 	 */
 	const RELOAD_ICON = 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4';
-	let updateArmed = $state(false);
-	let updateTimer: ReturnType<typeof setTimeout> | null = null;
-
-	function reloadForUpdate() {
-		if (appUpdate.uploading) return;
-		if (draft.hasContent && !updateArmed) {
-			updateArmed = true;
-			if (updateTimer) clearTimeout(updateTimer);
-			updateTimer = setTimeout(() => (updateArmed = false), 3000);
-			return;
-		}
-		location.reload();
-	}
-
 	const updateWords = $derived.by(() => {
 		const update = appUpdate.available;
 		if (!update) return { lines: [], title: '' };
 		const what = update.sameVersion ? `A newer build of v${update.version}` : `v${update.version}`;
 		if (appUpdate.uploading) return { lines: ['Reload once the upload is done'], title: `${what} is out. Reload once the upload is done: reloading now would cut it off.` };
-		if (updateArmed) return { lines: ['Again to reload — the draft is lost'], title: 'Click again within three seconds to reload: the upload being composed here is lost.' };
+		if (updateReload.armed) return { lines: ['Again to reload — the draft is lost'], title: 'Click again within three seconds to reload: the upload being composed here is lost.' };
 		const changes = appUpdate.changes;
 		// What changed, or (from a build that does not say) just the version.
 		const lines = changes.length ? changeLines(changes) : [`v${update.version} · click to reload`];
@@ -245,20 +231,45 @@
 	// The extensions' pages there are right now (extensions.ts `shown`).
 	const localPages = $derived(shownExtensionPages());
 
-	/** The pages with a layout for a phone, in its menu; an extension's says so itself (`phone`). */
-	const PHONE_PAGES = ['/dashboard', '/calendar'];
-	const phoneLinks = links.filter((link) => PHONE_PAGES.includes(link.href));
-	const pageName = $derived(
-		(isActive('/extensions') ? localPages.find((p) => isLocalActive(p.id))?.label : [...links, ...utilities].find((link) => isActive(link.href))?.label) ?? 'Menu'
-	);
-	let menuOpen = $state(false);
+	/** The pages with a layout for a phone, in its bar; an extension's says so itself (`phone`). */
+	const PHONE_PAGES = ['/dashboard', '/calendar', '/settings'];
 
-	// Another page, Back included, closes it.
-	$effect(() => {
-		void page.url.href;
-		void phone.current;
-		menuOpen = false;
-	});
+	/** Bars of different heights: the numbers. */
+	const STATS_ICON = 'M5 20v-6.5M12 20V4M19 20v-9.5';
+	const iconOf = (href: string) => [...links, ...utilities].find((link) => link.href === href)?.icon;
+
+	/**
+	 * A phone's bar. Dash is a page still to come, greyed out until then; the
+	 * Dashboard is called Stats here ahead of the wide layout's rename.
+	 */
+	const phoneTabs = $derived<PhoneTab[]>([
+		{ label: 'Dash', icon: DASHBOARD_ICON },
+		{ label: 'Stats', href: `${base}/dashboard`, active: isActive('/dashboard'), icon: STATS_ICON },
+		{ label: 'Calendar', href: `${base}/calendar`, active: isActive('/calendar'), icon: iconOf('/calendar') },
+		...localPages
+			.filter((p) => p.phone)
+			.map((p) => ({
+				label: p.phoneLabel ?? p.label,
+				href: `${base}/extensions?page=${encodeURIComponent(p.id)}`,
+				active: isLocalActive(p.id),
+				icon: p.icon ?? EXTENSION_ICON,
+				logo: p.logo
+			})),
+		{
+			label: 'Settings',
+			href: `${base}/settings`,
+			active: isActive('/settings'),
+			icon: iconOf('/settings'),
+			dot: appUpdate.available ? 'update available' : undefined
+		}
+	]);
+
+	let mainEl = $state<HTMLElement | null>(null);
+
+	function backToStart() {
+		if (mainEl) mainEl.scrollTop = 0;
+		tappedAgain.times += 1;
+	}
 
 	function isActive(href: string): boolean {
 		const path = page.url.pathname.replace(base, '') || '/';
@@ -318,56 +329,9 @@
 	<div class="shell">
 		<aside>
 			<!-- Which brand the page shows: at the top, or low above the worker
-			     (Settings → Brands). The Dashboard and the Calendar draw their own on a phone. -->
+			     (Settings → Brands). A phone has no rail: its pages draw their own. -->
 			{#if general.value.brandSelector === 'top' && !phone.current}
 				<div class="picker"><BrandPicker /></div>
-			{/if}
-			{#if phone.current}
-				<!-- A phone's whole navigation: the page's name and the menu it opens. -->
-				<nav class="phonenav" aria-label="Pages">
-					<button class="burger" aria-expanded={menuOpen} aria-controls="phone-menu" aria-label="{pageName}, open the menu{appUpdate.available ? ', update available' : ''}" onclick={() => (menuOpen = !menuOpen)}>
-						{pageName}
-						{#if appUpdate.available && !menuOpen}<span class="dot"></span>{/if}
-						<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
-							<path d={menuOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-						</svg>
-					</button>
-					{#if menuOpen}
-						<div class="phonemenu" id="phone-menu">
-							{#if appUpdate.available}
-								<button class="phoneupdate" aria-disabled={appUpdate.uploading} onclick={reloadForUpdate}>
-									<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-										<path d={RELOAD_ICON} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-									</svg>
-									<span>
-										<strong>Update available!</strong>
-										{updateArmed || appUpdate.uploading ? updateWords.lines[0] : 'Tap to reload'}
-									</span>
-								</button>
-							{/if}
-							{#each phoneLinks as link (link.href)}
-								<a href="{base}{link.href}" class="navlink" class:active={isActive(link.href)} aria-current={isActive(link.href) ? 'page' : undefined} onclick={() => (menuOpen = false)}>
-									<svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-										<path d={link.icon} stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-									</svg>
-									<span class="text">{link.label}</span>
-								</a>
-							{/each}
-							{#each localPages.filter((p) => p.phone) as local (local.id)}
-								<a
-									href="{base}/extensions?page={encodeURIComponent(local.id)}"
-									class="navlink"
-									class:active={isLocalActive(local.id)}
-									aria-current={isLocalActive(local.id) ? 'page' : undefined}
-									onclick={() => (menuOpen = false)}
-								>
-									{@render localIcon(local, 20)}
-									<span class="text">{local.label}</span>
-								</a>
-							{/each}
-						</div>
-					{/if}
-				</nav>
 			{/if}
 			<nav>
 				{#each links as link (link.href)}
@@ -481,10 +445,10 @@
 					<!-- Slides in from the rail's left edge: a tab whose left side stays behind the edge. -->
 					<button
 						class="update"
-						class:armed={updateArmed}
+						class:armed={updateReload.armed}
 						class:waiting={appUpdate.uploading}
 						aria-disabled={appUpdate.uploading}
-						onclick={reloadForUpdate}
+						onclick={() => updateReload.press()}
 						title={updateWords.title}
 					>
 						<span class="updatetext">
@@ -541,18 +505,18 @@
 			</div>
 		</aside>
 
-		{#if menuOpen}
-			<button class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => (menuOpen = false)}></button>
-		{/if}
-
 		<!-- The content area, clipped: the To finish panel the sidebar tile
 		     opens covers it (TodoPanel). -->
 		<div class="content" bind:this={content}>
-			<main class="scroll" class:flush={isActive('/dashboard') || onPhonePage} class:whole={isActive('/calendar')} inert={todoPanel.open}>
+			<main class="scroll" bind:this={mainEl} class:flush={isActive('/dashboard') || onPhonePage} class:whole={isActive('/calendar')} inert={todoPanel.open}>
 				{@render children()}
 			</main>
 			<TodoPanel />
 		</div>
+
+		{#if phone.current}
+			<PhoneBar tabs={phoneTabs} onagain={backToStart} />
+		{/if}
 	</div>
 	<PasteNotice />
 	<!-- An extension's popups (extensions.ts `Overlay`), once a profile is picked. -->
@@ -563,7 +527,7 @@
 	{/if}
 {/if}
 
-<svelte:document onpaste={onPaste} onkeydown={(event) => { if (event.key === 'Escape') menuOpen = false; }} />
+<svelte:document onpaste={onPaste} />
 
 <style>
 	.shell {
@@ -572,6 +536,8 @@
 		display: grid;
 		grid-template-columns: var(--nav-w) minmax(0, 1fr);
 		height: 100vh;
+		/* Clear of a phone's camera and rounded corners (app.html's viewport-fit); the bar at the bottom does its own. */
+		padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 	}
 
 	aside {
@@ -1117,102 +1083,17 @@
 		}
 	}
 
-	/* A phone (stores/phone.svelte.ts, the same 640px). The bar holds the logo,
-	   as far from the left as from the top, and the menu at the right; nothing
-	   else. The shell is the screen's height, so the pages scroll inside it
-	   and the Dashboard's list header can stick to its top. */
+	/* A phone (stores/phone.svelte.ts, the same 640px): the page, and the bar of
+	   pages under it (PhoneBar). The shell is the screen's height, so the pages
+	   scroll inside it and the Dashboard's list header can stick to its top. */
 	@media (max-width: 640px) {
 		.shell {
-			grid-template-rows: auto minmax(0, 1fr);
+			grid-template-rows: minmax(0, 1fr) auto;
 			height: 100vh;
 			height: 100dvh;
 		}
-		/* Over the page, for the menu to hang from. */
 		aside {
-			position: relative;
-			z-index: 20;
-			flex-wrap: nowrap;
-			justify-content: space-between;
-			padding: 12px;
-		}
-		nav:not(.phonenav),
-		.lower {
 			display: none;
-		}
-		.phonenav {
-			margin-left: auto;
-		}
-		.burger {
-			display: flex;
-			align-items: center;
-			gap: 10px;
-			min-height: 44px;
-			margin: -5px -8px -5px 0;
-			padding: 0 8px;
-			border-radius: var(--radius-sm);
-			font-size: 14.5px;
-			font-weight: 600;
-		}
-		.burger svg {
-			color: var(--text-dim);
-		}
-		.phonemenu {
-			position: absolute;
-			top: calc(100% + 6px);
-			right: 8px;
-			display: grid;
-			gap: 3px;
-			width: 220px;
-			padding: 6px;
-			border: 1px solid var(--border-strong);
-			border-radius: var(--radius);
-			background: var(--surface-2);
-			box-shadow: var(--shadow);
-		}
-		/* A newer flock is out: the sidebar's box is not here (.lower). */
-		.burger .dot {
-			width: 9px;
-			height: 9px;
-			margin-right: -3px;
-			border-radius: 50%;
-			background: var(--pink);
-		}
-		.phoneupdate {
-			display: flex;
-			align-items: center;
-			gap: 11px;
-			min-height: 56px;
-			padding: 6px 12px;
-			border: 1px solid var(--pink);
-			border-radius: var(--radius-sm);
-			background: var(--accent-grad-soft);
-			text-align: left;
-			font-size: 12.5px;
-			line-height: 1.35;
-			color: var(--text-dim);
-		}
-		.phoneupdate svg {
-			flex: none;
-			color: var(--pink-soft);
-		}
-		.phoneupdate strong {
-			display: block;
-			font-size: 14.5px;
-			color: var(--text);
-		}
-		.phonemenu .navlink {
-			min-height: 48px;
-			padding: 0 12px;
-		}
-		.phonemenu .text {
-			font-size: 15px;
-		}
-		.scrim {
-			position: absolute;
-			inset: 0;
-			z-index: 15;
-			padding: 0;
-			background: rgba(6, 5, 12, 0.55);
 		}
 		/* Every pixel across goes to the Dashboard's list (an extension's page
 		   too), and no padding on top, where the list's header sticks: a sticky header stops at the

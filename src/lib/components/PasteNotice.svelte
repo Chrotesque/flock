@@ -110,7 +110,7 @@
 	.notice {
 		position: fixed;
 		right: 20px;
-		bottom: 20px;
+		bottom: calc(20px + var(--phone-bar));
 		z-index: 60;
 		width: min(380px, calc(100vw - 32px));
 		padding: 12px 14px 12px;
