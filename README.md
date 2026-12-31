@@ -814,24 +814,25 @@ on the one before and red where it fell, the stronger the bigger the change;
   numbers and counted nowhere.
 - **Uploads from before 22 December 2026** are a project each, whatever they
   are called; from then on the same name is the same project.
-- **Move to…** in edit mode, on a right-click (in the Calendar too): puts a
+- **Moving a project or submission** in edit mode, on a right-click (*Move
+  Project/Submission*; *Move to…* in the Calendar): puts a
   project's posts, a submission or a single post into another submission or
-  project, posts made by hand included. *Project name…* renames the whole
+  project, posts made by hand included. *Rename* under *Project* renames the whole
   project. Both stay in flock. A warning says when it would change what an
   extension counts the video for. The search beside *Total* finds projects and
   titles.
 - **Renaming a video:** press the pencil at the top right twice within two
-  seconds (■ stops editing), then right-click a row and pick *Rename…*. Type the new name and tick where it
+  seconds (■ stops editing), then right-click a row and pick *Rename* under *YouTube*. Type the new name and tick where it
   goes — *All platforms*, or some only; the worker renames it within seconds
   and each platform's line says when it is done. YouTube renames the title
   (51 units of the day's quota); on Facebook the caption's first line is the
   name and the rest of the caption stays. Instagram and TikTok are listed but
   cannot be ticked: neither lets an app change a post once it is out.
 - **Private or public, and another cover** (YouTube): in the same menu, *Make
-  private on YouTube* or *Make public on YouTube* asks for a second press, then
+  Private* or *Make Public* asks for a second press, then
   the worker does it within seconds (51 units). A video made private this way
   stays in the list, marked *private*, and its views go on counting. *Replace
-  cover…* offers the later covers waiting for the video, the cover it was
+  Cover* offers the later covers waiting for the video, the cover it was
   uploaded with, or a picture of yours (JPEG or PNG, up to 10 MB; 50 units). A
   scheduled video is released from the Calendar instead.
 - **What was done and when:** an opened row's *Views per hour* notes each
@@ -845,9 +846,9 @@ on the one before and red where it fell, the stronger the bigger the change;
   (*Combined*) that is the whole video, with one platform chosen only its post
   there — the way to take a test reel off a real Short it was paired with by
   time. In edit mode hidden videos stay in the list, faded and left out of the
-  totals, so you can right-click one and pick *Show again*;
+  totals, so you can right-click one and pick *Show Again*;
   *Hidden* in the filter shows them outside edit mode too.
-- **Comments:** in edit mode, right-click a row and pick *Comment…* to write
+- **Comments:** in edit mode, right-click a row and pick *Add Comment* to write
   a note on the video (up to 1,000 characters). It stays in flock, shared by
   every profile: a bubble marks the row, its text shows on hover and in the
   opened row. Saved empty, the comment is deleted.

@@ -4,12 +4,14 @@
 
 	/**
 	 * A Dashboard row's right-click menu: rename, hide, comment, and what
-	 * extensions add. Outside Edit mode every line but theirs (`always`) is
+	 * extensions add, under a header per group (entries of one come together). Outside Edit mode every line but theirs (`always`) is
 	 * there but greyed, with a note; the Dashboard pulses
 	 * its Edit button meanwhile, and turning it on wakes the open menu.
 	 * Closes on a press elsewhere (the Edit button aside), Esc or a scroll.
 	 */
 	interface Item {
+		/** The header it stands under. */
+		group: string;
 		label: string;
 		/** Why it cannot be used on this video, '' when it can. */
 		off?: string;
@@ -30,12 +32,17 @@
 		close
 	}: { title: string; items: Item[]; editing: boolean; x: number; y: number; close: () => void } = $props();
 
+	const groups = $derived(
+		[...new Set(items.map((item) => item.group))].map((name) => ({ name, items: items.filter((item) => item.group === name) }))
+	);
+	const keyOf = (item: Item) => `${item.group}/${item.label}`;
+
 	let sure = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function press(item: Item) {
 		clearTimeout(timer);
-		if (item.confirm && sure !== item.label) {
-			sure = item.label;
+		if (item.confirm && sure !== keyOf(item)) {
+			sure = keyOf(item);
 			timer = setTimeout(() => (sure = ''), 2000);
 			return;
 		}
@@ -98,15 +105,19 @@
 	style:top="{top}px"
 >
 	<p class="what">{title}</p>
-	{#each items as item (item.label)}
-		<button
-			role="menuitem"
-			class:always={item.always}
-			disabled={!(editing || item.always) || Boolean(item.off)}
-			title={editing || item.always ? item.off || item.title : ''}
-			class:sure={sure === item.label}
-			onclick={() => press(item)}>{sure === item.label ? item.confirm : item.label}</button
-		>
+	{#each groups as group (group.name)}
+		<div class="group" role="group" aria-label={group.name}>
+			<p class="head" aria-hidden="true">{group.name}</p>
+			{#each group.items as item (item.label)}
+				<button
+					role="menuitem"
+					disabled={!(editing || item.always) || Boolean(item.off)}
+					title={editing || item.always ? item.off || item.title : ''}
+					class:sure={sure === keyOf(item)}
+					onclick={() => press(item)}>{sure === keyOf(item) ? item.confirm : item.label}</button
+				>
+			{/each}
+		</div>
 	{/each}
 	{#if !editing}
 		<p class="note">{items.some((item) => item.always) ? 'The rest needs Edit mode' : 'Edit mode is required'}: press the pulsing button twice.</p>
@@ -129,9 +140,8 @@
 	}
 
 	.what {
-		margin: 0 0 4px;
+		margin: 0;
 		padding: 4px 9px 7px;
-		border-bottom: 1px solid var(--border);
 		font-size: 12px;
 		font-weight: 600;
 		color: var(--text-dim);
@@ -140,8 +150,27 @@
 		white-space: nowrap;
 	}
 
+	.group {
+		display: grid;
+		gap: 1px;
+		padding-top: 6px;
+		border-top: 1px solid var(--border);
+	}
+
+	.group + .group {
+		margin-top: 4px;
+	}
+
+	.head {
+		margin: 0;
+		padding: 2px 9px 3px;
+		font-size: 11px;
+		font-weight: 600;
+		color: #b99cf5;
+	}
+
 	button {
-		padding: 7px 9px;
+		padding: 6px 9px 6px 18px;
 		border: 0;
 		border-radius: 6px;
 		background: none;
@@ -162,11 +191,6 @@
 	button.sure:hover:not(:disabled) {
 		background: var(--pink);
 		color: #fff;
-	}
-
-	button:not(.always) + button.always {
-		margin-top: 5px;
-		box-shadow: 0 -4px 0 -3px var(--border);
 	}
 
 	button:disabled {

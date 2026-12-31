@@ -156,6 +156,8 @@ export interface SentUpload {
 
 /** A line of an extension's own in the menu of a Dashboard row, usable without Edit mode. */
 export interface VideoAction {
+	/** The header it stands under in the menu; the extension's title without one. */
+	group?: string;
 	label: string;
 	/** Its tooltip. */
 	title?: string;
@@ -163,7 +165,7 @@ export interface VideoAction {
 	act: (video: ActedVideo) => Promise<{ ok: boolean; message: string; open?: { label: string; href: string } }>;
 }
 
-/** A picture an extension keeps to be a video's cover, offered in the Dashboard's *Replace cover…*. */
+/** A picture an extension keeps to be a video's cover, offered in the Dashboard's *Replace Cover*. */
 export interface WaitingCover {
 	id: string;
 	/** Its address, small. */
@@ -336,7 +338,7 @@ export function extensionOverlays(): { id: string; Overlay: Component }[] {
 
 /** The extensions' lines for a Dashboard row's menu. */
 export function extensionVideoActions(): VideoAction[] {
-	return activeExtensions().flatMap((ext) => ext.videoActions ?? []);
+	return activeExtensions().flatMap((ext) => (ext.videoActions ?? []).map((action) => ({ ...action, group: action.group ?? ext.title })));
 }
 
 /** The pictures the extensions keep for a video's cover. */

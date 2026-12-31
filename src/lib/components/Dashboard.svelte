@@ -1360,15 +1360,9 @@
 			videoChanges.rows.some((c) => c.video_id === post.id && c.kind === kind && c.status === 'pending') ? 'Waiting for the worker' : '';
 		const ask: ChangeAsk = { videoId: post.id, account: video?.channelId ?? '', title: video?.title || r.title, job: target?.job ?? '' };
 		return [
-			...privacyOffers(privacy || 'public').map((to) => ({
-				label: `Make ${to} on YouTube`,
-				confirm: `Make it ${to}? Press again`,
-				off: off || held || pending('privacy'),
-				title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
-				act: () => void setPrivacy(ask, to)
-			})),
 			{
-				label: 'Replace cover…',
+				group: 'YouTube',
+				label: 'Replace Cover',
 				off: off || pending('cover'),
 				title: 'On YouTube: a later cover, the one from the upload or a new picture',
 				act: () => {
@@ -1381,7 +1375,15 @@
 						acted: { ...acted, uploads: ask.job ? [{ job: ask.job, product: '', titles: [ask.title] }] : [], posts: [{ platform: 'youtube', id: post.id }] }
 					};
 				}
-			}
+			},
+			...privacyOffers(privacy || 'public').map((to) => ({
+				group: 'YouTube',
+				label: to === 'private' ? 'Make Private' : 'Make Public',
+				confirm: `Make it ${to}? Press again`,
+				off: off || held || pending('privacy'),
+				title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
+				act: () => void setPrivacy(ask, to)
+			}))
 		];
 	}
 
@@ -1472,48 +1474,59 @@
 		const r = row.release;
 		const keys = commentKeys(r);
 		const extension = extensionVideoActions().map((action) => ({
+			group: action.group ?? '',
 			label: action.label,
 			title: action.title,
 			always: true,
 			act: () => void runAction(action, row)
 		}));
 		const move = {
-			label: 'Move to…',
+			group: 'Project',
+			label: 'Move Project/Submission',
 			off: row.place ? '' : 'Hidden or gone from its platform',
 			title: 'Puts it into another submission or project. Only in flock: no platform sees it',
 			act: () => openMove(row)
 		};
 		const hasUpload = isProject(row) ? videosOf(row).some((v) => v.job) : Boolean(r.job);
 		const name = {
-			label: 'Project name…',
-			off: hasUpload ? '' : 'Not uploaded through flock: give it a project with Move to…',
+			group: 'Project',
+			label: 'Rename',
+			off: hasUpload ? '' : 'Not uploaded through flock: give it a project with Move Project/Submission',
 			title: 'Changes it for the whole project. Only in flock: no platform sees it',
 			act: () => openNaming(row)
 		};
 		if (isProject(row)) return [name, move, ...extension];
 		const hide = {
-			label: r.hidden ? 'Show again' : 'Hide',
+			group: 'Project',
+			label: r.hidden ? 'Show Again' : 'Hide',
 			off: r.gone ? 'Gone from its platform' : '',
 			title: eyeTitle(row),
 			act: () => void toggleHidden(row)
 		};
 		if (row.place?.line) return [...youtubeItems(row), move, hide];
+		// The dialog renames on Facebook too; without a YouTube video it is Facebook's alone.
+		const renames = r.posts.youtube ? 'YouTube' : r.posts.facebook ? 'Facebook' : '';
 		return [
-			{ label: 'Rename…', act: () => openRename(r) },
+			...(renames ? [{ group: renames, label: 'Rename', act: () => openRename(r) }] : []),
 			...youtubeItems(row),
 			name,
+			{
+				group: 'Project',
+				label: videoComments.of(keys) ? 'Edit Comment' : 'Add Comment',
+				act: () => (commenting = { title: r.title, keys })
+			},
 			move,
+			hide,
 			...(jestrOn && !marksJestr
 				? [
 						{
-							label: campaigns.has(r.key) ? 'Unmark as Jestr campaign' : 'Mark as Jestr campaign',
+							group: 'Jestr',
+							label: campaigns.has(r.key) ? 'Unmark as Campaign' : 'Mark as Campaign',
 							off: markable(r) ? '' : 'Facebook only: not a Jestr submission',
 							act: () => toggleCampaign(r)
 						}
 					]
 				: []),
-			hide,
-			{ label: videoComments.of(keys) ? 'Edit comment…' : 'Comment…', act: () => (commenting = { title: r.title, keys }) },
 			...extension
 		];
 	}
