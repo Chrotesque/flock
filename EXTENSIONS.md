@@ -51,6 +51,7 @@ Everything but `title` is optional:
 | `pages` | Pages, each with a link in the sidebar |
 | `Overlay` | A component shown over every page, for popups |
 | `severalBrands` | Lets several brands be ticked in the brand selector in Stats: gives the accounts to add up per brand, and optionally something to draw on each brand's row there |
+| `dashboardBox` | A box of its own on the Dashboard, under a name: a component handed the ids of the brands in view and the time, and optionally a page to link to |
 | `DashboardSettings` | A component on Settings → Stats |
 | `pasteReader` | More keys to read from a pasted flock block |
 | `productWarnings` | Sentences to warn with before a project's name is changed in Stats |

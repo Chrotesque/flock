@@ -53,7 +53,7 @@
 			const row = await readTikTokSignin();
 			if (row?.status === 'done') {
 				shown = { kind: 'done', text: doneWords(row) };
-				setTimeout(() => void goto(`${base}/dashboard`), 2500);
+				setTimeout(() => void goto(`${base}/stats`), 2500);
 				return;
 			}
 			if (row?.status === 'failed' || row?.status === 'expired') {
@@ -74,7 +74,7 @@
 			</div>
 			<p role="status">{shown.text}</p>
 			{#if shown.kind !== 'working'}
-				<a class="btn" href="{base}/dashboard">Back to Stats</a>
+				<a class="btn" href="{base}/stats">Back to Stats</a>
 			{/if}
 		</div>
 	</div>

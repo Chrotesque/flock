@@ -2,6 +2,7 @@
 	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import { onMount, tick } from 'svelte';
 	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import PlatformIcon from './PlatformIcon.svelte';
 	import TikTokSignin from './TikTokSignin.svelte';
 	import { canRead } from '$lib/tiktoksignin';
@@ -181,7 +182,7 @@
 
 	/**
 	 * The dashboard: every video and the numbers around them, opened over
-	 * the content area (/dashboard). One element says what is looked at
+	 * the content area (/stats). One element says what is looked at
 	 * (platforms — all of them is the combined view — kinds and visibility);
 	 * the period numbers and the list of every video follow it. Each video
 	 * carries its curve from release and how it stands against the usual for
@@ -684,8 +685,10 @@
 	/* ---- the title search beside Total (titlesearch.ts) ---- */
 
 	// Not kept: it narrows the list for a look, and goes with the page.
-	let titleQuery = $state('');
-	let searchOpen = $state(false);
+	// A video opened from the Dashboard comes with its title in the address.
+	const sought = page.url.searchParams.get('find') ?? '';
+	let titleQuery = $state(sought);
+	let searchOpen = $state(sought !== '');
 	let searchInput = $state<HTMLInputElement | null>(null);
 	const words = $derived(searchWords(titleQuery));
 

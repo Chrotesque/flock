@@ -3,15 +3,16 @@
  * (stores/dashdata.svelte.ts) the way the Dashboard builds the brand in view's:
  * its own channel, Instagram account, TikTok account and Page, each post given
  * the followers credited to it, and paired into releases (releases.ts). Used
- * by Settings → Dashboard → Stat boxes to preview a box on a brand's numbers;
+ * by the Dashboard (Glance.svelte), brand by brand, and by Settings → Stats →
+ * Stat boxes to preview a box on a brand's numbers;
  * Dashboard.svelte keeps its own copy of these steps for its scopes, so a
  * change to how it builds a brand belongs in both.
  */
 import { creditedFollowers, engagedOf, stateOf, youtubeSkipRate, type FollowerState } from './followers';
-import { releasesWithHidden, type HiddenPosts } from './hiddenvideos';
+import { markAway, uploadsWithHidden, type HiddenPosts } from './hiddenvideos';
 import { NONE_GONE, type GonePosts } from './goneposts';
 import { onTikTokAccount, tiktokStateOf } from './tiktokaccount';
-import type { Release, TargetLink } from './releases';
+import { joinSubmissions, type Release, type TargetLink } from './releases';
 import type { DashboardReel, DashboardVideo } from './repo';
 import type { Account, PlatformId } from './types';
 
@@ -37,7 +38,12 @@ export function brandSet(
 	gone: GonePosts = NONE_GONE,
 	/** YouTube videos made private from flock (videochanges.ts), which go on counting. */
 	pulled: Set<string> = new Set()
-): { releases: Release[]; followers: FollowerState[] } {
+): {
+	releases: Release[];
+	/** The uploads shown, each by itself: before those of one submission are joined. */
+	uploads: Release[];
+	followers: FollowerState[];
+} {
 	const states = data.followers;
 	const videos = data.videos.map((v) => ({
 		...v,
@@ -92,8 +98,10 @@ export function brandSet(
 				: []
 	);
 	const posts = multiple ? data.targets.filter((t) => t.brand === brandId) : data.targets;
+	const { shown, away } = uploadsWithHidden(myVideos, myReels, posts, myFb, marks, myTt, gone);
 	return {
-		releases: releasesWithHidden(myVideos, myReels, posts, myFb, marks, myTt, gone),
+		releases: [...joinSubmissions(shown, posts), ...joinSubmissions(away, posts).map((r) => markAway(r, gone))],
+		uploads: shown,
 		followers
 	};
 }

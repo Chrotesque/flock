@@ -192,6 +192,15 @@ export interface VideoNote {
 	title: string;
 }
 
+/** A box of its own on the Dashboard, beside how the last uploads went. */
+export interface DashboardBox {
+	label: string;
+	/** Handed the brands in view, by id, and the time, which moves on every half minute. */
+	Box: Component<{ brands: string[]; now: number }>;
+	/** A page in flock with more of it, linked from the box's head. */
+	link?: { label: string; href: string };
+}
+
 export interface Extension {
 	/** Its name in Settings → Extensions' list, and its settings' heading. */
 	title: string;
@@ -218,6 +227,8 @@ export interface Extension {
 	start?: () => void | (() => void);
 	/** Whether the confirm on Upload → Review goes ahead for a platform without its video having loaded on the stage. Read reactively. */
 	skipsPreview?: (platform: PlatformId) => boolean;
+	/** A box of its own on the Dashboard (see DashboardBox). */
+	dashboardBox?: DashboardBox;
 	/** Its settings, rendered under its heading. */
 	Settings?: Component;
 	/**
@@ -349,6 +360,11 @@ export function extensionDashboardSettings(): InstalledExtension[] {
 /** The extensions with something on a phone's Settings page. */
 export function extensionPhoneSettings(): InstalledExtension[] {
 	return activeExtensions().filter((ext) => ext.PhoneSettings);
+}
+
+/** The extensions' boxes on the Dashboard. */
+export function extensionDashboardBoxes(): (DashboardBox & { id: string })[] {
+	return activeExtensions().flatMap((ext) => (ext.dashboardBox ? [{ ...ext.dashboardBox, id: ext.id }] : []));
 }
 
 /** What the extensions show over every page. */

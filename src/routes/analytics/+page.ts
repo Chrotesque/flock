@@ -6,5 +6,5 @@ import { base } from '$app/paths';
 export const prerender = false;
 
 export function load() {
-	redirect(307, `${base}/dashboard`);
+	redirect(307, `${base}/stats`);
 }

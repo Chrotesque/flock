@@ -715,8 +715,16 @@ all of them). Click it to reload. It waits while a video is
 uploading, and asks for a second click when an upload being composed would
 be lost.
 
-**Stats** is the page flock opens on. *Dashboard*, above it in the sidebar, is greyed
-out until it has a page. For the brand picked in the sidebar it
+**Dashboard** is the page flock opens on: everything at a glance, for every brand or
+the ones ticked in the sidebar. *Last uploads* lists what went out in the last 24 or
+48 hours with its exact views on each platform and together, and says whether that is
+over, about or under what the brand's other videos of the kind had at the same age
+(average is within 20 %). Each brand's line adds the views and followers of the last
+24 hours, against a usual day. A click on a video finds it in Stats. *Next 48 hours* is
+what goes out next, and names a brand with nothing scheduled. Posts that went wrong
+stand on top, and extensions can add boxes of their own.
+
+**Stats** is every video and its numbers. For the brand picked in the sidebar it
 shows what follows. *Month over month*, right of the filter, opens the brand's
 **months** (with several brands in view, one at a time):
 views, likes and comments in each whole month of the last year against the
@@ -873,10 +881,9 @@ TikTok's numbers are read once its accounts are signed in with
 When each platform was last read, and today's YouTube quota, sit behind the
 ⓘ at the top right.
 
-**On a phone** (a screen up to 640 pixels wide) flock is Stats, the
+**On a phone** (a screen up to 640 pixels wide) flock is the Dashboard, Stats, the
 Calendar, any page of an extension made for a phone and a short Settings page.
-The bar along the bottom switches between them; *Dash*
-is greyed out until it has a page. Tapping the page you are on
+The bar along the bottom switches between them. Tapping the page you are on
 goes back to its start. flock asks for a profile as it opens while the browser has
 none, and a pink dot on *Settings* says that a newer flock is out.
 
