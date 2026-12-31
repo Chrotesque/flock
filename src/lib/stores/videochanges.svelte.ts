@@ -1,9 +1,9 @@
-import { listRecentChanges, requestCover, requestPrivacy, subscribeVideoChanges, type ChangeAsk } from '../repo';
+import { listRecentChanges, requestCover, requestInstagramDelete, requestPrivacy, subscribeVideoChanges, type ChangeAsk } from '../repo';
 import { REFUSED_SHOWN_MS } from '../retitle';
 import { pulledVideos, type Privacy, type VideoChange } from '../videochanges';
 
 /**
- * The changes to videos on YouTube (videochanges.ts) of the last day or so,
+ * The changes to posts that are out (videochanges.ts) of the last day or so,
  * and every one of a video's visibility: which videos were taken private is
  * read from those. Live while the Dashboard is open, as the worker answers.
  */
@@ -24,6 +24,10 @@ class VideoChanges {
 
 	async setCover(ask: ChangeAsk, file: File): Promise<VideoChange> {
 		return this.#put(await requestCover(ask, file), 'create');
+	}
+
+	async deleteInstagram(ask: ChangeAsk): Promise<VideoChange> {
+		return this.#put(await requestInstagramDelete(ask), 'create');
 	}
 
 	subscribe(): () => void {

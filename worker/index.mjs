@@ -67,9 +67,11 @@ import {
 	publishReady,
 	dropHostedCover,
 	refreshInstagramAccounts,
+	removeInstagramPost,
 	accountInfo
 } from './instagram.mjs';
 import { instagramReady } from './accounts.mjs';
+import { markGone } from './gone.mjs';
 import {
 	PREPARE_MS,
 	freshPrep,
@@ -176,6 +178,8 @@ const ADAPTERS = {
 		publish: publishToInstagram,
 		probe: probeInstagram,
 		publishReady,
+		// Not `remove`: a brand move deletes with that, and posts an Instagram reel again instead.
+		deletePost: removeInstagramPost,
 		timing: 'slot',
 		lead: (config) => Math.max(0, Number(config.instagramLeadSeconds) || 0),
 		ready: hasInstagram,
@@ -2361,7 +2365,7 @@ async function changeOne(pb, config, row) {
 	const name = NAMES[ask.platform];
 	const words = changeWords(ask);
 	const adapter = ADAPTERS[ask.platform];
-	const act = ask.kind === 'cover' ? adapter?.setCover : adapter?.setPrivacy;
+	const act = { cover: adapter?.setCover, privacy: adapter?.setPrivacy, delete: adapter?.deletePost }[ask.kind];
 	if (!act || !adapter.ready(config)) {
 		if (!changeSaid.has(row.id)) log(`${words.doing.toLowerCase()} for "${title}": ${name} is not set up here — waiting`);
 		changeSaid.add(row.id);
@@ -2374,6 +2378,7 @@ async function changeOne(pb, config, row) {
 			`${words.doing} on ${name}: "${title}"`,
 			async () => {
 				if (ask.kind === 'privacy') return act(config, ask.account, ask.videoId, ask.value);
+				if (ask.kind === 'delete') return act(config, ask.account, ask.videoId);
 				const { error } = await withCoverRetries(async () => act(config, ask.account, ask.videoId, await pb.openChangeCover(row), log), {
 					retryable: (err) => isNetworkError(err) || err?.status === 429 || err?.status >= 500,
 					log
@@ -2391,14 +2396,19 @@ async function changeOne(pb, config, row) {
 				);
 			}
 		}
+		if (ask.kind === 'delete') {
+			const stats = await pb.postStatsOf(ask.platform, ask.videoId).catch(() => null);
+			await markGone(pb, ask.platform, { id: ask.videoId, url: stats?.permalink, account: ask.account }, log);
+		}
 		// `before` is what YouTube had: one that was so already is no change to note.
 		await pb.updateVideoChange(row.id, { status: 'done', error: '', ...(done.before !== undefined ? { before: done.before } : {}) });
 		if (done.unchanged) {
-			log(`"${title}" was ${ask.value} on ${name} already`);
+			log(`"${title}" was ${ask.kind === 'delete' ? 'gone from' : `${ask.value} on`} ${name} already`);
 			return;
 		}
-		log(`${words.done.toLowerCase()} on ${name}: "${title}"`);
-		pb.log(`${words.done} on ${name}`, `"${title}"`);
+		const where = `${ask.kind === 'delete' ? 'from' : 'on'} ${name}`;
+		log(`${words.done.toLowerCase()} ${where}: "${title}"`);
+		pb.log(`${words.done} ${where}`, `"${title}"`);
 	} catch (err) {
 		const why = (err instanceof Error ? err.message : String(err)).split('\n')[0];
 		await pb.updateVideoChange(row.id, { status: 'failed', error: `${words.not}: ${why}`.slice(0, 2000) });

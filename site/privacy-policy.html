@@ -60,7 +60,7 @@
   <a href="https://www.facebook.com/privacy/policy/">Meta Privacy Policy</a>.</p>
   <p>flock uses what it receives from Meta for two purposes: posting the reels its
   operator chooses, at the time its operator chooses — and, when its operator asks,
-  moving a Facebook reel's release time, renaming it, or deleting one flock posted —
+  moving a Facebook reel's release time, renaming it, or deleting one flock posted, and deleting an Instagram post —
   and showing its operator how the connected account's and Pages' own posts are doing. For the second it reads the
   Instagram account's newest posts — each one's link, caption and publish time, whether it is shown in the feed, its like
   and comment counts, and the views, reach and skip rate Instagram reports for it — and the
@@ -102,7 +102,7 @@
     <li><code>youtube.upload</code> — uploading videos to the connected channel</li>
     <li><code>youtube.readonly</code> — reading that channel's own videos, their public counters, the channel's playlists and its subscriber count (the number, not who the subscribers are)</li>
     <li><code>yt-analytics.readonly</code> — reading that channel's YouTube Analytics: how many subscribers each of its videos brought, and how many of each video's views YouTube counts as engaged views (so flock can show how often a video is skipped); and the channel's subscribers gained and lost, views, likes and comments per day (so flock can show how the channel is doing month by month). Numbers only, never who the viewers or subscribers are</li>
-    <li><code>youtube</code> — only if the operator enables it, and used only when the operator asks: adding a video to playlists, renaming a video on the channel, moving or bringing forward the release of a video flock scheduled, and deleting a video flock uploaded</li>
+    <li><code>youtube</code> — only if the operator enables it, and used only when the operator asks: adding a video to playlists, renaming a video on the channel, moving or bringing forward the release of a video flock scheduled, making a video private or public, changing its cover, and deleting a video flock uploaded</li>
   </ul>
   <p>From Meta, through Facebook Login, flock asks for:</p>
   <ul>
@@ -110,6 +110,7 @@
     <li><code>instagram_basic</code> — the Instagram account's identifier and username, so flock can show which account a reel will go to, and its follower count</li>
     <li><code>instagram_content_publish</code> — publishing a reel to that account, and reading how many of its daily posts are used</li>
     <li><code>instagram_manage_insights</code> — reading the views, reach and skip rate of that account's own posts, and the account's total views, likes and comments per day, so flock can show its operator how they are doing</li>
+    <li><code>instagram_manage_contents</code> — only if the operator grants it: deleting a post from that account when the operator asks</li>
     <li><code>read_insights</code> — reading the views, plays, average watch time, shares and follows of the connected Page's own reels, and the Page's follower count day by day, so flock can show its operator how they are doing</li>
     <li><code>pages_read_engagement</code> — reading the Page's name, username, link and follower count, its own reels with their like and comment counts, and the access details that publishing goes through</li>
     <li><code>pages_manage_posts</code> — publishing reels to the Facebook Page the operator chooses, at the time the operator chooses, with the cover image the operator chooses for one; when the operator asks, moving a reel's release time, renaming it (the first line of its caption), or deleting a reel flock posted; and for a custom Instagram reel cover, placing the image on the Page as an <em>unpublished</em> photo, which never appears on the Page, so Instagram can fetch it, and deleting it as soon as Instagram has it</li>

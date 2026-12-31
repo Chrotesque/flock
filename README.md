@@ -835,6 +835,13 @@ on the one before and red where it fell, the stronger the bigger the change;
   Cover* offers the later covers waiting for the video, the cover it was
   uploaded with, or a picture of yours (JPEG or PNG, up to 10 MB; 50 units). A
   scheduled video is released from the Calendar instead.
+- **Deleting an Instagram post:** in the same menu, *Delete* under *Instagram*
+  takes three presses and cannot be undone: the post goes with its likes and
+  comments, and out of the numbers here. It is there only for accounts whose
+  sign-in has `instagram_manage_contents` (add it in the Graph API Explorer and
+  run `pnpm worker:auth:instagram` again).
+- The menu lists only what works on that video right now. Where a project has
+  several posts on a platform, right-click the one meant, on its own line.
 - **What was done and when:** an opened row's *Views per hour* notes each
   rename, new cover, and time it was made private or public in the hour it
   happened. A small hand in front means someone did it, no hand that an

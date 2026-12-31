@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2026-12-31T17:08:00+01:00', version: '0.31.4', line: 'Added: Instagram > Delete' },
+	{ at: '2026-12-31T17:08:00+01:00', version: '0.31.4', line: 'Changed: Row Menu > Shorter' },
 	{ at: '2026-12-31T16:59:00+01:00', version: '0.31.3', line: 'Added: Auto-YT > Any Views' },
 	{ at: '2026-12-31T16:49:00+01:00', version: '0.31.2', line: 'Changed: Row Menu > Groups' },
 	{ at: '2026-12-31T16:44:00+01:00', version: '0.31.1', line: 'Added: List > Sticky Header' },

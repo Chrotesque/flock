@@ -9,7 +9,7 @@
 	import DashFilter from './DashFilter.svelte';
 	import ViewsCurve from './ViewsCurve.svelte';
 	import RenameDialog from './RenameDialog.svelte';
-	import RowMenu from './RowMenu.svelte';
+	import RowMenu, { type MenuItem } from './RowMenu.svelte';
 	import CoverDialog from './CoverDialog.svelte';
 	import CommentDialog from './CommentDialog.svelte';
 	import ProductDialog from './ProductDialog.svelte';
@@ -48,7 +48,7 @@
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { videoChanges } from '$lib/stores/videochanges.svelte';
-	import { changeNotes, privacyOffers, type VideoChange } from '$lib/videochanges';
+	import { changeWord, changeNotes, privacyOffers, type VideoChange } from '$lib/videochanges';
 	import type { ChangeAsk } from '$lib/repo';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { sizeWords } from '$lib/trialreel';
@@ -1334,36 +1334,30 @@
 		renaming = { release: r, choices: renameChoices(r, videos, reels) };
 	}
 
-	/* Private, public and covers (videochanges.ts), for a row or line with one YouTube video. */
+	/* What a post that is out can be changed to (videochanges.ts), for a row or line with one post on the platform. */
 
 	/** The video whose cover is being replaced. */
 	let covering = $state<{ ask: ChangeAsk; record: string; upright: boolean; acted: ActedVideo } | null>(null);
 
-	function youtubeItems(row: Row) {
+	/** One asked for already: nothing to ask again until the worker answered. */
+	const asked = (id: string, kind: VideoChange['kind']) => videoChanges.rows.some((c) => c.video_id === id && c.kind === kind && c.status === 'pending');
+
+	function youtubeItems(row: Row): MenuItem[] {
 		const r = row.release;
 		const list = postsOn(r, 'youtube');
-		if (list.length === 0) return [];
-		const post = list[0];
-		const video = videos.find((v) => v.id === post.record);
+		// Several are changed one by one, each from its own line.
+		const post = list.length === 1 ? list[0] : undefined;
+		const video = post && videos.find((v) => v.id === post.record);
+		if (!post || !video || r.gone) return [];
 		const target = dashData.targets.find((t) => t.platform === 'youtube' && t.remote_url && youtubeId(t.remote_url) === post.id);
-		const off = r.gone
-			? 'Gone from YouTube'
-			: list.length > 1
-				? 'Several YouTube videos: right-click the one meant, on its own line'
-				: video
-					? ''
-					: 'flock has not read this video yet';
-		const privacy = video?.privacy ?? '';
-		// The post stays `scheduled` in flock once YouTube has put it out.
-		const held = privacy === 'private' && target?.status === 'scheduled' && postTime(target.scheduled_at) > now ? 'Scheduled: release it from the Calendar' : '';
-		const pending = (kind: VideoChange['kind']) =>
-			videoChanges.rows.some((c) => c.video_id === post.id && c.kind === kind && c.status === 'pending') ? 'Waiting for the worker' : '';
-		const ask: ChangeAsk = { videoId: post.id, account: video?.channelId ?? '', title: video?.title || r.title, job: target?.job ?? '' };
-		return [
-			{
+		// Released from the Calendar. The post stays `scheduled` in flock once YouTube has put it out.
+		const held = video.privacy === 'private' && target?.status === 'scheduled' && postTime(target.scheduled_at) > now;
+		const ask: ChangeAsk = { videoId: post.id, account: video.channelId ?? '', title: video.title || r.title, job: target?.job ?? '' };
+		const items: MenuItem[] = [];
+		if (!asked(post.id, 'cover')) {
+			items.push({
 				group: 'YouTube',
 				label: 'Replace Cover',
-				off: off || pending('cover'),
 				title: 'On YouTube: a later cover, the one from the upload or a new picture',
 				act: () => {
 					const acted = actedVideo(row);
@@ -1375,30 +1369,53 @@
 						acted: { ...acted, uploads: ask.job ? [{ job: ask.job, product: '', titles: [ask.title] }] : [], posts: [{ platform: 'youtube', id: post.id }] }
 					};
 				}
-			},
-			...privacyOffers(privacy || 'public').map((to) => ({
-				group: 'YouTube',
-				label: to === 'private' ? 'Make Private' : 'Make Public',
-				confirm: `Make it ${to}? Press again`,
-				off: off || held || pending('privacy'),
-				title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
-				act: () => void setPrivacy(ask, to)
-			}))
+			});
+		}
+		if (!held && !asked(post.id, 'privacy')) {
+			for (const to of privacyOffers(video.privacy || 'public')) {
+				items.push({
+					group: 'YouTube',
+					label: to === 'private' ? 'Make Private' : 'Make Public',
+					confirm: [`Make it ${to}? Press again`],
+					title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
+					act: () => void askChange(() => videoChanges.setPrivacy(ask, to))
+				});
+			}
+		}
+		return items;
+	}
+
+	/** Deleting, where the account's sign-in allows it (the worker asks Meta). */
+	function instagramItems(row: Row): MenuItem[] {
+		const r = row.release;
+		const list = postsOn(r, 'instagram');
+		const post = list.length === 1 ? list[0] : undefined;
+		const reel = post && igReels.find((x) => x.post_id === post.id);
+		if (!post || !reel || r.gone || asked(post.id, 'delete')) return [];
+		if (accounts.forPlatform('instagram').find((a) => a.account_id === reel.account)?.details?.canDelete !== true) return [];
+		const link = linkKey('instagram', post.url);
+		const target = link ? dashData.targets.find((t) => t.platform === 'instagram' && linkKey('instagram', t.remote_url) === link) : undefined;
+		const ask: ChangeAsk = { videoId: post.id, account: reel.account, title: r.title, job: target?.job ?? '' };
+		return [
+			{
+				group: 'Instagram',
+				label: 'Delete',
+				confirm: ['Delete it for good? Press again', 'No way back. Press once more'],
+				title: 'Deletes the post from Instagram for good, with its likes and comments',
+				act: () => void askChange(() => videoChanges.deleteInstagram(ask))
+			}
 		];
 	}
 
-	async function setPrivacy(ask: ChangeAsk, to: 'private' | 'public') {
+	async function askChange(send: () => Promise<unknown>) {
 		try {
-			await videoChanges.setPrivacy(ask, to);
+			await send();
 		} catch (err) {
 			clearTimeout(answerTimer);
 			answer = { ok: false, message: `Not asked: ${err instanceof Error ? err.message : String(err)}` };
 			answerTimer = setTimeout(() => (answer = null), 10_000);
 		}
 	}
-
-	/** What a change waiting or refused is called on a row. */
-	const changeWord = (c: VideoChange) => (c.kind === 'cover' ? 'new cover' : `made ${c.value}`);
 
 	/** The video being commented on. */
 	let commenting = $state<{ title: string; keys: string[] } | null>(null);
@@ -1467,68 +1484,76 @@
 		// A phone has no Edit mode.
 		if (phone.current) return;
 		event.preventDefault();
-		rowMenu = { key: r.key, x: event.clientX, y: event.clientY };
+		const row = drawn.find((x) => x.release.key === r.key);
+		if (row && menuItems(row).length > 0) {
+			rowMenu = { key: r.key, x: event.clientX, y: event.clientY };
+			return;
+		}
+		// Nothing to choose from: the Edit button alone says where it all is.
+		rowMenu = null;
+		clearTimeout(callTimer);
+		calling = true;
+		callTimer = setTimeout(() => (calling = false), 3000);
 	}
+	/** The Edit button pulses with no menu open. */
+	let calling = $state(false);
+	let callTimer: ReturnType<typeof setTimeout> | undefined;
 
-	function menuItems(row: Row) {
-		const r = row.release;
-		const keys = commentKeys(r);
+	/** What can be done with a row right now, and nothing else; outside Edit mode only what extensions add. */
+	function menuItems(row: Row): MenuItem[] {
 		const extension = extensionVideoActions().map((action) => ({
 			group: action.group ?? '',
 			label: action.label,
 			title: action.title,
-			always: true,
 			act: () => void runAction(action, row)
 		}));
-		const move = {
-			group: 'Project',
-			label: 'Move Project/Submission',
-			off: row.place ? '' : 'Hidden or gone from its platform',
-			title: 'Puts it into another submission or project. Only in flock: no platform sees it',
-			act: () => openMove(row)
-		};
-		const hasUpload = isProject(row) ? videosOf(row).some((v) => v.job) : Boolean(r.job);
-		const name = {
-			group: 'Project',
-			label: 'Rename',
-			off: hasUpload ? '' : 'Not uploaded through flock: give it a project with Move Project/Submission',
-			title: 'Changes it for the whole project. Only in flock: no platform sees it',
-			act: () => openNaming(row)
-		};
-		if (isProject(row)) return [name, move, ...extension];
-		const hide = {
-			group: 'Project',
-			label: r.hidden ? 'Show Again' : 'Hide',
-			off: r.gone ? 'Gone from its platform' : '',
-			title: eyeTitle(row),
-			act: () => void toggleHidden(row)
-		};
-		if (row.place?.line) return [...youtubeItems(row), move, hide];
-		// The dialog renames on Facebook too; without a YouTube video it is Facebook's alone.
-		const renames = r.posts.youtube ? 'YouTube' : r.posts.facebook ? 'Facebook' : '';
-		return [
-			...(renames ? [{ group: renames, label: 'Rename', act: () => openRename(r) }] : []),
-			...youtubeItems(row),
-			name,
-			{
+		const line = Boolean(row.place?.line);
+		if (!editing) return line ? [] : extension;
+		const r = row.release;
+		const several = isProject(row);
+		const items: MenuItem[] = [];
+		if (!several) {
+			// The dialog renames on Facebook too; without a YouTube video it is Facebook's alone.
+			const renames = line ? '' : r.posts.youtube ? 'YouTube' : r.posts.facebook ? 'Facebook' : '';
+			if (renames) items.push({ group: renames, label: 'Rename', act: () => openRename(r) });
+			items.push(...youtubeItems(row), ...instagramItems(row));
+		}
+		// Only what was uploaded through flock has a project's name to change.
+		if (!line && (several ? videosOf(row).some((v) => v.job) : r.job)) {
+			items.push({
+				group: 'Project',
+				label: 'Rename',
+				title: 'Changes it for the whole project. Only in flock: no platform sees it',
+				act: () => openNaming(row)
+			});
+		}
+		if (!line && !several) {
+			const keys = commentKeys(r);
+			items.push({
 				group: 'Project',
 				label: videoComments.of(keys) ? 'Edit Comment' : 'Add Comment',
 				act: () => (commenting = { title: r.title, keys })
-			},
-			move,
-			hide,
-			...(jestrOn && !marksJestr
-				? [
-						{
-							group: 'Jestr',
-							label: campaigns.has(r.key) ? 'Unmark as Campaign' : 'Mark as Campaign',
-							off: markable(r) ? '' : 'Facebook only: not a Jestr submission',
-							act: () => toggleCampaign(r)
-						}
-					]
-				: []),
-			...extension
-		];
+			});
+		}
+		if (row.place) {
+			items.push({
+				group: 'Project',
+				label: 'Move Project/Submission',
+				title: 'Puts it into another submission or project. Only in flock: no platform sees it',
+				act: () => openMove(row)
+			});
+		}
+		if (!several && !r.gone) {
+			items.push({ group: 'Project', label: r.hidden ? 'Show Again' : 'Hide', title: eyeTitle(row), act: () => void toggleHidden(row) });
+		}
+		if (!line && !several && jestrOn && !marksJestr && markable(r)) {
+			items.push({
+				group: 'Jestr',
+				label: campaigns.has(r.key) ? 'Unmark as Campaign' : 'Mark as Campaign',
+				act: () => toggleCampaign(r)
+			});
+		}
+		return line ? items : [...items, ...extension];
 	}
 
 	/** What an extension's menu line (extensions.ts VideoAction) answered; `ok` null while it works. */
@@ -2517,7 +2542,7 @@
 	{:else if col === 'video'}
 		{@const visibility = visibilityOf(r, view.platforms)}
 		{@const note = renameNote(r)}
-		{@const change = isProject(row) ? { waiting: [], refused: [] } : changeNotes(postsOn(r, 'youtube'), videoChanges.rows, now)}
+		{@const change = isProject(row) ? { waiting: [], refused: [] } : changeNotes([...postsOn(r, 'youtube'), ...postsOn(r, 'instagram')], videoChanges.rows, now)}
 		{@const product = nameOf(row)}
 		{@const place = row.place}
 		<span class="vid {cellOf(col)}">
@@ -2538,10 +2563,10 @@
 					><span class="dot">·</span>
 				{/if}
 				{#each change.waiting as c (c.id)}
-					<span class="rnote wait" title="Asked of YouTube — waiting for the worker">being {c.kind === 'cover' ? 'given a new cover' : changeWord(c)}…</span><span class="dot">·</span>
+					<span class="rnote wait" title="Asked of {PLATFORMS[c.platform]?.label ?? c.platform} — waiting for the worker">{changeWord(c).waiting}</span><span class="dot">·</span>
 				{/each}
 				{#each change.refused as c (c.id)}
-					<span class="rnote bad" title={c.error}>{c.kind === 'cover' ? 'cover not replaced' : `not ${changeWord(c)}`}</span><span class="dot">·</span>
+					<span class="rnote bad" title={c.error}>{changeWord(c).refused}</span><span class="dot">·</span>
 				{/each}
 				<span title={new Date(r.at).toLocaleString()}>{isProject(row) ? 'Newest: ' : ''}{releasedAt(r.at)} · {span(now - r.at)} ago</span>
 				{#if !isProject(row) && !place?.line && !ratioView}
@@ -2894,7 +2919,7 @@
 				class="btn icon edit"
 				class:armed={editArmed}
 				class:on={editing}
-				class:called={Boolean(menuRow) && !editing}
+				class:called={(Boolean(menuRow) || calling) && !editing}
 				aria-pressed={editing}
 				aria-label={editing ? 'Stop editing' : editArmed ? 'Press again to edit' : 'Edit'}
 				onclick={onEditClick}
@@ -3515,12 +3540,11 @@
 	<ReplaceDialog post={replacing.post} title={replacing.title} releases={releases.filter((x) => x.group === replacing?.group)} onclose={() => (replacing = null)} />
 {/if}
 
-{#if rowMenu && menuRow}
+{#if rowMenu && menuRow && menuItems(menuRow).length > 0}
 	{#key rowMenu}
 		<RowMenu
 			title={shownTitle(menuRow)}
 			items={menuItems(menuRow)}
-			{editing}
 			x={rowMenu.x}
 			y={rowMenu.y}
 			close={() => (rowMenu = null)}

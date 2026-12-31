@@ -1,49 +1,50 @@
+<script lang="ts" module>
+	export interface MenuItem {
+		/** The header it stands under. */
+		group: string;
+		label: string;
+		title?: string;
+		/** Asks first: the line says each of these in turn, two seconds at most, and the press on the last does it. */
+		confirm?: string[];
+		act: () => void;
+	}
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { portal } from '$lib/portal';
 
 	/**
-	 * A Dashboard row's right-click menu: rename, hide, comment, and what
-	 * extensions add, under a header per group (entries of one come together). Outside Edit mode every line but theirs (`always`) is
-	 * there but greyed, with a note; the Dashboard pulses
-	 * its Edit button meanwhile, and turning it on wakes the open menu.
-	 * Closes on a press elsewhere (the Edit button aside), Esc or a scroll.
+	 * A Dashboard row's right-click menu: only what can be used on this video
+	 * right now, under a header per group. Outside Edit mode that is what
+	 * extensions add; the Dashboard pulses its Edit button meanwhile, and
+	 * turning it on brings the rest into the open menu. Closes on a press
+	 * elsewhere (the Edit button aside), Esc or a scroll.
 	 */
-	interface Item {
-		/** The header it stands under. */
-		group: string;
-		label: string;
-		/** Why it cannot be used on this video, '' when it can. */
-		off?: string;
-		title?: string;
-		/** Usable outside Edit mode too. */
-		always?: boolean;
-		/** Asks first: the line says this until a second press, within two seconds. */
-		confirm?: string;
-		act: () => void;
-	}
 
 	let {
 		title,
 		items,
-		editing,
 		x,
 		y,
 		close
-	}: { title: string; items: Item[]; editing: boolean; x: number; y: number; close: () => void } = $props();
+	}: { title: string; items: MenuItem[]; x: number; y: number; close: () => void } = $props();
 
 	const groups = $derived(
 		[...new Set(items.map((item) => item.group))].map((name) => ({ name, items: items.filter((item) => item.group === name) }))
 	);
-	const keyOf = (item: Item) => `${item.group}/${item.label}`;
+	const keyOf = (item: MenuItem) => `${item.group}/${item.label}`;
 
-	let sure = $state('');
+	/** The line asking, and how many times it was pressed. */
+	let asked = $state({ key: '', times: 0 });
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	function press(item: Item) {
+	const timesOf = (item: MenuItem) => (asked.key === keyOf(item) ? asked.times : 0);
+	function press(item: MenuItem) {
 		clearTimeout(timer);
-		if (item.confirm && sure !== keyOf(item)) {
-			sure = keyOf(item);
-			timer = setTimeout(() => (sure = ''), 2000);
+		const times = timesOf(item);
+		if (times < (item.confirm?.length ?? 0)) {
+			asked = { key: keyOf(item), times: times + 1 };
+			timer = setTimeout(() => (asked = { key: '', times: 0 }), 2000);
 			return;
 		}
 		close();
@@ -70,7 +71,7 @@
 				close();
 				back?.focus({ preventScroll: true });
 			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-				const usable = [...(node?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+				const usable = [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
 				if (usable.length === 0) return;
 				event.preventDefault();
 				const at = usable.indexOf(document.activeElement as HTMLButtonElement);
@@ -111,17 +112,13 @@
 			{#each group.items as item (item.label)}
 				<button
 					role="menuitem"
-					disabled={!(editing || item.always) || Boolean(item.off)}
-					title={editing || item.always ? item.off || item.title : ''}
-					class:sure={sure === keyOf(item)}
-					onclick={() => press(item)}>{sure === keyOf(item) ? item.confirm : item.label}</button
+					title={item.title}
+					class:sure={timesOf(item) > 0}
+					onclick={() => press(item)}>{timesOf(item) > 0 ? item.confirm![timesOf(item) - 1] : item.label}</button
 				>
 			{/each}
 		</div>
 	{/each}
-	{#if !editing}
-		<p class="note">{items.some((item) => item.always) ? 'The rest needs Edit mode' : 'Edit mode is required'}: press the pulsing button twice.</p>
-	{/if}
 </div>
 
 <style>
@@ -181,29 +178,15 @@
 		cursor: pointer;
 	}
 
-	button:hover:not(:disabled),
+	button:hover,
 	button:focus-visible {
 		background: var(--accent-grad-soft);
 		outline: none;
 	}
 
 	button.sure,
-	button.sure:hover:not(:disabled) {
+	button.sure:hover {
 		background: var(--pink);
 		color: #fff;
-	}
-
-	button:disabled {
-		color: var(--text-faint);
-		cursor: default;
-	}
-
-	.note {
-		margin: 4px 0 0;
-		padding: 7px 9px 4px;
-		border-top: 1px solid var(--border);
-		font-size: 11.5px;
-		line-height: 1.4;
-		color: var(--pink-soft);
 	}
 </style>

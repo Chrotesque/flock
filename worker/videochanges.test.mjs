@@ -18,6 +18,14 @@ test('one that cannot be done says why', () => {
 	assert.ok(readVideoChange(null).error);
 });
 
+test('only an Instagram post can be deleted, and only with its account named', () => {
+	const gone = { platform: 'instagram', video_id: '178', account: 'IG1', kind: 'delete' };
+	assert.equal(readVideoChange(gone).kind, 'delete');
+	assert.match(readVideoChange({ ...gone, account: '' }).error, /no account/);
+	assert.match(readVideoChange({ ...gone, platform: 'youtube' }).error, /YouTube/);
+	assert.equal(changeWords({ kind: 'delete' }).done, 'Deleted');
+});
+
 test('the words follow the kind', () => {
 	assert.equal(changeWords({ kind: 'privacy', value: 'public' }).done, 'Made public');
 	assert.equal(changeWords({ kind: 'cover' }).not, 'Cover not replaced');

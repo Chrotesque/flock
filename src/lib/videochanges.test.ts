@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeNotes, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
+import { changeNotes, changeWord, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
 import { readTitleRequest } from './retitle';
 
 const change = (over: Partial<Record<keyof VideoChange, string>>): VideoChange =>
@@ -61,4 +61,17 @@ it('takes a JPEG or PNG up to 10 MB', () => {
 	expect(coverProblem({ type: 'image/png', size: 5 })).toBe('');
 	expect(coverProblem({ type: 'image/webp', size: 5 })).not.toBe('');
 	expect(coverProblem({ type: 'image/jpeg', size: 11 * 1024 * 1024 })).not.toBe('');
+});
+
+describe('a deleted Instagram post', () => {
+	const gone = { platform: 'instagram', video_id: '178', kind: 'delete', value: '', before: '' };
+	it('shows on its row while it waits, and when refused', () => {
+		const posts = [{ platform: 'youtube', id: 'v1' }, { platform: 'instagram', id: '178' }];
+		const [c] = changeNotes(posts, [change({ ...gone, status: 'pending' })], Date.now()).waiting;
+		expect(changeWord(c)).toEqual({ waiting: 'being deleted…', refused: 'not deleted' });
+	});
+	it('is no note in the hourly views and takes no video private', () => {
+		expect(madeNotes([], [change(gone)])).toEqual([]);
+		expect(pulledVideos([change(gone)]).size).toBe(0);
+	});
 });

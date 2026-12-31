@@ -73,15 +73,15 @@ export const INSTAGRAM_PERMISSIONS = [
 export const INSTAGRAM_SCOPES = INSTAGRAM_PERMISSIONS.map((p) => p.name);
 
 /**
- * Deleting posts: nothing of flock's own does, but an extension may. Not in
+ * Deleting posts, from the Dashboard's row menu or by an extension. Not in
  * the consent dialog's scopes, since Facebook refuses the whole dialog over
  * one the app has not been given; the Graph API Explorer's list names it.
  */
 export const DELETE_PERMISSION = {
 	name: 'instagram_manage_contents',
-	use: 'deleting posts, for an extension that does',
+	use: 'deleting a post when you ask for it on the Dashboard, and for extensions that do',
 	required: false,
-	without: 'no extension can delete a post'
+	without: 'posts can only be deleted in the Instagram app'
 };
 
 /**
@@ -311,6 +311,34 @@ export async function deleteInstagramMedia(ig, id) {
 		throw explain(err);
 	}
 	if (answer.success !== true) throw new Error('Instagram did not confirm that the post was deleted.');
+}
+
+/**
+ * Deletes a post somebody asked to have deleted. One that is gone already, or
+ * whose deletion went through though the answer was lost, counts as deleted.
+ */
+export async function removeInstagramPost(config, account, id, api = { views: readMediaViews, remove: deleteInstagramMedia }) {
+	const ig = instagramAccount(config, account);
+	if ((await api.views(ig, id)).gone) return { unchanged: true };
+	try {
+		await api.remove(ig, id);
+	} catch (err) {
+		const after = await api.views(ig, id).catch(() => null);
+		if (!after?.gone) throw err;
+	}
+	return {};
+}
+
+/** Account id → whether its sign-in may delete, as last answered: a check that fails changes nothing. */
+const mayDelete = new Map();
+
+async function knownCanDelete(config, ig) {
+	try {
+		mayDelete.set(ig.igUserId, await canDeleteMedia(config, ig));
+	} catch {
+		// Asked again with the next refresh.
+	}
+	return mayDelete.get(ig.igUserId) ?? false;
 }
 
 /**
@@ -1080,10 +1108,12 @@ export async function refreshInstagramAccounts(pb, config, log, force = false) {
 		const said = accountErrors.get(ig.igUserId) ?? '';
 		try {
 			const info = await accountInfo(ig);
+			// The Dashboard offers Delete only where the sign-in allows it.
+			const canDelete = await knownCanDelete(config, ig);
 			await pb.upsertAccount('instagram', ig.igUserId, {
 				handle: info.username || ig.username,
 				name: info.name || ig.pageName,
-				details: { fetchedAt: now, ...info, error: '' },
+				details: { fetchedAt: now, ...info, canDelete, error: '' },
 				error: '',
 				fetched_at: now
 			});

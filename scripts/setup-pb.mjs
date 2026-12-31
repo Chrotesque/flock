@@ -370,8 +370,8 @@ const collections = [
 			{ type: 'text', name: 'platform', required: true, max: 40 },
 			{ type: 'text', name: 'video_id', required: true, max: 120 },
 			{ type: 'text', name: 'account', max: 120 },
-			{ type: 'select', name: 'kind', required: true, maxSelect: 1, values: ['privacy', 'cover'] },
-			// 'private' or 'public'; '' for a cover.
+			{ type: 'select', name: 'kind', required: true, maxSelect: 1, values: ['privacy', 'cover', 'delete'] },
+			// 'private' or 'public'; '' for a cover or a deletion.
 			{ type: 'text', name: 'value', max: 40 },
 			// The visibility YouTube had, once it is done.
 			{ type: 'text', name: 'before', max: 40 },

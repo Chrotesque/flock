@@ -2,15 +2,16 @@ import type { PlatformId } from './types';
 import { REFUSED_SHOWN_MS, postKey, type RenameStatus, type TitleRequest } from './retitle';
 
 /**
- * Changing a video that is on YouTube already, from the Dashboard's Edit mode:
- * private or public, or another cover. As for a rename (retitle.ts) the page
+ * Changing a post that is out already, from the Dashboard's Edit mode: a
+ * YouTube video made private or public or given another cover, an Instagram
+ * post deleted for good. As for a rename (retitle.ts) the page
  * only writes a row, `video_changes`, and the worker that publishes carries it
  * out (worker/videochanges.mjs). An extension that made such a change by
  * itself writes one done already. The rows are kept: an opened row's hourly
  * views note each change in the hour it was made, those by hand with a hand.
  */
 
-export type ChangeKind = 'privacy' | 'cover';
+export type ChangeKind = 'privacy' | 'cover' | 'delete';
 export type Privacy = 'private' | 'public';
 
 export interface VideoChange {
@@ -18,7 +19,7 @@ export interface VideoChange {
 	platform: PlatformId;
 	video_id: string;
 	kind: ChangeKind;
-	/** What it was made; '' for a cover. */
+	/** What it was made; '' for a cover or a deletion. */
 	value: Privacy | '';
 	/** What YouTube had before, once done; '' when not known. */
 	before: string;
@@ -35,11 +36,12 @@ export function readVideoChange(row: Record<string, unknown>): VideoChange {
 	const text = (key: string) => (typeof row[key] === 'string' ? (row[key] as string) : '');
 	const value = text('value');
 	const status = text('status');
+	const kind = text('kind');
 	return {
 		id: text('id'),
 		platform: text('platform') as PlatformId,
 		video_id: text('video_id'),
-		kind: text('kind') === 'cover' ? 'cover' : 'privacy',
+		kind: kind === 'cover' || kind === 'delete' ? kind : 'privacy',
 		value: value === 'private' || value === 'public' ? value : '',
 		before: text('before'),
 		title: text('title'),
@@ -90,6 +92,13 @@ export function changeNotes(posts: { platform: string; id: string }[], changes: 
 	};
 }
 
+/** A change on a row: while it waits, and once refused. */
+export function changeWord(c: Pick<VideoChange, 'kind' | 'value'>): { waiting: string; refused: string } {
+	if (c.kind === 'cover') return { waiting: 'being given a new cover…', refused: 'cover not replaced' };
+	if (c.kind === 'delete') return { waiting: 'being deleted…', refused: 'not deleted' };
+	return { waiting: `being made ${c.value}…`, refused: `not made ${c.value}` };
+}
+
 /** What the menu can make of a video with this visibility: the other one, for an unlisted video both. */
 export function privacyOffers(privacy: string): Privacy[] {
 	if (privacy === 'public') return ['private'];
@@ -127,7 +136,8 @@ export function madeNotes(renames: TitleRequest[], changes: VideoChange[]): Made
 	return [
 		...renames.filter((r) => r.status === 'done').map((r) => of(r, 'renamed', `Renamed: “${r.title}”`)),
 		...changes
-			.filter(changed)
+			// A deleted post has no hours to note it in.
+			.filter((c) => changed(c) && c.kind !== 'delete')
 			.map((c) => (c.kind === 'cover' ? of(c, 'new cover', 'New cover') : of(c, c.value, `Made ${c.value}`)))
 	]
 		.filter((n) => Number.isFinite(n.at))

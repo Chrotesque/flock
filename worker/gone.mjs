@@ -111,6 +111,19 @@ export async function noteGone(pb, platform, verdict, log, label = platform) {
 	}
 }
 
+/** A post flock has just deleted itself: gone at once, not after two reads. A failure leaves it to those. */
+export async function markGone(pb, platform, { id, url = '', account = '' }, log) {
+	try {
+		const stored = readGone((await pb.getSetting(GONE_KEY))?.value);
+		const now = new Date().toISOString();
+		const prev = stored[platform]?.[String(id)];
+		const entry = { url: url || prev?.url || '', account: account || prev?.account || '', misses: Math.max(GONE_MISSES, prev?.misses ?? 0), since: prev?.since || now, goneAt: prev?.goneAt || now };
+		await pb.setSetting(GONE_KEY, { ...stored, [platform]: { ...(stored[platform] ?? {}), [String(id)]: entry } });
+	} catch (err) {
+		log(`deleted, but not marked as gone yet (${String(err?.message ?? err).split('\n')[0]})`);
+	}
+}
+
 /**
  * A stats pass's verdict for one account: its stored rows (`post_stats`
  * shape) against the rows just read. `mine` says which stored rows are the

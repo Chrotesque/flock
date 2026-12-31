@@ -1676,7 +1676,7 @@ export interface ChangeAsk {
 async function requestChange(ask: ChangeAsk, fields: Record<string, string | File>, action: string): Promise<VideoChange> {
 	assertDeviceNamed();
 	const form = new FormData();
-	const all = { platform: 'youtube', video_id: ask.videoId, account: ask.account, title: ask.title.slice(0, 300), status: 'pending', device: deviceName(), job: ask.job, ...fields };
+	const all: Record<string, string | File> = { platform: 'youtube', video_id: ask.videoId, account: ask.account, title: ask.title.slice(0, 300), status: 'pending', device: deviceName(), job: ask.job, ...fields };
 	for (const [key, value] of Object.entries(all)) form.set(key, value);
 	let row: Record<string, unknown>;
 	try {
@@ -1699,6 +1699,11 @@ export function requestPrivacy(ask: ChangeAsk, privacy: Privacy): Promise<VideoC
 /** Asks the worker to put another cover on a video on YouTube. */
 export function requestCover(ask: ChangeAsk, file: File): Promise<VideoChange> {
 	return requestChange(ask, { kind: 'cover', file }, 'Asked for another cover on YouTube');
+}
+
+/** Asks the worker to delete a post from Instagram. It cannot be undone. */
+export function requestInstagramDelete(ask: ChangeAsk): Promise<VideoChange> {
+	return requestChange(ask, { platform: 'instagram', kind: 'delete' }, 'Asked to delete it from Instagram');
 }
 
 /** The changes asked for since `since` and every one of a video's visibility; null when they cannot be read. */

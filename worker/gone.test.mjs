@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GONE_MISSES, droppedOut, readGone, readVerdict, stepGone } from './gone.mjs';
+import { GONE_MISSES, droppedOut, markGone, readGone, readVerdict, stepGone } from './gone.mjs';
 
 const at = (h) => new Date(Date.UTC(2026, 11, 10, h)).toISOString();
 
@@ -56,4 +56,13 @@ test("a pass's verdict covers only the account's rows", () => {
 	const verdict = readVerdict(stored, read, (r) => r.account === 'me');
 	assert.deepEqual(verdict.missing, [{ id: 'p1', url: 'l1', account: 'me' }]);
 	assert.deepEqual(verdict.seen, ['p3']);
+});
+
+test('a post flock deleted itself is gone at once and the others stay as they were', async () => {
+	let row = { value: { instagram: { b: { url: 'u', account: 'A', misses: 1, since: 's' } } } };
+	const pb = { getSetting: async () => row, setSetting: async (_, value) => (row = { value }) };
+	await markGone(pb, 'instagram', { id: 'a', url: 'https://x/a', account: 'A' }, () => {});
+	assert.ok(row.value.instagram.a.goneAt);
+	assert.equal(row.value.instagram.a.url, 'https://x/a');
+	assert.equal(row.value.instagram.b.goneAt, undefined);
 });

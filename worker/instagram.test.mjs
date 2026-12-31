@@ -11,6 +11,7 @@ import {
 	INSTAGRAM_SCOPES,
 	labelRefused,
 	nextUploadPause,
+	removeInstagramPost,
 	tokenAllows
 } from './instagram.mjs';
 
@@ -159,4 +160,17 @@ test('a token allows deleting only with the permission, and only for the account
 	assert.equal(tokenAllows(data({ granular_scopes: [{ scope, target_ids: ['2'] }] }), scope, '1'), false);
 	assert.equal(tokenAllows(data({ granular_scopes: [{ scope, target_ids: ['1', '2'] }] }), scope, '1'), true);
 	assert.equal(tokenAllows(undefined, scope, '1'), false);
+});
+
+test('a post asked to be deleted: gone already, a lost answer, a refusal', async () => {
+	const config = { instagram: { apiVersion: 'v23.0', accounts: [{ igUserId: '1', username: 'owls', pageId: 'p', pageAccessToken: 't' }] } };
+	const reads = (...gone) => async () => ({ gone: gone.shift() ?? false, views: 1 });
+	const lost = async () => {
+		throw new Error('no answer');
+	};
+	const never = async () => assert.fail('nothing is left to delete');
+	assert.deepEqual(await removeInstagramPost(config, '1', 'a', { views: reads(true), remove: never }), { unchanged: true });
+	assert.deepEqual(await removeInstagramPost(config, '1', 'a', { views: reads(false, true), remove: lost }), {});
+	await assert.rejects(removeInstagramPost(config, '1', 'a', { views: reads(false, false), remove: lost }), /no answer/);
+	await assert.rejects(removeInstagramPost(config, '2', 'a', { views: reads(false), remove: never }));
 });
