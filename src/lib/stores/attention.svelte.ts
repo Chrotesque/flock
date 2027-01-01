@@ -1,9 +1,10 @@
-import { getSetting, getStatsStatus, loadDashTargets, setSetting, subscribeTargets } from '../repo';
+import { getSetting, getStatsStatus, listTimers, loadDashTargets, setSetting, subscribeTargets } from '../repo';
 import { logAction } from '../log';
 import { PLATFORMS } from '../platforms';
 import { addDismissed, attentionItems, DISMISSED_KEY, failures, readDismissed, type Attention } from '../attention';
 import type { DashTarget } from '../dashboard';
 import type { StatsStatus } from '../types';
+import type { VideoChange } from '../videochanges';
 import { accounts } from './accounts.svelte';
 import { general } from './general.svelte';
 import { workers } from './workers.svelte';
@@ -28,6 +29,7 @@ class AttentionStore {
 		return this.#targets;
 	}
 	#status = $state<StatsStatus | null>(null);
+	#timers = $state<VideoChange[]>([]);
 	/** The posts were read since the page opened. */
 	ready = $state(false);
 	#dismissed = $state<string[]>([]);
@@ -43,6 +45,7 @@ class AttentionStore {
 				dots: workers.view.dots,
 				accounts: accounts.list,
 				status: this.#status,
+				timers: this.#timers,
 				now: this.#now,
 				label: (p) => PLATFORMS[p].label,
 				dismissed: [...this.#dismissed, ...this.#dismissing]
@@ -91,15 +94,17 @@ class AttentionStore {
 		}
 		this.#busy = true;
 		try {
-			const [targets, status, dismissed] = await Promise.all([
+			const [targets, status, dismissed, timers] = await Promise.all([
 				loadDashTargets(new Date(Date.now() - WINDOW_MS)),
 				getStatsStatus().catch(() => null),
 				getSetting<unknown>(DISMISSED_KEY, null),
+				listTimers(),
 				// TikTok's trouble and Instagram's allowance are on the account rows.
 				accounts.refresh()
 			]);
 			this.#targets = targets;
 			this.#status = status;
+			this.#timers = timers;
 			// Kept with what is in memory: a dismissal saved during this read is
 			// missing from the copy it read, which would bring the item back.
 			const stored = readDismissed(dismissed);

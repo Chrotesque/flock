@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeNotes, changeWord, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
+import { lateTimers, timeWords, changeNotes, changeWord, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
 import { readTitleRequest } from './retitle';
 
 const change = (over: Partial<Record<keyof VideoChange, string>>): VideoChange =>
@@ -73,5 +73,36 @@ describe('a deleted Instagram post', () => {
 	it('is no note in the hourly views and takes no video private', () => {
 		expect(madeNotes([], [change(gone)])).toEqual([]);
 		expect(pulledVideos([change(gone)]).size).toBe(0);
+	});
+});
+
+describe('private for a while', () => {
+	const due = '2026-12-31T10:30:05.000Z';
+	const at = Date.parse(due);
+	const posts = [{ platform: 'youtube', id: 'v1' }];
+	const hide = readVideoChange({ ...change({}), minutes: 30 });
+	const timer = change({ id: 't', value: 'public', before: '', status: 'pending', due, created: '2026-12-31 10:00:01.000Z' });
+	const d = new Date(at);
+	const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+	it('says until when, and when that has passed', () => {
+		const [c] = changeNotes(posts, [hide, timer], at - 1000).waiting;
+		expect(changeWord(c, at - 1000).waiting).toBe(`private until ${time}`);
+		expect(changeWord(c, at + 10 * 60_000).waiting).toBe(`still private, due at ${time}`);
+		expect(lateTimers([hide, timer], at + 60_000)).toEqual([]);
+		expect(lateTimers([hide, timer], at + 10 * 60_000).map((x) => x.id)).toEqual(['t']);
+	});
+	it('gives way to a change asked for meanwhile', () => {
+		const show = change({ id: 's', value: 'public', status: 'pending', created: '2026-12-31 10:10:00.000Z' });
+		expect(changeNotes(posts, [hide, timer, show], at).waiting.map((c) => c.id)).toEqual(['s']);
+	});
+	it('counts on until the timer is done, and notes both', () => {
+		const done = change({ ...(timer as unknown as Record<string, string>), status: 'done', before: 'private', updated: '2026-12-31 10:30:08.000Z' });
+		expect(pulledVideos([hide, timer]).has('v1')).toBe(true);
+		expect(pulledVideos([hide, done]).size).toBe(0);
+		expect(madeNotes([], [hide, done]).map((n) => n.words)).toEqual(['Made private for 30 min', 'Made public again, its time was up']);
+	});
+	it('names the times', () => {
+		expect([15, 60, 90, 0].map(timeWords)).toEqual(['15 min', '1 h', '1.5 h', 'No timer']);
 	});
 });

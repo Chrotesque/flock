@@ -174,6 +174,8 @@ export interface WaitingCover {
 	url: string;
 	/** It was the video's cover once. */
 	used: boolean;
+	/** When it went on, in ms, as far as the extension knows. */
+	usedAt?: number[];
 	file: () => Promise<File | null>;
 	/** Told once it was asked for (true), and again if YouTube refused it (false). */
 	use: (used: boolean) => Promise<void>;

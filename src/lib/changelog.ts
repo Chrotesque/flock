@@ -21,6 +21,8 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2027-01-01T23:35:00+01:00', version: '0.33.7', line: 'Added: Make Private > Timer' },
+	{ at: '2027-01-01T23:28:00+01:00', version: '0.33.6', line: 'Changed: Replace Cover' },
 	{ at: '2027-01-01T22:54:22+01:00', version: '0.33.5', line: 'Added: Submissions Left' },
 	{ at: '2027-01-01T21:48:05+01:00', version: '0.33.4', line: 'Added: Dashboard > Scheduled' },
 	{ at: '2027-01-01T18:37:24+01:00', version: '0.33.3', line: 'Added: Dashboard > Projects' },

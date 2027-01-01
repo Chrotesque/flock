@@ -47,7 +47,7 @@
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { videoChanges } from '$lib/stores/videochanges.svelte';
-	import { changeWord, changeNotes, privacyOffers, type VideoChange } from '$lib/videochanges';
+	import { changeWord, changeNotes, PRIVATE_TIMES, privacyOffers, timeWords, type VideoChange } from '$lib/videochanges';
 	import type { ChangeAsk } from '$lib/repo';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { sizeWords } from '$lib/trialreel';
@@ -1365,7 +1365,7 @@
 	let covering = $state<{ ask: ChangeAsk; record: string; upright: boolean; acted: ActedVideo } | null>(null);
 
 	/** One asked for already: nothing to ask again until the worker answered. */
-	const asked = (id: string, kind: VideoChange['kind']) => videoChanges.rows.some((c) => c.video_id === id && c.kind === kind && c.status === 'pending');
+	const asked = (id: string, kind: VideoChange['kind']) => videoChanges.rows.some((c) => c.video_id === id && c.kind === kind && c.status === 'pending' && !c.due);
 
 	function youtubeItems(row: Row): MenuItem[] {
 		const r = row.release;
@@ -1401,7 +1401,16 @@
 				items.push({
 					group: 'YouTube',
 					label: to === 'private' ? 'Make Private' : 'Make Public',
-					confirm: [`Make it ${to}? Press again`],
+					// Back to public by itself only for one that was public.
+					...(to === 'private' && video.privacy === 'public'
+						? {
+								choices: PRIVATE_TIMES.map((minutes) => ({
+									label: timeWords(minutes),
+									title: minutes ? `Private for ${timeWords(minutes)}, then the worker makes it public again` : 'Private until you make it public',
+									act: () => void askChange(() => videoChanges.setPrivacy(ask, 'private', minutes))
+								}))
+							}
+						: { confirm: [`Make it ${to}? Press again`] }),
 					title: to === 'private' ? 'Nobody can watch it on YouTube then; it stays in this list and counts on' : 'Anyone can watch it on YouTube then',
 					act: () => void askChange(() => videoChanges.setPrivacy(ask, to))
 				});
@@ -2597,7 +2606,7 @@
 					><span class="dot">·</span>
 				{/if}
 				{#each change.waiting as c (c.id)}
-					<span class="rnote wait" title="Asked of {PLATFORMS[c.platform]?.label ?? c.platform} — waiting for the worker">{changeWord(c).waiting}</span><span class="dot">·</span>
+					<span class="rnote wait" title={c.due ? `The worker makes it public again then. Make Public in Edit mode’s right-click menu does it now.${c.error ? `\nLast try: ${c.error}` : ''}` : `Asked of ${PLATFORMS[c.platform]?.label ?? c.platform} — waiting for the worker`}>{changeWord(c, now).waiting}</span><span class="dot">·</span>
 				{/each}
 				{#each change.refused as c (c.id)}
 					<span class="rnote bad" title={c.error}>{changeWord(c).refused}</span><span class="dot">·</span>

@@ -6,6 +6,8 @@
 		title?: string;
 		/** Asks first: the line says each of these in turn, two seconds at most, and the press on the last does it. */
 		confirm?: string[];
+		/** Opens these under the line instead; pressing one does it. */
+		choices?: { label: string; title?: string; act: () => void }[];
 		act: () => void;
 	}
 </script>
@@ -39,7 +41,14 @@
 	let asked = $state({ key: '', times: 0 });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timesOf = (item: MenuItem) => (asked.key === keyOf(item) ? asked.times : 0);
+	/** The line whose choices are open. */
+	let opened = $state('');
+
 	function press(item: MenuItem) {
+		if (item.choices) {
+			opened = opened === keyOf(item) ? '' : keyOf(item);
+			return;
+		}
 		clearTimeout(timer);
 		const times = timesOf(item);
 		if (times < (item.confirm?.length ?? 0)) {
@@ -114,8 +123,24 @@
 					role="menuitem"
 					title={item.title}
 					class:sure={timesOf(item) > 0}
+					class:opened={opened === keyOf(item)}
+					aria-expanded={item.choices ? opened === keyOf(item) : undefined}
 					onclick={() => press(item)}>{timesOf(item) > 0 ? item.confirm![timesOf(item) - 1] : item.label}</button
 				>
+				{#if item.choices && opened === keyOf(item)}
+					<div class="choices" role="group" aria-label={item.label}>
+						{#each item.choices as choice (choice.label)}
+							<button
+								role="menuitem"
+								title={choice.title}
+								onclick={() => {
+									close();
+									choice.act();
+								}}>{choice.label}</button
+							>
+						{/each}
+					</div>
+				{/if}
 			{/each}
 		</div>
 	{/each}
@@ -182,6 +207,29 @@
 	button:focus-visible {
 		background: var(--accent-grad-soft);
 		outline: none;
+	}
+
+	button.opened {
+		background: var(--accent-grad-soft);
+	}
+
+	.choices {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
+		padding: 4px 9px 6px 18px;
+	}
+
+	.choices button {
+		padding: 5px 0;
+		border: 1px solid var(--border-strong);
+		font-size: 12px;
+		text-align: center;
+	}
+
+	.choices button:hover,
+	.choices button:focus-visible {
+		border-color: var(--pink);
 	}
 
 	button.sure,

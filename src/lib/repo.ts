@@ -42,7 +42,7 @@ import { readSkipRate } from './releases';
 import { withoutOwn } from './owncomments';
 import { FOLLOWER_PREFIX, facebookFollows, readFollowerState, type FollowerState } from './followers';
 import { cleanName, readTitleRequest, type TitleRequest } from './retitle';
-import { readVideoChange, type Privacy, type VideoChange } from './videochanges';
+import { timeWords, readVideoChange, type Privacy, type VideoChange } from './videochanges';
 import type { PlayerJob } from './storedcopy';
 import type { SlotPost } from './takenhours';
 import { needsAsking, type TikTokHandle } from './tiktokmentions';
@@ -1705,9 +1705,10 @@ async function requestChange(ask: ChangeAsk, fields: Record<string, string | Fil
 	return readVideoChange(row);
 }
 
-/** Asks the worker to make a video on YouTube private or public. */
-export function requestPrivacy(ask: ChangeAsk, privacy: Privacy): Promise<VideoChange> {
-	return requestChange(ask, { kind: 'privacy', value: privacy }, `Asked to make it ${privacy} on YouTube`);
+/** Asks the worker to make a video on YouTube private or public; with `minutes`, private for that long. */
+export function requestPrivacy(ask: ChangeAsk, privacy: Privacy, minutes = 0): Promise<VideoChange> {
+	const timer: Record<string, string> = minutes > 0 ? { minutes: String(minutes) } : {};
+	return requestChange(ask, { kind: 'privacy', value: privacy, ...timer }, `Asked to make it ${privacy} on YouTube${minutes > 0 ? ` for ${timeWords(minutes)}` : ''}`);
 }
 
 /** Asks the worker to put another cover on a video on YouTube. */
@@ -1730,6 +1731,16 @@ export async function listRecentChanges(since: Date): Promise<VideoChange[] | nu
 		return rows.map(readVideoChange);
 	} catch {
 		return null;
+	}
+}
+
+/** The videos made private for a while and not public again yet; [] on a PocketBase without timers. */
+export async function listTimers(): Promise<VideoChange[]> {
+	try {
+		const rows = await pb.collection('video_changes').getFullList<Record<string, unknown>>({ filter: "status = 'pending' && due != ''" });
+		return rows.map(readVideoChange);
+	} catch {
+		return [];
 	}
 }
 
@@ -1769,6 +1780,21 @@ export async function loadUploadCover(job: string): Promise<{ url: string; file:
 	const stored = row?.thumbnail;
 	if (!row || typeof stored !== 'string' || !stored) return null;
 	return { url: pb.files.getURL(row, stored), file: () => loadJobImage(row, stored) };
+}
+
+/** The picture kept with a change of cover: its address and how to fetch it. */
+export function changeCover(change: VideoChange): { url: string; file: () => Promise<File | null> } {
+	const name = change.file ?? '';
+	const url = pb.files.getURL({ id: change.id, collectionName: 'video_changes', collectionId: 'video_changes' }, name);
+	return {
+		url,
+		file: async () => {
+			const res = await fetch(url);
+			if (!res.ok) return null;
+			const blob = await res.blob();
+			return new File([blob], name, { type: blob.type || (/\.png$/i.test(name) ? 'image/png' : 'image/jpeg') });
+		}
+	};
 }
 
 /* ---- TikTok handles (tiktokmentions.ts, worker/tiktokhandles.mjs) ---- */

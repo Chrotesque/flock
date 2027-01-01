@@ -151,8 +151,16 @@ export function makeClient(baseUrl) {
 		/** Changes to videos on YouTube asked for on the Dashboard and not done yet, oldest first (videochanges.mjs). */
 		async pendingVideoChanges() {
 			const filter = encodeURIComponent('status="pending"');
-			const res = await request(`/api/collections/video_changes/records?perPage=20&sort=created&filter=${filter}`);
+			const res = await request(`/api/collections/video_changes/records?perPage=200&sort=created&filter=${filter}`);
 			return res.items ?? [];
+		},
+
+		async createVideoChange(data) {
+			return request('/api/collections/video_changes/records', { method: 'POST', body: JSON.stringify(data) });
+		},
+
+		async deleteVideoChange(id) {
+			return request(`/api/collections/video_changes/records/${id}`, { method: 'DELETE' });
 		},
 
 		async updateVideoChange(id, data) {

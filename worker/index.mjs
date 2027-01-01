@@ -126,7 +126,7 @@ import { SYNC_PLATFORMS, movedHandle, movedLater, refusedHandle, rescheduleStep 
 import { releasedPatch, requestStep } from './requests.mjs';
 import { isPaused, pauseFor, pauseState, resume } from './pause.mjs';
 import { readTitleRequest } from './retitle.mjs';
-import { changeWords, privacyStats, readVideoChange } from './videochanges.mjs';
+import { changesNow, changeWords, isTimer, privacyStats, readVideoChange, showAgainIn, timerRefusal, timerRow, timersOf } from './videochanges.mjs';
 import { withCoverRetries } from './coverretry.mjs';
 import { seedHandles, tiktokHandlePass } from './tiktokhandles.mjs';
 import { inJob } from './jobscope.mjs';
@@ -2328,6 +2328,8 @@ async function keepRenamed(pb, ask, done) {
 let changesBusy = false;
 let changesOff = false;
 const changeSaid = new Set();
+/** Timers that could not show their video: how often, and when it is tried again. */
+const showTries = new Map();
 
 /** Changes videos that are on YouTube already, as the Dashboard's row menu asked; as titlePass, on the slot tick. */
 async function changePass(pb, config) {
@@ -2344,10 +2346,13 @@ async function changePass(pb, config) {
 			log('private, public and covers from the Dashboard are off: there is no video_changes collection — run pnpm setup-pb');
 			return;
 		}
-		for (const row of rows) {
+		const open = new Map(rows.map((row) => [row.id, row]));
+		for (const row of changesNow(rows, Date.now(), showTries)) {
 			if (!hb.canPublish()) break;
+			// A timer made needless by a change just carried out.
+			if (!open.has(row.id)) continue;
 			await inJob(row.job, () =>
-				changeOne(pb, config, row).catch((err) => log(`could not change ${row.platform} ${row.video_id}: ${err.message.split('\n')[0]}`))
+				changeOne(pb, config, row, open).catch((err) => log(`could not change ${row.platform} ${row.video_id}: ${err.message.split('\n')[0]}`))
 			);
 		}
 	} finally {
@@ -2355,7 +2360,8 @@ async function changePass(pb, config) {
 	}
 }
 
-async function changeOne(pb, config, row) {
+/** `open`: every change not done yet, by id, the timers among them. */
+async function changeOne(pb, config, row, open) {
 	const ask = readVideoChange(row);
 	const title = row.title || row.video_id;
 	if (ask.error) {
@@ -2374,7 +2380,32 @@ async function changeOne(pb, config, row) {
 	}
 	changeSaid.delete(row.id);
 
+	const timers = ask.kind === 'privacy' ? timersOf([...open.values()], ask.videoId).filter((t) => t.id !== row.id) : [];
+	const dropTimers = async (list) => {
+		for (const t of list) {
+			await pb.deleteVideoChange(t.id);
+			open.delete(t.id);
+			showTries.delete(t.id);
+		}
+	};
+	let timer = null;
 	try {
+		if (ask.minutes > 0) {
+			// One is there already when the worker was stopped halfway.
+			timer = timers.shift() ?? null;
+			if (!timer) {
+				const refusal = timerRefusal(unitsToday(), [...open.values()].filter(isTimer).length);
+				if (refusal) throw new Error(refusal);
+				timer = await pb.createVideoChange(timerRow(row, Date.now() + ask.minutes * 60_000));
+				// A PocketBase without the field (setup-pb not run since) would show it at once.
+				if (!isTimer(timer)) {
+					await pb.deleteVideoChange(timer.id);
+					timer = null;
+					throw new Error('this PocketBase cannot keep the timer yet (run pnpm setup-pb), so it was left public');
+				}
+				open.set(timer.id, timer);
+			}
+		}
 		const done = await hb.track(
 			`${words.doing} on ${name}: "${title}"`,
 			async () => {
@@ -2397,21 +2428,46 @@ async function changeOne(pb, config, row) {
 				);
 			}
 		}
+		if (timer && done.before !== 'public' && !done.unchanged) {
+			// Unlisted meanwhile: showing it would make it more than it was.
+			timers.push(timer);
+			timer = null;
+		}
+		if (timer) {
+			// Counted from when it was hidden.
+			const due = new Date(Date.now() + ask.minutes * 60_000).toISOString();
+			await pb.updateVideoChange(timer.id, { due }).catch((err) => log(`its timer runs from when it was asked: ${err.message.split('\n')[0]}`));
+		}
+		await dropTimers(timers);
 		if (ask.kind === 'delete') {
 			const stats = await pb.postStatsOf(ask.platform, ask.videoId).catch(() => null);
 			await markGone(pb, ask.platform, { id: ask.videoId, url: stats?.permalink, account: ask.account }, log);
 		}
 		// `before` is what YouTube had: one that was so already is no change to note.
-		await pb.updateVideoChange(row.id, { status: 'done', error: '', ...(done.before !== undefined ? { before: done.before } : {}) });
+		await pb.updateVideoChange(row.id, { status: 'done', error: '', ...(ask.minutes > 0 && !timer ? { minutes: 0 } : {}), ...(done.before !== undefined ? { before: done.before } : {}) });
 		if (done.unchanged) {
 			log(`"${title}" was ${ask.kind === 'delete' ? 'gone from' : `${ask.value} on`} ${name} already`);
 			return;
 		}
 		const where = `${ask.kind === 'delete' ? 'from' : 'on'} ${name}`;
-		log(`${words.done.toLowerCase()} ${where}: "${title}"`);
-		pb.log(`${words.done} ${where}`, `"${title}"`);
+		showTries.delete(row.id);
+		const how = timer ? `, for ${ask.minutes} min` : isTimer(row) ? ', its time was up' : '';
+		log(`${words.done.toLowerCase()} ${where}: "${title}"${how}`);
+		pb.log(`${words.done} ${where}`, `"${title}"${how}`);
 	} catch (err) {
 		const why = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+		if (isTimer(row) && !/no longer has the video/.test(why)) {
+			// Never given up on: it would stay private unnoticed.
+			const tries = (showTries.get(row.id)?.tries ?? 0) + 1;
+			const pause = showAgainIn(tries);
+			showTries.set(row.id, { tries, at: Date.now() + pause });
+			await pb.updateVideoChange(row.id, { error: why.slice(0, 2000) }).catch(() => {});
+			log(`"${title}" could not be made public again: ${why} — trying again in ${Math.round(pause / 60_000)} min`);
+			if (tries === 1) pb.log(`Not made public again on ${name}`, `"${title}": ${why}. The worker keeps trying.`);
+			return;
+		}
+		// With the connection lost YouTube may have hidden it all the same; showing a public video changes nothing.
+		if (timer && !isNetworkError(err)) await dropTimers([timer]).catch((e) => log(`its timer could not be removed: ${e.message.split('\n')[0]}`));
 		await pb.updateVideoChange(row.id, { status: 'failed', error: `${words.not}: ${why}`.slice(0, 2000) });
 		log(`${words.not.toLowerCase()} on ${name}: "${title}": ${why}`);
 		pb.log(`${words.not} on ${name}`, `"${title}": ${why}.`);

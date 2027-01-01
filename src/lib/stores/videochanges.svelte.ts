@@ -18,8 +18,8 @@ class VideoChanges {
 	}
 
 	/** Throws when it could not be asked; the row is in at once. */
-	async setPrivacy(ask: ChangeAsk, privacy: Privacy): Promise<VideoChange> {
-		return this.#put(await requestPrivacy(ask, privacy), 'create');
+	async setPrivacy(ask: ChangeAsk, privacy: Privacy, minutes = 0): Promise<VideoChange> {
+		return this.#put(await requestPrivacy(ask, privacy, minutes), 'create');
 	}
 
 	async setCover(ask: ChangeAsk, file: File): Promise<VideoChange> {

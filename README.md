@@ -853,11 +853,17 @@ on the one before and red where it fell, the stronger the bigger the change;
   name and the rest of the caption stays. Instagram and TikTok are listed but
   cannot be ticked: neither lets an app change a post once it is out.
 - **Private or public, and another cover** (YouTube): in the same menu, *Make
-  Private* or *Make Public* asks for a second press, then
-  the worker does it within seconds (51 units). A video made private this way
+  Private* asks for how long — 15 or 30 minutes, 1, 1.5 or 2 hours, or *No
+  timer* — and *Make Public* asks for a second press; the worker does it within
+  seconds (51 units). With a time it makes the video public again by itself
+  (another 51 units), with flock closed too, and keeps trying if YouTube cannot
+  be reached; the row says *private until 14:32*, and *Make Public* ends it
+  early. A video made private this way
   stays in the list, marked *private*, and its views go on counting. *Replace
-  Cover* offers the later covers waiting for the video, the cover it was
-  uploaded with, or a picture of yours (JPEG or PNG, up to 10 MB; 50 units). A
+  Cover* shows the cover on YouTube now, the ones not used yet and, greyed out,
+  the ones used before, each with when it was replaced; or choose a picture of
+  yours (JPEG or PNG, up to 10 MB; 50 units). It knows the covers flock put on,
+  not one changed in YouTube Studio. A
   scheduled video is released from the Calendar instead.
 - **Deleting an Instagram post:** in the same menu, *Delete* under *Instagram*
   takes three presses and cannot be undone: the post goes with its likes and

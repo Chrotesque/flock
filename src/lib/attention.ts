@@ -4,6 +4,7 @@ import { firstLine } from './format';
 import { LABEL_MISSING } from './paidpartnership';
 import { TRIAL_MISSED } from './trialreel';
 import type { Account, PlatformId, StatsStatus } from './types';
+import { lateTimers, type VideoChange } from './videochanges';
 import type { WorkerDot } from './workerstatus';
 import { quotaToday } from './youtubequota';
 
@@ -196,6 +197,8 @@ export interface SystemInput {
 	/** Posts, for which accounts have some waiting. */
 	targets: DashTarget[];
 	status: StatsStatus | null;
+	/** Videos made private for a while. */
+	timers?: VideoChange[];
 	now: Date;
 }
 
@@ -220,7 +223,7 @@ function postsAs(account: Account, accounts: Account[], target: DashTarget): boo
  * up, while posts wait for it — an account nobody is posting to is no
  * trouble; YouTube's stats not being read; the quota nearly gone.
  */
-export function systemProblems({ dots, accounts, targets, status, now }: SystemInput): Attention[] {
+export function systemProblems({ dots, accounts, targets, status, timers = [], now }: SystemInput): Attention[] {
 	const out: Attention[] = [];
 	for (const dot of dots) {
 		if (dot.state !== 'down' || dot.role === 'local') continue;
@@ -231,6 +234,12 @@ export function systemProblems({ dots, accounts, targets, status, now }: SystemI
 				'Nothing is published or filed until it is back.'
 			)
 		);
+	}
+	for (const t of lateTimers(timers, now.getTime())) {
+		out.push({
+			...system('error', `YouTube: "${t.title}" is still private`, `It was due to be public again at ${clock(Date.parse(t.due!))}; the worker keeps trying.${t.error ? ` Last answer: ${firstLine(t.error)}` : ''}`),
+			job: t.job ?? ''
+		});
 	}
 	const waiting = targets.filter((t) => t.status === 'pending');
 	for (const account of accounts) {

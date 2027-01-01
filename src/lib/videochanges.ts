@@ -24,12 +24,20 @@ export interface VideoChange {
 	/** What YouTube had before, once done; '' when not known. */
 	before: string;
 	title: string;
+	/** The new cover, kept with the change; '' for the rest, and for one an extension made. */
+	file?: string;
+	/** Made private for this many minutes; absent for good. */
+	minutes?: number;
+	/** On the row that shows such a video again, by the worker: when. */
+	due?: string;
 	status: RenameStatus;
 	error: string;
 	created: string;
 	updated: string;
 	/** Who asked: a profile's name, or an extension's. */
 	device: string;
+	/** The flock upload it came from. */
+	job?: string;
 }
 
 export function readVideoChange(row: Record<string, unknown>): VideoChange {
@@ -45,11 +53,15 @@ export function readVideoChange(row: Record<string, unknown>): VideoChange {
 		value: value === 'private' || value === 'public' ? value : '',
 		before: text('before'),
 		title: text('title'),
+		...(text('file') ? { file: text('file') } : {}),
+		...(Number(row.minutes) > 0 ? { minutes: Number(row.minutes) } : {}),
+		...(text('due') ? { due: text('due') } : {}),
 		status: status === 'done' || status === 'failed' ? status : 'pending',
 		error: text('error'),
 		created: text('created'),
 		updated: text('updated'),
-		device: text('device')
+		device: text('device'),
+		...(text('job') ? { job: text('job') } : {})
 	};
 }
 
@@ -82,10 +94,13 @@ export function changeNotes(posts: { platform: string; id: string }[], changes: 
 	for (const c of changes) {
 		const key = postKey(c.platform, c.video_id);
 		if (!keys.has(key)) continue;
-		const had = newest.get(`${key}:${c.kind}`);
-		if (!had || time(c.created) >= time(had.created)) newest.set(`${key}:${c.kind}`, c);
+		// A timer waits beside what was asked last.
+		const slot = `${key}:${c.kind}${c.due && c.status === 'pending' ? ':timer' : ''}`;
+		const had = newest.get(slot);
+		if (!had || time(c.created) >= time(had.created)) newest.set(slot, c);
 	}
-	const list = [...newest.values()];
+	const busy = new Set([...newest.values()].filter((c) => c.kind === 'privacy' && c.status === 'pending' && !c.due).map((c) => postKey(c.platform, c.video_id)));
+	const list = [...newest.values()].filter((c) => !(c.due && c.status === 'pending' && busy.has(postKey(c.platform, c.video_id))));
 	return {
 		waiting: list.filter((c) => c.status === 'pending'),
 		refused: list.filter((c) => c.status === 'failed' && now - time(c.updated) < REFUSED_SHOWN_MS)
@@ -93,10 +108,34 @@ export function changeNotes(posts: { platform: string; id: string }[], changes: 
 }
 
 /** A change on a row: while it waits, and once refused. */
-export function changeWord(c: Pick<VideoChange, 'kind' | 'value'>): { waiting: string; refused: string } {
+export function changeWord(c: Pick<VideoChange, 'kind' | 'value' | 'due'>, now = Date.now()): { waiting: string; refused: string } {
+	if (c.due) {
+		const at = new Date(c.due);
+		return { waiting: now - at.getTime() > LATE_MS ? `still private, due at ${clock(at)}` : `private until ${clock(at)}`, refused: 'not made public again' };
+	}
 	if (c.kind === 'cover') return { waiting: 'being given a new cover…', refused: 'cover not replaced' };
 	if (c.kind === 'delete') return { waiting: 'being deleted…', refused: 'not deleted' };
 	return { waiting: `being made ${c.value}…`, refused: `not made ${c.value}` };
+}
+
+const clock = (at: Date) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+/* ---- private for a while: the worker shows it again (worker/videochanges.mjs) ---- */
+
+/** What the menu offers, in minutes; 0 for no timer. */
+export const PRIVATE_TIMES = [15, 30, 60, 90, 120, 0];
+
+export function timeWords(minutes: number): string {
+	if (minutes === 0) return 'No timer';
+	return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
+}
+
+/** A timer this far past its time is late. */
+export const LATE_MS = 3 * 60_000;
+
+/** The videos that should be public again and are not. */
+export function lateTimers(changes: VideoChange[], now: number): VideoChange[] {
+	return changes.filter((c) => c.due && c.status === 'pending' && now - Date.parse(c.due) > LATE_MS);
 }
 
 /** What the menu can make of a video with this visibility: the other one, for an unlisted video both. */
@@ -138,7 +177,7 @@ export function madeNotes(renames: TitleRequest[], changes: VideoChange[]): Made
 		...changes
 			// A deleted post has no hours to note it in.
 			.filter((c) => changed(c) && c.kind !== 'delete')
-			.map((c) => (c.kind === 'cover' ? of(c, 'new cover', 'New cover') : of(c, c.value, `Made ${c.value}`)))
+			.map((c) => (c.kind === 'cover' ? of(c, 'new cover', 'New cover') : of(c, c.value, c.minutes ? `Made private for ${timeWords(c.minutes)}` : c.due ? 'Made public again, its time was up' : `Made ${c.value}`)))
 	]
 		.filter((n) => Number.isFinite(n.at))
 		.sort((a, b) => a.at - b.at);

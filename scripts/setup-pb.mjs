@@ -373,6 +373,10 @@ const collections = [
 			{ type: 'select', name: 'kind', required: true, maxSelect: 1, values: ['privacy', 'cover', 'delete'] },
 			// 'private' or 'public'; '' for a cover or a deletion.
 			{ type: 'text', name: 'value', max: 40 },
+			// Made private for this many minutes; 0 for good.
+			{ type: 'number', name: 'minutes' },
+			// On the row that shows such a video again, which the worker writes: when (ISO).
+			{ type: 'text', name: 'due', max: 40 },
 			// The visibility YouTube had, once it is done.
 			{ type: 'text', name: 'before', max: 40 },
 			// The new cover, up to 10 MB.
