@@ -39,6 +39,7 @@ import type { UploadRecord } from './uploadrecord';
 import type { DashTarget, StatsVideo } from './dashboard';
 import type { ReelPlatform, ReelRow, Sample, YouTubeRow } from './releases';
 import { readSkipRate } from './releases';
+import { withoutOwn } from './owncomments';
 import { FOLLOWER_PREFIX, facebookFollows, readFollowerState, type FollowerState } from './followers';
 import { cleanName, readTitleRequest, type TitleRequest } from './retitle';
 import { readVideoChange, type Privacy, type VideoChange } from './videochanges';
@@ -1489,6 +1490,7 @@ export type DashboardVideo = YouTubeRow & { channelId: string };
 export type DashboardReel = ReelRow & { platform: ReelPlatform; account: string; data?: Record<string, unknown> };
 
 type VideoRecord = Partial<Omit<VideoStats, 'data'>> & {
+	own_comments?: unknown;
 	data?: {
 		snippet?: { channelId?: string; thumbnails?: Record<string, { url?: string }> };
 		liveStreamingDetails?: Record<string, string>;
@@ -1499,6 +1501,7 @@ type VideoRecord = Partial<Omit<VideoStats, 'data'>> & {
 export function toDashboardVideo(row: VideoRecord): DashboardVideo {
 	const thumbs = row.data?.snippet?.thumbnails ?? {};
 	const live = row.data?.liveStreamingDetails;
+	const own = withoutOwn(row.comments ?? null, row.history, row.own_comments);
 	return {
 		id: row.id ?? '',
 		video_id: row.video_id ?? '',
@@ -1507,9 +1510,10 @@ export function toDashboardVideo(row: VideoRecord): DashboardVideo {
 		privacy: row.privacy ?? '',
 		views: row.views ?? null,
 		likes: row.likes ?? null,
-		comments: row.comments ?? null,
+		comments: own.comments,
+		ownComments: own.ownComments,
 		duration: Number(row.duration ?? 0),
-		history: (Array.isArray(row.history) ? row.history : []) as Sample[],
+		history: own.history,
 		live: Boolean(live && Object.keys(live).length > 0),
 		thumb: thumbs.medium?.url ?? thumbs.default?.url ?? '',
 		channelId: row.data?.snippet?.channelId ?? ''
@@ -1525,6 +1529,7 @@ export function toDashboardReel(row: Record<string, unknown>): DashboardReel {
 	// PocketBase reads an empty number back as 0, so a Facebook reel whose
 	// views were never read (no read_insights) would say 0: its insights say.
 	const insights = (data?.insights ?? {}) as Record<string, unknown>;
+	const own = withoutOwn(n(row.comments), row.history, row.own_comments);
 	const unread = facebook && typeof insights.fb_reels_total_plays !== 'number';
 	return {
 		id: String(row.id ?? ''),
@@ -1538,12 +1543,13 @@ export function toDashboardReel(row: Record<string, unknown>): DashboardReel {
 		published_at: String(row.published_at ?? ''),
 		views: unread ? null : n(row.views),
 		likes: n(row.likes),
-		comments: n(row.comments),
+		comments: own.comments,
+		ownComments: own.ownComments,
 		// Facebook and TikTok report no reach; the column is only Instagram's.
 		reach: facebook || tiktok ? null : n(row.reach),
 		permalink: String(row.permalink ?? ''),
 		caption: String(row.caption ?? ''),
-		history: (Array.isArray(row.history) ? row.history : []) as Sample[],
+		history: own.history,
 		// Instagram's own, kept in `data` (worker/igstats.mjs); Facebook and TikTok give none.
 		skipRate: facebook || tiktok ? null : readSkipRate(insights.reels_skip_rate),
 		offFeed: !facebook && !tiktok && data?.is_shared_to_feed === false,
@@ -1555,7 +1561,7 @@ export function toDashboardReel(row: Record<string, unknown>): DashboardReel {
 
 /** What is read of a video for the numbers' pages. */
 export const VIDEO_FIELDS =
-	'id,updated,video_id,title,published_at,privacy,views,likes,comments,duration,history,' +
+	'id,updated,video_id,title,published_at,privacy,views,likes,comments,own_comments,duration,history,' +
 	'data.snippet.channelId,data.snippet.thumbnails.medium.url,data.snippet.thumbnails.default.url,' +
 	'data.liveStreamingDetails';
 
@@ -1861,7 +1867,7 @@ export function subscribeTikTokHandles(onRow: (row: TikTokHandle, action: string
 
 /** What is read of a reel for the numbers' pages. */
 export const DASH_REEL_FIELDS =
-	'id,updated,platform,post_id,account,handle,published_at,views,likes,comments,reach,permalink,caption,history,' +
+	'id,updated,platform,post_id,account,handle,published_at,views,likes,comments,own_comments,reach,permalink,caption,history,' +
 	'data.length,data.insights,data.duration,data.share_count,data.cover_image_url,data.title,data.is_shared_to_feed';
 
 /** The reels and TikTok videos out since then as the worker stores them (worker/igstats.mjs, fbstats.mjs, ttstats.mjs), without their samples; none when it never has. */

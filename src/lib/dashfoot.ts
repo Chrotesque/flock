@@ -1,3 +1,4 @@
+import { commentsNote } from './owncomments';
 import { PLATFORMS } from './platforms';
 import type { StatPlatform } from './releases';
 
@@ -17,9 +18,10 @@ export function footNote(platforms: readonly StatPlatform[], sums: boolean): str
 	const out: string[] = [];
 	out.push(
 		platforms.length === 1
-			? `Views, likes and comments are ${PLATFORMS[platforms[0]].label}'s own counters.`
-			: "Views, likes and comments are each platform's own counters."
+			? `Views and likes are ${PLATFORMS[platforms[0]].label}'s own counters.`
+			: "Views and likes are each platform's own counters."
 	);
+	out.push(commentsNote(platforms));
 	out.push(
 		`${sums ? 'Sums across platforms, ' : ''}"usual", the verdicts and the curves are flock's arithmetic over them, not figures any platform reports.`
 	);

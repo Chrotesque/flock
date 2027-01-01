@@ -56,7 +56,9 @@ function count(n: number | string | null | undefined, missing?: string): string 
 export function youtubeFacts(
 	row: VideoStats,
 	ago: (iso: string | undefined) => string,
-	engaged: [number, number] | null = null
+	engaged: [number, number] | null = null,
+	/** Its numbers as the list shows them, the channel's own comments out (owncomments.ts). */
+	post?: { comments: number | null; ownComments?: number | null }
 ): FactGroup[] {
 	const d = row.data ?? ({} as YouTubeVideo);
 	const s = d.snippet ?? {};
@@ -109,7 +111,10 @@ export function youtubeFacts(
 						: undefined
 				],
 				['Likes', count(stats.likeCount, 'hidden')],
-				['Comments', count(stats.commentCount, 'off')],
+				[
+					'Comments',
+					post?.ownComments ? withOwn(count(post.comments), post.ownComments) : count(stats.commentCount, 'off')
+				],
 				['Favourites', stats.favoriteCount],
 				['Samples kept', String(row.history?.length ?? 0)],
 				['Last movement', last ? ago(last[0]) : undefined],
@@ -221,7 +226,7 @@ export function reelFacts(
 				],
 				['Accounts reached', count(row.reach)],
 				['Likes', count(row.likes)],
-				['Comments', count(row.comments)],
+				['Comments', withOwn(count(row.comments), row.ownComments)],
 				['Shares', count(social?.SHARE ?? null)],
 				['Samples kept', String(row.history?.length ?? 0)],
 				['Last movement', last ? ago(last[0]) : undefined]
@@ -255,11 +260,16 @@ function tiktokFacts(
 			rows: pairs([
 				['Views', count(row.views)],
 				['Likes', count(row.likes)],
-				['Comments', count(row.comments)],
+				['Comments', withOwn(count(row.comments), row.ownComments)],
 				['Shares', count(num(row.data?.share_count))],
 				['Samples kept', String(row.history?.length ?? 0)],
 				['Last movement', last ? ago(last[0]) : undefined]
 			])
 		}
 	].filter((g) => g.rows.length > 0);
+}
+
+/** A comment count with the account's own named beside it. */
+function withOwn(text: string | undefined, own: number | null | undefined): string | undefined {
+	return text !== undefined && own ? `${text}, and ${own} of your own` : text;
 }

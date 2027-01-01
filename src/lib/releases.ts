@@ -88,6 +88,8 @@ export interface YouTubeRow {
 	views: number | null;
 	likes: number | null;
 	comments: number | null;
+	/** The posting account's own comments, already out of `comments` and the samples; null when nobody can tell (owncomments.ts). */
+	ownComments?: number | null;
 	duration: number;
 	history: Sample[];
 	live: boolean;
@@ -114,6 +116,8 @@ export interface ReelRow {
 	views: number | null;
 	likes: number | null;
 	comments: number | null;
+	/** The posting account's own comments, already out of `comments` and the samples; null when nobody can tell (owncomments.ts). */
+	ownComments?: number | null;
 	reach: number | null;
 	permalink: string;
 	caption: string;
@@ -152,6 +156,8 @@ export interface Post {
 	views: number | null;
 	likes: number | null;
 	comments: number | null;
+	/** The posting account's own comments, already out of `comments` and the samples; null when nobody can tell (owncomments.ts). */
+	ownComments?: number | null;
 	/** Followers it brought (followers.ts); null when not known. */
 	followers: number | null;
 	/** [ms, views], oldest first, nulls left out. */
@@ -231,6 +237,7 @@ export function youtubePost(row: YouTubeRow): Post {
 		views: row.views,
 		likes: row.likes,
 		comments: row.comments,
+		ownComments: row.ownComments ?? null,
 		followers: row.followers ?? null,
 		samples: toSamples(row.history),
 		counts: toCounts(row.history),
@@ -248,6 +255,7 @@ export function reelPost(row: ReelRow, platform: ReelPlatform = 'instagram'): Po
 		views: row.views,
 		likes: row.likes,
 		comments: row.comments,
+		ownComments: row.ownComments ?? null,
 		followers: row.followers ?? null,
 		samples: toSamples(row.history),
 		counts: toCounts(row.history),
@@ -648,6 +656,7 @@ export function sumPosts(list: Post[]): Post {
 		views: sum('views'),
 		likes: sum('likes'),
 		comments: sum('comments'),
+		ownComments: list.some((p) => p.ownComments != null) ? list.reduce((n, p) => n + (p.ownComments ?? 0), 0) : null,
 		followers: sum('followers'),
 		samples,
 		counts,

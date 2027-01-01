@@ -519,6 +519,8 @@ const collections = [
 			{ type: 'number', name: 'views' },
 			{ type: 'number', name: 'likes' },
 			{ type: 'number', name: 'comments' },
+			// When the account itself commented (worker/owncomments.mjs), taken out of the count by the page.
+			{ type: 'json', name: 'own_comments', maxSize: 50000 },
 			{ type: 'json', name: 'data', maxSize: 500000 },
 			// [[iso, views, likes, comments], ...], appended only when one moved.
 			{ type: 'json', name: 'history', maxSize: 500000 },
@@ -549,6 +551,8 @@ const collections = [
 			{ type: 'number', name: 'reach' },
 			{ type: 'number', name: 'likes' },
 			{ type: 'number', name: 'comments' },
+			// When the account itself commented (worker/owncomments.mjs), taken out of the count by the page.
+			{ type: 'json', name: 'own_comments', maxSize: 50000 },
 			{ type: 'json', name: 'data', maxSize: 100000 },
 			// [[iso, views, likes, comments], ...], appended only when one moved.
 			{ type: 'json', name: 'history', maxSize: 500000 },

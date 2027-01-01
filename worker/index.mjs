@@ -101,6 +101,7 @@ import { scoreTitle, generateTitles, listTools } from './vidiq.mjs';
 import { PACE_MIN_SECONDS, paceSeconds, refreshPace, statsPass } from './stats.mjs';
 import { unitsToday } from './quota.mjs';
 import { instagramStatsPass } from './igstats.mjs';
+import { ownCommentsPass } from './owncomments.mjs';
 import { storagePass } from './storage.mjs';
 import { facebookStatsPass } from './fbstats.mjs';
 import { tiktokStatsPass, statsReach, videoIdOf } from './ttstats.mjs';
@@ -2978,6 +2979,22 @@ async function main() {
 		};
 		void igTick();
 		setInterval(() => void igTick(), Math.max(60, config.igStatsSeconds) * 1000);
+	}
+
+	// Whose the comments are, where a count moved (owncomments.mjs).
+	if (ownsPublishing(config.role) || covers) {
+		let ownBusy = false;
+		setInterval(async () => {
+			if (ownBusy || !hb.canPublish()) return;
+			ownBusy = true;
+			try {
+				await ownCommentsPass({ pb, config, log });
+			} catch (err) {
+				log(`own comments not read: ${err.message.split('\n')[0]}`);
+			} finally {
+				ownBusy = false;
+			}
+		}, 60_000);
 	}
 
 	// Facebook's reels, likewise: every Page's views, likes and comments.

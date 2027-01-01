@@ -133,6 +133,7 @@
 	import { matchesTitle, searchWords, titleParts } from '$lib/titlesearch';
 	import { KIND_LABELS } from '$lib/videokind';
 	import { TREND, changeWords } from '$lib/trend';
+	import { ownWords } from '$lib/owncomments';
 	import { reelFacts, youtubeFacts, type FactGroup } from '$lib/videofacts';
 	import { releaseStamp, type ReadRun } from '$lib/hourviews';
 	import type { PlatformId, UploadJob, UploadTarget, VideoStats } from '$lib/types';
@@ -1672,6 +1673,14 @@
 			: 'Hide this video from Stats: from the list, the totals, the stat boxes and the usual';
 	}
 
+	/** What the comment numbers leave out, a line per platform that has something to say. */
+	function ownTitle(posts: Post[]): string {
+		return posts.map((p) => ownWords(p, PLATFORMS[p.platform].label)).filter(Boolean).join('\n');
+	}
+
+	const COMMENTS_ABOUT =
+		"Other people's comments: your own are left out on YouTube and Instagram. Facebook and TikTok do not say who wrote a comment, so there your own still count.";
+
 	const totals = $derived.by(() => {
 		// Followers stay unknown (—) until some video's are known.
 		const sum = { views: 0, likes: 0, comments: 0, followers: null as number | null, dViews: 0, dLikes: 0, dComments: 0, dFollowers: 0 };
@@ -1769,7 +1778,8 @@
 		const usual = usuals[p][kind];
 		const st = standing(rate, usual, kind);
 		const against = usual === null ? `No usual on ${label} yet` : `Usual on ${label}: ${rateWords(usual)}${st ? `, so ${STANDING_WORDS[st]}` : ''}`;
-		return `${label}: ${what}\n${against}`;
+		const own = kind === 'comments' ? ownTitle([post]) : '';
+		return `${label}: ${what}\n${against}${own ? `\n${own}` : ''}`;
 	}
 
 	/** The usual row's cell in words. */
@@ -1863,7 +1873,7 @@
 	function factsFor(post: Post): FactGroup[] | null {
 		if (post.platform === 'youtube') {
 			const full = fullRow(post);
-			return full ? youtubeFacts(full, ago, engagedOf(followerStates, post.id)) : null;
+			return full ? youtubeFacts(full, ago, engagedOf(followerStates, post.id), post) : null;
 		}
 		const reel = reels.find((x) => x.id === post.record);
 		return reel ? reelFacts(reel, ago) : null;
@@ -2376,11 +2386,11 @@
 		onpointermove={pops ? (e) => onGainMove(e, row.release.key) : undefined}
 		onpointerleave={pops ? endGain : undefined}
 	>
-		<span title={pops ? undefined : exact(row[key])}>{count(row[key])}{#if change}<span class="delta">{change > 0 ? '+' : ''}{count(change)}</span>{/if}</span>
+		<span title={pops ? undefined : [exact(row[key]), key === 'comments' ? ownTitle(row.posts) : ''].filter(Boolean).join('\n') || undefined}>{count(row[key])}{#if change}<span class="delta">{change > 0 ? '+' : ''}{count(change)}</span>{/if}</span>
 		{#if multi && row.posts.length > 1}
 			<span class="parts">
 				{#each row.posts as post (post.platform)}
-					<span title={pops ? undefined : post[key] == null ? PLATFORMS[post.platform].label : `${PLATFORMS[post.platform].label}: ${whole.format(post[key])}`}
+					<span title={pops ? undefined : post[key] == null ? PLATFORMS[post.platform].label : `${PLATFORMS[post.platform].label}: ${whole.format(post[key])}${key === 'comments' && ownTitle([post]) ? `\n${ownTitle([post])}` : ''}`}
 						><i style:background={PLATFORM_COLOURS[post.platform]}></i>{count(post[key])}</span
 					>
 				{/each}
@@ -2425,7 +2435,7 @@
 	{:else if col === 'likes'}
 		{@render sortHead('likes', 'Likes', cellOf(col), '', 1, HEAD_ICONS.likes)}
 	{:else if col === 'comments'}
-		{@render sortHead('comments', 'Comments', cellOf(col), '', 1, HEAD_ICONS.comments)}
+		{@render sortHead('comments', 'Comments', cellOf(col), COMMENTS_ABOUT, 1, HEAD_ICONS.comments)}
 	{:else if col === 'skip'}
 		{@render sortHead('skip', 'Skipped', cellOf(col), skipAbout, 1, HEAD_ICONS.skip)}
 	{:else if col === 'engaged'}
@@ -3485,6 +3495,7 @@
 			{:else}
 				<p class="cpline none">No platform in view has it</p>
 			{/each}
+			{#if cell.col === 'comments'}<p class="cpline none">{COMMENTS_ABOUT}</p>{/if}
 		</div>
 	{/if}
 	<!-- An opened row's Info: everything the platform reports about its post. -->

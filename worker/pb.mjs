@@ -494,6 +494,27 @@ export function makeClient(baseUrl) {
 			});
 		},
 
+		/** The posts with comments, only the fields asked for, newest first (owncomments.mjs). */
+		async listCommented(collection, filter, fields) {
+			const out = [];
+			for (let page = 1; ; page++) {
+				const res = await request(
+					`/api/collections/${collection}/records?perPage=500&page=${page}&sort=-published_at&filter=${encodeURIComponent(filter)}&fields=${fields}`
+				);
+				out.push(...(res.items ?? []));
+				if (page >= (res.totalPages ?? 1)) return out;
+			}
+		},
+
+		/** Keeps a look at a post's comments; false when the field is not there (PocketBase drops it silently). */
+		async setOwnComments(collection, id, entry) {
+			const row = await request(`/api/collections/${collection}/records/${id}?fields=own_comments`, {
+				method: 'PATCH',
+				body: JSON.stringify({ own_comments: entry })
+			});
+			return Boolean(row && 'own_comments' in row);
+		},
+
 		videoUrl(job) {
 			return `${baseUrl}/api/files/upload_jobs/${job.id}/${encodeURIComponent(job.video)}`;
 		},

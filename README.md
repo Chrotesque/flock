@@ -757,7 +757,10 @@ on the one before and red where it fell, the stronger the bigger the change;
   both as one row (the same upload, or posted within two hours of each other).
   One that did not go out through flock says *non-flock-upload*.
   Followers, views, likes and comments show the total and each platform's
-  below. *Followers* are those a video brought: Facebook counts them per reel
+  below. *Comments* are other people's: the posting account's own are left out
+  on YouTube and Instagram; TikTok and Facebook do not say who wrote one. For
+  YouTube this needs an API key of your Google Cloud project, in a file named
+  `youtube-api.key` beside the worker's config. *Followers* are those a video brought: Facebook counts them per reel
   itself. YouTube and Instagram only say how many an account has, so each rise
   in that count is credited to the videos gaining views at the time, in
   proportion (the newest video when none was). Hover a number to see where it

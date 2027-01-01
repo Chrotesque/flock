@@ -16,7 +16,7 @@ import { PB_URL } from './pb';
  * field added to DashboardVideo that a calculation relies on, say. Everything
  * kept under another number is ignored.
  */
-export const CACHE_SHAPE = 1;
+export const CACHE_SHAPE = 2;
 
 export interface Kept<T> {
 	shape: number;

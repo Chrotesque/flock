@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { commentsNote } from '$lib/owncomments';
 	import { PLATFORMS } from '$lib/platforms';
 	import { averageCount, shortCount } from '$lib/format';
 	import type { FollowerGain, FollowerState } from '$lib/followers';
@@ -231,7 +232,7 @@
 				big: short(s[m]),
 				unit: m,
 				heads: [{ strong: whole.format(s[m]), tone: 'exact', text: ` ${m} on the videos out` }],
-				note: `The ${m} the videos that went out ${span} have now.`,
+				note: `The ${m} the videos that went out ${span} have now.${m === 'comments' ? ` ${ownNote}` : ''}`,
 				lines: each((p) => whole.format(s.byPlatform[p][m]))
 			};
 		return {
@@ -256,12 +257,15 @@
 		};
 	}
 
+	/** Whose comments are counted, for the box's platforms (owncomments.ts). */
+	const ownNote = $derived(commentsNote(box.platforms));
+
 	function averageCell(m: BoxMetric, a: PeriodAverage): Cell {
 		const perVideo = box.how === 'video';
 		const per = perVideo ? 'a video' : PER[a.key];
 		const empty = !a.periods || (perVideo && a.released === 0);
 		const note = averageNote(a, perVideo);
-		const base = { metric: m, faint: empty, accent: false, heads: [] as Head[], note, lines: [] as Line[] };
+		const base = { metric: m, faint: empty, accent: false, heads: [] as Head[], note: m === 'comments' ? `${note} ${ownNote}` : note, lines: [] as Line[] };
 		const each = (text: (p: StatPlatform) => string) =>
 			empty ? [] : box.platforms.map((p) => ({ platform: p, text: text(p) }));
 		if (m === 'videos')
