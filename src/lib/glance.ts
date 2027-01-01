@@ -3,6 +3,7 @@ import {
 	countedAs,
 	curve,
 	judge,
+	judgeAll,
 	median,
 	overallOf,
 	postsOn,
@@ -12,14 +13,16 @@ import {
 	type Judgement,
 	type Overall,
 	type Post,
-	type Release
+	type Release,
+	type StatPlatform
 } from './releases';
+import type { ProjectNode, SubmissionNode } from './projectrows';
 import type { DashTarget } from './dashboard';
 import type { PlatformId } from './types';
 
 /**
- * The Dashboard: how the last day or two went, what goes out next and what a
- * brand gained in a day, at a glance (components/Glance.svelte). Pure. The
+ * The Dashboard: how the projects of the last day or two go, what goes out next
+ * and what a brand gained in a day, at a glance (components/Glance.svelte). Pure. The
  * whole list, its filter and its sorting are Stats' (Dashboard.svelte); "usual"
  * and the ±20 % are the ones it uses (releases.ts), so both say the same of a
  * video. Everything is worked out brand by brand and never added up across
@@ -62,7 +65,10 @@ export function standingOf(overall: Overall): Standing {
 	return overall.verdict === 'ahead' ? 'over' : overall.verdict === 'behind' ? 'under' : 'average';
 }
 
-export interface RecentVideo {
+/** One submission of a project, as its own line under it. */
+export interface SubmissionRow {
+	/** 1 for the project's first. */
+	n: number;
 	release: Release;
 	/** When the newest of its posts went out. */
 	at: number;
@@ -75,36 +81,127 @@ export interface RecentVideo {
 	curves: Curve[];
 }
 
-/** The uploads with a post that went out since `since`, newest first; never a hidden, deleted, private or unlisted one. */
-export function recentVideos(uploads: Release[], peers: Map<string, Post[]>, since: number, now: number): RecentVideo[] {
-	const out: RecentVideo[] = [];
-	for (const release of uploads) {
-		if (release.hidden || release.gone || countedAs(release, STAT_PLATFORMS) !== 'public') continue;
-		const posts = STAT_PLATFORMS.flatMap((p) => postsOn(release, p)).filter((post) => post.at <= now);
-		const at = Math.max(...posts.map((post) => post.at));
-		if (posts.length === 0 || at < since) continue;
-		const peersOf = (post: Post) => peers.get(`${post.platform}:${release.kind}`) ?? [];
-		const judged = posts.map((post) => ({ post, judgement: judge(post, peersOf(post), now) }));
-		const overall = overallOf(judged.map((j) => j.judgement));
-		const read = posts.filter((post) => post.views !== null);
-		out.push({
-			release,
-			at,
-			posts: judged,
-			views: read.length ? read.reduce((sum, post) => sum + (post.views ?? 0), 0) : null,
-			overall,
-			standing: overall.ratio === null && posts.some((post) => post.trial) ? 'trial' : standingOf(overall),
-			curves: posts.map((post) => curve(post, peersOf(post), now))
-		});
-	}
-	return out.sort((a, b) => b.at - a.at);
+export interface PlatformViews {
+	platform: StatPlatform;
+	views: number | null;
+	/** How many posts that is. */
+	posts: number;
+	judgement: Judgement;
+}
+
+/**
+ * A project at a glance. Its numbers are those of what went out lately; a
+ * submission from before is named beside them, never mixed in, or an old
+ * success would hide how today goes. With nothing out lately they are all of it.
+ */
+export interface ProjectRow {
+	key: string;
+	node: ProjectNode;
+	at: number;
+	/** What went out lately and what did before, each newest first. */
+	recent: SubmissionRow[];
+	earlier: SubmissionRow[];
+	platforms: PlatformViews[];
+	views: number | null;
+	/** With the earlier ones too. */
+	allViews: number | null;
+	overall: Overall;
+	standing: Standing;
+}
+
+type PeersOf = (post: Post, release: Release) => Post[];
+
+const addViews = (list: (number | null)[]): number | null =>
+	list.some((v) => v !== null) ? list.reduce<number>((sum, v) => sum + (v ?? 0), 0) : null;
+
+const standingWith = (overall: Overall, posts: Post[]): Standing =>
+	overall.ratio === null && posts.some((post) => post.trial) ? 'trial' : standingOf(overall);
+
+/** Null for one nobody can watch, or not out yet. */
+function submissionRow(sub: Pick<SubmissionNode, 'n' | 'release'>, peersOf: PeersOf, now: number): SubmissionRow | null {
+	const { release } = sub;
+	if (release.hidden || release.gone || countedAs(release, STAT_PLATFORMS) !== 'public') return null;
+	const posts = STAT_PLATFORMS.flatMap((p) => postsOn(release, p)).filter((post) => post.at <= now);
+	if (posts.length === 0) return null;
+	const judged = posts.map((post) => ({ post, judgement: judge(post, peersOf(post, release), now) }));
+	const overall = overallOf(judged.map((j) => j.judgement));
+	return {
+		n: sub.n,
+		release,
+		at: Math.max(...posts.map((post) => post.at)),
+		posts: judged,
+		views: addViews(posts.map((post) => post.views)),
+		overall,
+		standing: standingWith(overall, posts),
+		curves: posts.map((post) => curve(post, peersOf(post, release), now))
+	};
+}
+
+/** Whether any of a project's posts went out since then. */
+export function outSince(node: ProjectNode, since: number, now: number): boolean {
+	return node.submissions.some(
+		(s) => s.live && STAT_PLATFORMS.some((p) => postsOn(s.release, p).some((post) => post.at >= since && post.at <= now))
+	);
+}
+
+/** Several projects known to be one: under the newest one's name, their submissions counted through by when they went out. */
+export function oneProject(nodes: ProjectNode[]): ProjectNode {
+	if (nodes.length === 1) return nodes[0];
+	const at = (node: ProjectNode) => Math.max(...node.submissions.map((s) => s.release.at));
+	const [first] = [...nodes].sort((a, b) => at(b) - at(a));
+	const submissions = nodes
+		.flatMap((node) => node.submissions)
+		.sort((a, b) => a.release.at - b.release.at)
+		.map((s, i) => ({ ...s, n: i + 1 }));
+	return { ...first, submissions };
+}
+
+/** A brand's projects with something out, the one with the newest submission first; `since` parts lately from before. */
+export function projectRows(nodes: ProjectNode[], peers: Map<string, Post[]>, since: number, now: number): ProjectRow[] {
+	const peersOf: PeersOf = (post, release) => peers.get(`${post.platform}:${release.kind}`) ?? [];
+	return nodes
+		.flatMap((node): ProjectRow[] => {
+			const subs = node.submissions
+				.flatMap((sub) => (sub.live ? (submissionRow(sub, peersOf, now) ?? []) : []))
+				.sort((a, b) => b.at - a.at);
+			if (subs.length === 0) return [];
+			const recent = subs.filter((s) => s.at >= since);
+			const earlier = subs.filter((s) => s.at < since);
+			const counted = recent.length ? recent : earlier;
+			const posts = counted.flatMap((s) => s.posts.map(({ post }) => ({ post, peers: peersOf(post, s.release) })));
+			const platforms = STAT_PLATFORMS.flatMap((platform): PlatformViews[] => {
+				const on = posts.filter(({ post }) => post.platform === platform);
+				return on.length
+					? [{ platform, views: addViews(on.map(({ post }) => post.views)), posts: on.length, judgement: judgeAll(on, now) }]
+					: [];
+			});
+			const overall = overallOf(platforms.map((p) => p.judgement));
+			return [
+				{
+					key: node.key,
+					node,
+					at: subs[0].at,
+					recent,
+					earlier,
+					platforms,
+					views: addViews(counted.map((s) => s.views)),
+					allViews: addViews(subs.map((s) => s.views)),
+					overall,
+					standing: standingWith(
+						overall,
+						posts.map(({ post }) => post)
+					)
+				}
+			];
+		})
+		.sort((a, b) => b.at - a.at);
 }
 
 /** How many of them are over, average and under; `open` have no verdict. */
-export function tally(videos: Pick<RecentVideo, 'standing'>[]): { over: number; average: number; under: number; open: number } {
-	const of = (s: Standing) => videos.filter((v) => v.standing === s).length;
+export function tally(rows: { standing: Standing }[]): { over: number; average: number; under: number; open: number } {
+	const of = (s: Standing) => rows.filter((v) => v.standing === s).length;
 	const [over, average, under] = [of('over'), of('average'), of('under')];
-	return { over, average, under, open: videos.length - over - average - under };
+	return { over, average, under, open: rows.length - over - average - under };
 }
 
 /** When a brand's last public upload before `now` went out; null without one. */
@@ -217,10 +314,11 @@ export function spanWords(ms: number): string {
 	return `${Math.floor(hours / 24)} days`;
 }
 
-/** "Today 18:00", "Tomorrow 09:30", "Yesterday 21:00", else "Fri 18:00". */
+/** "Today 18:00", "Tomorrow 09:30", "Yesterday 21:00", "Fri 18:00", and from a week away "18 Dec". */
 export function dayTime(at: number, now: number): string {
 	const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 	const days = Math.round((midnight(at) - midnight(now)) / DAY_MS);
+	if (Math.abs(days) > 6) return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 	const time = new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 	const day =
 		days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-GB', { weekday: 'short' });

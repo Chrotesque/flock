@@ -118,7 +118,7 @@ export interface ProductChange {
 	name: string;
 }
 
-/** A video on the Dashboard, handed to a VideoAction or a `videoNote`. */
+/** A video on the Dashboard, or a whole project, handed to a VideoAction, a `videoNote` or a `projectNote`. */
 export interface ActedVideo {
 	/** The brand it belongs to. */
 	brand: string;
@@ -192,7 +192,39 @@ export interface VideoNote {
 	title: string;
 }
 
-/** A box of its own on the Dashboard, beside how the last uploads went. */
+/** A figure an extension puts on a project's line on the Dashboard, its words small under it. */
+export interface ProjectFact {
+	value: string;
+	words: string;
+	/** `soon`: it wants a look today. `faint`: nothing to act on. */
+	tone?: 'soon' | 'faint';
+	/** How much of it is left, 0 to 1, drawn as a thin bar. */
+	share?: number;
+	/** Something to know about the figure itself, that it is old say. */
+	doubt?: string;
+	title: string;
+}
+
+/** What an extension says of a project on the Dashboard (`projectNote`). */
+export interface ProjectNote {
+	/** Always as many as its other projects' have, in the same order: each is a column. */
+	facts: ProjectFact[];
+	/**
+	 * The heading to list the project under although nothing of it went out
+	 * lately, because something about it still runs; those with the nearest
+	 * `until` (ms) first. Without it an older project is not listed.
+	 */
+	keep?: string;
+	until?: number;
+	/**
+	 * Projects of a brand with the same one here are one on the Dashboard: what
+	 * the extension knows to be one game, though uploads from before projects
+	 * had names stand apart.
+	 */
+	same?: string;
+}
+
+/** A box of its own on the Dashboard, beside the projects. */
 export interface DashboardBox {
 	label: string;
 	/** Handed the brands in view, by id, and the time, which moves on every half minute. */
@@ -259,6 +291,8 @@ export interface Extension {
 	uploaded?: (upload: SentUpload) => Promise<string | void>;
 	/** A few words of its own on a video's line on the Dashboard, with their tooltip; null for none. Read reactively, and often. */
 	videoNote?: (video: ActedVideo, now: number) => VideoNote | null;
+	/** Figures of its own on a project's line on the Dashboard, handed the project as one video with all its uploads; null for none. Read reactively, and often. */
+	projectNote?: (project: ActedVideo, now: number) => ProjectNote | null;
 	/**
 	 * Shown over every page once a profile is picked, like the paste notice:
 	 * a popup of its own, which decides itself when it has anything to show.
@@ -404,6 +438,20 @@ export async function extensionsUploaded(upload: SentUpload): Promise<string[]> 
 /** The extensions' words for a video's line on the Dashboard. */
 export function extensionVideoNotes(video: ActedVideo, now: number): VideoNote[] {
 	return activeExtensions().flatMap((ext) => ext.videoNote?.(video, now) ?? []);
+}
+
+/** The extensions' figures for a project's line on the Dashboard, as one. */
+export function extensionProjectNote(project: ActedVideo, now: number): ProjectNote | null {
+	const notes = activeExtensions().flatMap((ext) => ext.projectNote?.(project, now) ?? []);
+	if (notes.length === 0) return null;
+	const kept = notes.filter((note) => note.keep);
+	const until = kept.flatMap((note) => note.until ?? []);
+	return {
+		facts: notes.flatMap((note) => note.facts),
+		...(kept.length ? { keep: kept[0].keep } : {}),
+		...(until.length ? { until: Math.min(...until) } : {}),
+		...(notes.find((note) => note.same) ? { same: notes.find((note) => note.same)!.same } : {})
+	};
 }
 
 /** What lets the dashboard show several brands together: the first extension that does. */

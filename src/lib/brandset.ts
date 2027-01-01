@@ -42,6 +42,8 @@ export function brandSet(
 	releases: Release[];
 	/** The uploads shown, each by itself: before those of one submission are joined. */
 	uploads: Release[];
+	/** Those hidden or deleted, left out of both counts. */
+	away: Release[];
 	followers: FollowerState[];
 } {
 	const states = data.followers;
@@ -102,6 +104,7 @@ export function brandSet(
 	return {
 		releases: [...joinSubmissions(shown, posts), ...joinSubmissions(away, posts).map((r) => markAway(r, gone))],
 		uploads: shown,
+		away,
 		followers
 	};
 }

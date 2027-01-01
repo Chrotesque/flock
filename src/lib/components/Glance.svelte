@@ -12,13 +12,15 @@
 	import { hiddenVideos } from '$lib/stores/hiddenvideos.svelte';
 	import { phone } from '$lib/stores/phone.svelte';
 	import { todoPanel } from '$lib/stores/todopanel.svelte';
+	import { projectPlaces } from '$lib/stores/projectplaces.svelte';
 	import { videoChanges } from '$lib/stores/videochanges.svelte';
 	import { brandSet } from '$lib/brandset';
-	import { extensionDashboardBoxes } from '$lib/extensions';
+	import { extensionDashboardBoxes, extensionProjectNote, type ActedVideo, type ProjectNote } from '$lib/extensions';
 	import { PLATFORMS } from '$lib/platforms';
 	import { productLabel } from '$lib/product';
+	import { projectNodes, type ProjectNode } from '$lib/projectrows';
 	import { subscribeReels, subscribeStats, subscribeTargets } from '$lib/repo';
-	import { inSpan, peerGroups, readFilter, STAT_PLATFORMS, type Judgement, type Post } from '$lib/releases';
+	import { inSpan, peerGroups, readFilter, STAT_PLATFORMS, type Judgement, type Overall, type Post } from '$lib/releases';
 	import { changeWords, TREND } from '$lib/trend';
 	import {
 		comingUp,
@@ -26,21 +28,29 @@
 		dayTime,
 		GLANCE_HOURS,
 		lastOut,
+		oneProject,
+		outSince,
+		projectRows,
 		readHours,
-		recentVideos,
 		spanWords,
 		STANDING_WORDS,
 		tally,
 		USUAL_DAYS,
 		type GlanceHours,
-		type RecentVideo
+		type PlatformViews,
+		type ProjectRow,
+		type Standing,
+		type SubmissionRow
 	} from '$lib/glance';
 
 	/**
-	 * The Dashboard, what flock opens on: how the last day or two of uploads
-	 * is going against the usual, with exact views; what goes out next; what
-	 * went wrong; and the extensions' boxes (extensions.ts `dashboardBox`).
-	 * Everything about a single video, and every older one, is on Stats
+	 * The Dashboard, what flock opens on: the projects with something out in
+	 * the last day or two and how that goes against the usual, with exact
+	 * views; what goes out next; and what went wrong. A project opens to its
+	 * submissions, and only there are titles and captions. Extensions put
+	 * figures on a project's line, can keep an older one listed while something
+	 * about it still runs (extensions.ts `projectNote`), and add boxes
+	 * (`dashboardBox`). Everything about a single video, and every older one, is on Stats
 	 * (Dashboard.svelte), which reads the same numbers (stores/dashdata). Each
 	 * brand stands by itself: nothing here is added up across brands, whose
 	 * YouTube channels must not be (YouTube III.E.2). The rules are glance.ts.
@@ -96,6 +106,7 @@
 		document.addEventListener('visibilitychange', onHide);
 		void hiddenVideos.load().catch(() => {});
 		void gonePosts.load().catch(() => {});
+		void projectPlaces.load().catch(() => {});
 		void videoChanges.load();
 		const stops = [
 			subscribeStats({
@@ -111,6 +122,7 @@
 			}),
 			hiddenVideos.subscribe(),
 			gonePosts.subscribe(),
+			projectPlaces.subscribe(),
 			videoChanges.subscribe()
 		];
 		return () => {
@@ -138,9 +150,8 @@
 	const ready = $derived(accounts.list.length > 0 && ids.some((id) => dashData.reached([id], now - hours * 3_600_000)));
 	// Apart from what follows the clock: pairing thousands of samples is not for every half minute.
 	const sets = $derived(
-		picked.map((brand) => ({
-			brand,
-			...brandSet(
+		picked.map((brand) => {
+			const set = brandSet(
 				dashData,
 				brand.id,
 				(p) => accounts.forBrand(p, brand.id),
@@ -149,19 +160,71 @@
 				brands.multiple,
 				gonePosts.posts,
 				videoChanges.pulled
-			)
-		}))
-	);
-	const sections = $derived(
-		sets.map(({ brand, uploads, followers }) => {
+			);
 			const edge = dashData.edge([brand.id]);
+			const targets = brands.multiple ? dashData.targets.filter((t) => t.brand === brand.id) : dashData.targets;
+			const { nodes } = projectNodes(
+				set.uploads.filter((r) => r.at >= edge),
+				set.away,
+				targets,
+				projectPlaces.places,
+				gonePosts.posts,
+				brand.id
+			);
+			const jobs = new Map<string, { product: string; titles: string[]; campaign: boolean }>();
+			for (const t of targets) {
+				const job = jobs.get(t.job) ?? { product: (t.product ?? '').trim(), titles: t.jobTitle ? [t.jobTitle] : [], campaign: false };
+				if (t.title && t.status !== 'failed' && t.status !== 'cancelled') job.titles.push(t.title);
+				job.campaign ||= Boolean(t.jestr);
+				jobs.set(t.job, job);
+			}
+			return { brand, ...set, projects: nodes.map((node) => ({ node, acted: actedProject(brand.id, node, jobs) })) };
+		})
+	);
+
+	/** A project as the extensions know a video: with every upload of it. */
+	function actedProject(brand: string, node: ProjectNode, jobs: Map<string, { product: string; titles: string[]; campaign: boolean }>): ActedVideo {
+		const releases = node.submissions.filter((sub) => sub.live).flatMap((sub) => sub.uploads);
+		const known = [...new Set(releases.map((u) => u.job))].filter((job) => jobs.has(job));
+		const byHand = releases.filter((u) => !jobs.has(u.job)).map((u) => u.title);
+		return {
+			brand,
+			title: node.release.title,
+			uploads: [
+				...known.map((job) => ({ job, product: jobs.get(job)!.product, titles: jobs.get(job)!.titles })),
+				...(byHand.length ? [{ job: '', product: node.name, titles: byHand }] : [])
+			],
+			campaign: known.some((job) => jobs.get(job)!.campaign),
+			posts: releases.flatMap((u) => Object.values(u.posts).flatMap((post) => (post ? [{ platform: post.platform, id: post.id }] : [])))
+		};
+	}
+
+	const sections = $derived(
+		sets.map(({ brand, uploads, followers, projects }) => {
+			const since = now - hours * 3_600_000;
 			const counting = dashData.reached([brand.id], now - usualDays * DAY_MS);
 			const peers = counting ? peerGroups(uploads.filter((r) => inSpan(r, usualDays, now))) : new Map<string, Post[]>();
+			const notes = new Map<string, ProjectNote>();
+			// What an extension knows to be one project is one line here.
+			const together = new Map<string, ProjectNode[]>();
+			for (const { node, acted } of projects) {
+				// An older one is listed once its every number is in.
+				if (!counting && !outSince(node, since, now)) continue;
+				const note = extensionProjectNote(acted, now);
+				if (note) notes.set(node.key, note);
+				const key = note?.same ? `same:${note.same}` : node.key;
+				together.set(key, [...(together.get(key) ?? []), node]);
+			}
+			const nodes = [...together.values()].map(oneProject);
+			const recent = nodes.filter((node) => outSince(node, since, now));
+			const kept = nodes.filter((node) => !recent.includes(node) && notes.get(node.key)?.keep);
 			return {
 				brand,
-				videos: recentVideos(uploads.filter((r) => r.at >= edge), peers, now - hours * 3_600_000, now),
+				projects: projectRows(recent, peers, since, now),
+				kept: projectRows(kept, peers, since, now),
+				notes,
 				/** The days asked about are in; the ones its usual is the middle of; the ones a usual day is. */
-				listed: dashData.reached([brand.id], now - hours * 3_600_000),
+				listed: dashData.reached([brand.id], since),
 				counting,
 				usualLook: dashData.lookBack([brand.id], now - usualDays * DAY_MS, now),
 				day: dashData.reached([brand.id], now - DAYS_MS) ? dayGain(uploads, followers, now) : null,
@@ -170,12 +233,28 @@
 			};
 		})
 	);
-	const total = $derived(tally(sections.flatMap((s) => s.videos)));
+	type Section = (typeof sections)[number];
+	/** Every brand's older projects an extension keeps, the first to stop on top; nothing is added up. */
+	const older = $derived(
+		sections
+			.flatMap((s) => s.kept.map((row) => ({ s, row, note: s.notes.get(row.key)! })))
+			.sort((x, y) => (x.note.until ?? Infinity) - (y.note.until ?? Infinity) || y.row.at - x.row.at)
+	);
+	const MOST_OLDER = 8;
+	let allOlder = $state(false);
+	const total = $derived(tally(sections.flatMap((s) => s.projects)));
 	const totalled = $derived(sections.every((s) => s.counting));
 	const totalLook = $derived(dashData.lookBack(ids, now - usualDays * DAY_MS, now));
-	const count = $derived(sections.reduce((n, s) => n + s.videos.length, 0));
+	const count = $derived(sections.reduce((n, s) => n + s.projects.length, 0));
 	/** A column per platform any of them is on, the same in every brand. */
-	const slots = $derived(STAT_PLATFORMS.filter((p) => sections.some((s) => s.videos.some((v) => v.posts.some((x) => x.post.platform === p)))));
+	const listed = $derived(sections.flatMap((s) => [...s.projects, ...s.kept]));
+	const slots = $derived(STAT_PLATFORMS.filter((p) => listed.some((row) => [...row.recent, ...row.earlier].some((sub) => sub.posts.some((x) => x.post.platform === p)))));
+	/** A column per figure the extensions give; without any, one for the curve. */
+	const facts = $derived(Math.max(0, ...sections.flatMap((s) => [...s.notes.values()].map((note) => note.facts.length))));
+
+	/** The projects opened, by brand and key; folded at first. */
+	let opened = $state<Record<string, boolean>>({});
+	const openKey = (brand: string, row: ProjectRow) => `${brand}:${row.key}`;
 
 	/* ---- what goes out next ---- */
 
@@ -208,26 +287,176 @@
 	let dead = $state<string[]>([]);
 
 	const markOf = (j: Judgement) => (j.verdict && j.usual !== null && j.usual > 0 ? j.verdict : null);
+	const NO_USUAL = 'Too few of its videos were read at that age for a usual';
 	function platformTitle({ post, judgement: j }: { post: Post; judgement: Judgement }): string {
 		const name = PLATFORMS[post.platform].label;
 		const parts = [`${name}: ${post.views === null ? 'views not read yet' : `${whole(post.views)} views`}, out for ${spanWords(now - post.at)}`];
 		if (post.trial) parts.push('A trial reel, so there is nothing usual to hold it against');
 		else if (j.usual !== null) parts.push(`Usual at that age: ${whole(Math.round(j.usual))}, the middle of ${j.peers} videos`);
-		else parts.push('Too few of its videos were read at that age for a usual');
+		else parts.push(NO_USUAL);
 		return parts.join('\n');
 	}
-	function standingTitle(v: RecentVideo): string {
+	function platformSum({ platform, views, posts, judgement: j }: PlatformViews): string {
+		const name = PLATFORMS[platform].label;
+		const of = posts > 1 ? `, ${posts} posts together` : '';
+		const usual = j.usual !== null ? `Usual at their age: ${whole(Math.round(j.usual))}` : NO_USUAL;
+		return `${name}: ${views === null ? 'views not read yet' : `${whole(views)} views`}${of}\n${usual}`;
+	}
+	function standingTitle(v: { standing: Standing; overall: Overall }): string {
 		const o = v.overall;
 		if (v.standing === 'trial') return 'Trial reels reach non-followers only: there is nothing usual to hold one against.';
 		if (o.ratio === null) return `Too few videos of the last ${usualDays} days were read at this age for a usual.`;
-		const on = o.counted.map((p) => PLATFORMS[p].label).join(', ');
-		const left = o.left.length ? `\nWithout ${o.left.map((p) => PLATFORMS[p].label).join(', ')}: no usual there yet.` : '';
+		const names = (list: typeof o.counted) => [...new Set(list)].map((p) => PLATFORMS[p].label).join(', ');
+		const left = o.left.length ? `\nWithout ${names(o.left)}: no usual there yet.` : '';
 		const early = v.standing === 'few' ? '\nThat is too few for a verdict: a handful more or less would change it.' : '';
-		return `${whole(o.views)} views, where ${whole(Math.round(o.usual))} are usual at the same age (${on}).${left}${early}`;
+		return `${whole(o.views)} views, where ${whole(Math.round(o.usual))} are usual at the same age (${names(o.counted)}).${left}${early}`;
 	}
-	const statsHref = (v: RecentVideo) => `${base}/stats?find=${encodeURIComponent(v.release.title)}`;
-	const product = (v: RecentVideo) => productLabel(dashData.targets.find((t) => t.job === v.release.job)?.product ?? '');
+	const statsHref = (v: SubmissionRow) => `${base}/stats?find=${encodeURIComponent(v.release.title)}`;
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+	/** The project's picture is its newest submission's. */
+	const newest = (row: ProjectRow) => row.recent[0] ?? row.earlier[0];
+	const projectName = (row: ProjectRow) => productLabel(row.node.name);
 </script>
+
+{#snippet shot(r: SubmissionRow['release'])}
+	<span class="shot" class:upright={r.kind === 'short'} aria-hidden="true">
+		{#if r.thumb && !dead.includes(r.thumb)}
+			<img src={r.thumb} alt="" loading="lazy" onerror={() => (dead = [...dead, r.thumb])} />
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet arrow(mark: 'ahead' | 'usual' | 'behind' | null)}
+	<svg class="mark {mark ?? 'none'}" viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true">
+		<path d={TREND[mark ?? 'none']} />
+	</svg>
+{/snippet}
+
+{#snippet verdict(v: { standing: Standing; overall: Overall }, counting: boolean)}
+	{#if !counting}
+		<span class="standing">…</span>
+	{:else}
+		<span class="standing {v.standing}" title={standingTitle(v)}>
+			{#if v.standing === 'over' || v.standing === 'average' || v.standing === 'under'}
+				<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+					<path d={TREND[v.overall.verdict ?? 'none']} />
+				</svg>
+			{/if}
+			{STANDING_WORDS[v.standing]}
+			{#if v.overall.ratio !== null && v.standing !== 'few'}<em class="n">{changeWords(v.overall.ratio)}</em>{/if}
+		</span>
+	{/if}
+{/snippet}
+
+<!-- A project: its line, and under it once opened a line per submission. -->
+{#snippet project(s: Section, row: ProjectRow, branded = false)}
+	{@const key = openKey(s.brand.id, row)}
+	{@const open = opened[key] ?? false}
+	{@const name = projectName(row)}
+	{@const top = newest(row)}
+	{@const note = s.notes.get(row.key)}
+	{@const counted = row.recent.length ? row.recent : row.earlier}
+	{@const look = dashData.look(s.brand.id, counted[counted.length - 1].at, now)}
+	<button
+		class="row project"
+		class:open
+		class:old={look === 'old'}
+		class:lit={look === 'lit'}
+		class:uold={s.usualLook === 'old'}
+		class:ulit={s.usualLook === 'lit'}
+		aria-expanded={open}
+		onclick={() => (opened = { ...opened, [key]: !open })}
+	>
+		<svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+		{@render shot(top.release)}
+		<span class="what">
+			<span class="title" title={row.node.name || `${top.release.title}\nIt has no project name, so this is its title`}>{name || top.release.title}</span>
+			<span class="when" title={new Date(row.at).toLocaleString()}>
+				{#if branded && brands.multiple}{s.brand.name} ·&nbsp;{/if}{dayTime(row.at, now)} · {spanWords(now - row.at)} ago{#if counted.length > 1}&nbsp;· {plural(counted.length, 'submission')}{/if}
+			</span>
+		</span>
+		{#if note}
+			<span class="facts">
+				{#each { length: facts } as _, i (i)}
+					{@const fact = note.facts[i]}
+					<span class="fact {fact?.tone ?? ''}" title={fact?.title}>
+						{#if fact}
+							<b class="n">{fact.value}</b>
+							<i>{fact.words}</i>
+							{#if fact.share !== undefined}<span class="meter"><span style:width="{Math.max(fact.share ? 2 : 0, fact.share * 100)}%"></span></span>{/if}
+							{#if fact.doubt}<i class="doubt">{fact.doubt}</i>{/if}
+						{/if}
+					</span>
+				{/each}
+			</span>
+		{:else}
+			<span class="spark">{#if counted.length === 1 && !open}<ViewsCurve curves={counted[0].curves} />{/if}</span>
+		{/if}
+		<span class="platforms">
+			{#each slots as p (p)}
+				{@const mine = row.platforms.find((x) => x.platform === p)}
+				<span class="slot">
+					{#if mine}
+						<span class="count" title={platformSum(mine)}>
+							<PlatformIcon platform={p} size={14} />
+							<span class="n num">{mine.views === null ? '—' : whole(mine.views)}</span>
+							{@render arrow(markOf(mine.judgement))}
+						</span>
+					{/if}
+				</span>
+			{/each}
+		</span>
+		<span class="views">
+			<span><b class="n num">{row.views === null ? '—' : whole(row.views)}</b> <i>views</i></span>
+			{#if row.recent.length && row.earlier.length && row.allViews !== null}
+				<i class="n with" title="All of the project's submissions together">{whole(row.allViews)} with {row.earlier.length} earlier</i>
+			{/if}
+		</span>
+		{@render verdict(row, s.counting)}
+	</button>
+	{#if open}
+		{#each [...row.recent, ...row.earlier] as sub (sub.release.key)}
+			{@const before = row.recent.length > 0 && !row.recent.includes(sub)}
+			{@const subLook = dashData.look(s.brand.id, sub.at, now)}
+			<article
+				class="row sub"
+				class:old={subLook === 'old'}
+				class:lit={subLook === 'lit'}
+				class:uold={s.usualLook === 'old'}
+				class:ulit={s.usualLook === 'lit'}
+			>
+				{@render shot(sub.release)}
+				<div class="what">
+					<a
+						class="title"
+						href={statsHref(sub)}
+						onclick={() => brands.pickFor('dashboard', s.brand.id)}
+						title="{sub.release.title}&#10;Open it on Stats">{sub.release.title}</a
+					>
+					<span class="when" title={new Date(sub.at).toLocaleString()}>
+						{#if row.node.submissions.length > 1}Submission {sub.n} ·&nbsp;{/if}{dayTime(sub.at, now)} · {spanWords(now - sub.at)} ago{#if before}&nbsp;· not counted above{/if}
+					</span>
+				</div>
+				<span class="spark"><ViewsCurve curves={sub.curves} /></span>
+				<div class="platforms">
+					{#each slots as p (p)}
+						<span class="slot">
+							{#each sub.posts.filter((x) => x.post.platform === p) as x (x.post.id)}
+								<a class="count" href={x.post.url || undefined} target="_blank" rel="noopener noreferrer" title={platformTitle(x)}>
+									<PlatformIcon platform={p} size={14} />
+									<span class="n num">{x.post.views === null ? '—' : whole(x.post.views)}</span>
+									{@render arrow(markOf(x.judgement))}
+								</a>
+							{/each}
+						</span>
+					{/each}
+				</div>
+				<span class="views"><span><b class="n num">{sub.views === null ? '—' : whole(sub.views)}</b> <i>views</i></span></span>
+				{@render verdict(sub, s.counting)}
+			</article>
+		{/each}
+	{/if}
+{/snippet}
 
 <div class="page">
 	<h1 class="hidden">Dashboard</h1>
@@ -259,7 +488,7 @@
 	<div class="columns">
 		<section class="card recent" aria-labelledby="recent-head">
 			<header class="head">
-				<h2 id="recent-head">Last uploads</h2>
+				<h2 id="recent-head">Projects</h2>
 				{#if ready && totalled && count > 0}
 					<p class="sum" class:old={totalLook === 'old'} class:lit={totalLook === 'lit'}>
 						<span class="c over"><b>{total.over}</b> over</span>
@@ -278,7 +507,7 @@
 			{#if !ready}
 				<p class="empty">{dashData.error ? `The numbers could not be read: ${dashData.error}` : 'Reading the numbers…'}</p>
 			{:else}
-				<div class="list" style:--slots={Math.max(1, slots.length)}>
+				<div class="list" style:--slots={Math.max(1, slots.length)} style:--facts={Math.max(1, facts)}>
 					{#each sections as s (s.brand.id)}
 						<div class="brandhead">
 							{#if brands.multiple}<h3>{s.brand.name}</h3>{/if}
@@ -298,72 +527,26 @@
 								<p class="day">…</p>
 							{/if}
 						</div>
-						{#each s.videos as v (v.release.key)}
-							{@const r = v.release}
-							{@const name = product(v)}
-							{@const look = dashData.look(s.brand.id, v.at, now)}
-							<article class="row" class:old={look === 'old'} class:lit={look === 'lit'} class:uold={s.usualLook === 'old'} class:ulit={s.usualLook === 'lit'}>
-								<a
-									class="shot"
-									class:upright={r.kind === 'short'}
-									href={statsHref(v)}
-									onclick={() => brands.pickFor('dashboard', s.brand.id)}
-									tabindex="-1"
-									aria-hidden="true"
-								>
-									{#if r.thumb && !dead.includes(r.thumb)}
-										<img src={r.thumb} alt="" loading="lazy" onerror={() => (dead = [...dead, r.thumb])} />
-									{/if}
-								</a>
-								<div class="what">
-									<a class="title" href={statsHref(v)} onclick={() => brands.pickFor('dashboard', s.brand.id)} title="{r.title}&#10;Open it on Stats">
-										{#if name}<span class="product">{name}</span>{/if}
-										{r.title}
-									</a>
-									<span class="when" title={new Date(v.at).toLocaleString()}>{dayTime(v.at, now)} · {spanWords(now - v.at)} ago</span>
-								</div>
-								<span class="spark"><ViewsCurve curves={v.curves} /></span>
-								<div class="platforms">
-									{#each slots as p (p)}
-										{@const mine = v.posts.filter((x) => x.post.platform === p)}
-										<span class="slot">
-											{#each mine as x (x.post.id)}
-												{@const mark = markOf(x.judgement)}
-												<a class="count" href={x.post.url || undefined} target="_blank" rel="noopener noreferrer" title={platformTitle(x)}>
-													<PlatformIcon platform={p} size={14} />
-													<span class="n num">{x.post.views === null ? '—' : whole(x.post.views)}</span>
-													<svg class="mark {mark ?? 'none'}" viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true">
-														<path d={TREND[mark ?? 'none']} />
-													</svg>
-												</a>
-											{/each}
-										</span>
-									{/each}
-								</div>
-								<span class="views"><b class="n num">{v.views === null ? '—' : whole(v.views)}</b> <i>views</i></span>
-								{#if !s.counting}
-									<span class="standing">…</span>
-								{:else}
-								<span class="standing {v.standing}" title={standingTitle(v)}>
-									{#if v.standing === 'over' || v.standing === 'average' || v.standing === 'under'}
-										<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-											<path d={TREND[v.overall.verdict ?? 'none']} />
-										</svg>
-									{/if}
-									{STANDING_WORDS[v.standing]}
-									{#if v.overall.ratio !== null && v.standing !== 'few'}<em class="n">{changeWords(v.overall.ratio)}</em>{/if}
-								</span>
-								{/if}
-							</article>
+						{#each s.projects as row (row.key)}
+							{@render project(s, row)}
 						{:else}
 							<p class="none">
 								{#if !s.listed}Reading…{:else}Nothing went out in the last {hours} hours{#if s.last !== null}; the last one did {spanWords(now - s.last)} ago{/if}.{/if}
 							</p>
 						{/each}
 					{/each}
+					{#if older.length}
+						<h4>{older[0].note.keep} <span>nothing new in the last {hours} hours</span></h4>
+						{#each allOlder ? older : older.slice(0, MOST_OLDER) as { s, row } (openKey(s.brand.id, row))}
+							{@render project(s, row, true)}
+						{/each}
+						{#if older.length > MOST_OLDER}
+							<button class="all" onclick={() => (allOlder = !allOlder)}>{allOlder ? 'Show fewer' : `Show ${older.length - MOST_OLDER} more`}</button>
+						{/if}
+					{/if}
 				</div>
 				<p class="foot">
-					Views are each platform's own counters. Sums, gains, "usual" and the verdicts are flock's arithmetic over them, not figures any
+					A project's line counts what went out in the last {hours} hours; open it for every submission. Views are each platform's own counters. Sums, gains, "usual" and the verdicts are flock's arithmetic over them, not figures any
 					platform reports: usual is the middle of the brand's other videos of the same kind at the same age, from the last {usualDays} days,
 					and average is within 20 % of it.
 					<a href="{base}/stats">Every video on Stats</a>
@@ -469,7 +652,7 @@
 
 	.columns {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 430px;
+		grid-template-columns: minmax(0, 1fr) 360px;
 		align-items: start;
 		gap: 18px;
 	}
@@ -500,6 +683,10 @@
 	.more {
 		margin-left: auto;
 		font-size: 12.5px;
+		color: var(--text-dim);
+	}
+
+	.none a {
 		color: var(--text-dim);
 	}
 
@@ -589,7 +776,7 @@
 		border-color: var(--text-faint);
 	}
 
-	/* ---- the last uploads ---- */
+	/* ---- the projects ---- */
 
 	.sum {
 		display: flex;
@@ -640,12 +827,20 @@
 	/* One grid for every brand, so a platform's numbers stand under each other. */
 	.list {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr) 132px repeat(var(--slots), max-content) max-content max-content;
-		column-gap: 18px;
+		grid-template-columns:
+			12px 44px minmax(0, 1fr) repeat(var(--facts), minmax(max-content, auto)) repeat(var(--slots), max-content)
+			max-content max-content;
+		column-gap: 16px;
+	}
+
+	.recent {
+		container-type: inline-size;
 	}
 
 	.brandhead,
 	.row,
+	.all,
+	h4,
 	.list > .none {
 		grid-column: 1 / -1;
 	}
@@ -660,6 +855,31 @@
 
 	.brandhead:first-child {
 		padding-top: 0;
+	}
+
+	h4 {
+		margin: 0;
+		padding: 24px 0 8px;
+		font-size: 14px;
+		font-weight: 600;
+	}
+
+	.all {
+		justify-self: start;
+		padding: 10px 0 0;
+		font-size: 12.5px;
+		text-decoration: underline;
+		color: var(--text-dim);
+	}
+
+	.all:hover {
+		color: var(--text);
+	}
+
+	h4 span {
+		margin-left: 8px;
+		font-weight: 400;
+		color: var(--text-dim);
 	}
 
 	h3 {
@@ -696,6 +916,108 @@
 		align-items: center;
 		padding: 8px 0;
 		border-top: 1px solid var(--border);
+		text-align: left;
+	}
+
+	.project {
+		width: 100%;
+		border-radius: 0;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.project:hover,
+	.project.open {
+		background: var(--surface-2);
+	}
+
+	.chev {
+		justify-self: end;
+		color: var(--text-faint);
+		transition: rotate 0.15s;
+	}
+
+	.project:hover .chev {
+		color: var(--text);
+	}
+
+	.open .chev {
+		rotate: 90deg;
+	}
+
+	/* A submission under its project: its picture where the project's is. */
+	.sub {
+		border-top-color: transparent;
+		background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+	}
+
+	.sub .shot {
+		grid-column: 2;
+	}
+
+	.sub .title {
+		font-size: 13.5px;
+		font-weight: 450;
+	}
+
+	.sub .views b {
+		font-size: 14.5px;
+	}
+
+	/* What an extension says of the project (`projectNote`). */
+	.facts {
+		display: contents;
+	}
+
+	.fact {
+		display: grid;
+		gap: 1px;
+		min-width: 84px;
+	}
+
+	.fact b {
+		font-size: 14.5px;
+		font-weight: 600;
+	}
+
+	.fact i {
+		font-size: 12px;
+		white-space: nowrap;
+		color: var(--text-dim);
+	}
+
+	.fact.soon b {
+		color: var(--warn);
+	}
+
+	.fact.faint b {
+		font-weight: 500;
+		color: var(--text-dim);
+	}
+
+	.fact .doubt {
+		color: var(--warn);
+	}
+
+	.meter {
+		display: block;
+		height: 3px;
+		margin-top: 2px;
+		overflow: hidden;
+		border-radius: 2px;
+		background: var(--surface-3);
+	}
+
+	.meter span {
+		display: block;
+		height: 100%;
+		border-radius: 2px;
+		background: var(--purple);
+	}
+
+	.spark {
+		grid-column: span var(--facts);
 	}
 
 	.shot {
@@ -738,18 +1060,18 @@
 		text-decoration: none;
 	}
 
-	.title:hover {
+	.project .title {
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	a.title:hover {
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
 
 	.product {
 		color: #cdbbf5;
-	}
-
-	.title .product::after {
-		content: ' – ';
-		color: var(--text-faint);
 	}
 
 	.when {
@@ -810,6 +1132,7 @@
 	}
 
 	.views {
+		display: grid;
 		text-align: right;
 		white-space: nowrap;
 	}
@@ -928,17 +1251,6 @@
 
 	/* ---- narrower ---- */
 
-	@container (max-width: 1420px) {
-		.list {
-			grid-template-columns: 44px minmax(0, 1fr) repeat(var(--slots), max-content) max-content max-content;
-			column-gap: 14px;
-		}
-
-		.spark {
-			display: none;
-		}
-	}
-
 	@container (max-width: 1180px) {
 		.columns {
 			grid-template-columns: minmax(0, 1fr);
@@ -950,57 +1262,106 @@
 		}
 	}
 
-	/* The numbers under the title. */
-	@container (max-width: 760px) {
-		.card {
-			padding: 14px 14px 16px;
-		}
-
+	/* The platforms on a line of their own, for the name to have room. */
+	@container (max-width: 1120px) {
 		.list {
-			grid-template-columns: 34px minmax(0, 1fr) max-content;
-			column-gap: 12px;
-		}
-
-		.row {
-			row-gap: 6px;
-			align-items: start;
-		}
-
-		.shot {
-			grid-row: 1 / 3;
-			width: 34px;
-			height: 20px;
-		}
-
-		.side {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.what {
-			grid-column: 2 / -1;
+			grid-template-columns: 12px 44px minmax(0, 1fr) repeat(var(--facts), minmax(max-content, auto)) max-content max-content;
 		}
 
 		.platforms {
 			display: flex;
 			flex-wrap: wrap;
-			grid-column: 1 / -1;
-			grid-row: 3;
-			gap: 4px 16px;
+			grid-row: 2;
+			grid-column: 3 / -1;
+			gap: 4px 20px;
+			margin-top: 5px;
 		}
 
 		.slot:empty {
 			display: none;
 		}
 
-		.views {
+		.chev,
+		.what,
+		.fact,
+		.spark,
+		.views,
+		.standing {
+			grid-row: 1;
+		}
+
+		.chev {
+			grid-column: 1;
+		}
+
+		.what {
+			grid-column: 3;
+		}
+
+		.shot {
+			grid-row: 1 / 3;
 			grid-column: 2;
+		}
+	}
+
+	/* The numbers under the name. */
+	@container (max-width: 700px) {
+		.list {
+			grid-template-columns: 10px 34px minmax(0, 1fr) max-content;
+			column-gap: 10px;
+		}
+
+		.row {
+			row-gap: 7px;
+		}
+
+		.shot {
+			grid-row: 1;
+			width: 34px;
+			height: 20px;
+		}
+
+		.what {
+			grid-column: 3 / -1;
+		}
+
+		.views {
 			grid-row: 2;
+			grid-column: 3;
+			justify-items: start;
 			text-align: left;
 		}
 
 		.standing {
-			grid-column: 3;
 			grid-row: 2;
+			grid-column: 4;
+		}
+
+		.facts {
+			display: flex;
+			grid-row: 3;
+			grid-column: 3 / -1;
+			gap: 24px;
+		}
+
+		.spark {
+			display: none;
+		}
+
+		.platforms {
+			grid-row: 4;
+			gap: 4px 16px;
+			margin-top: 0;
+		}
+	}
+
+	@container (max-width: 760px) {
+		.card {
+			padding: 14px 14px 16px;
+		}
+
+		.side {
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.problems {
