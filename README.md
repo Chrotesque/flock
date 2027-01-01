@@ -720,15 +720,17 @@ uploading, and asks for a second click when an upload being composed would
 be lost.
 
 **Dashboard** is the page flock opens on: everything at a glance, for every brand or
-the ones ticked in the sidebar. *Projects* lists the projects with something out in the
+the ones ticked in the sidebar. On top are the projects with something out in the
 last 24 or 48 hours, with the exact views of that on each platform and together, and says
 whether it is over, about or under what the brand's other videos of the kind had at the
-same age (average is within 20 %). Click a project to open it: every submission with its
+same age (average is within 20 %); each platform's number is green when over, red
+when under and grey otherwise, and its mark is stacked for several posts. `2/3 submissions` says how
+many of the project's submissions the numbers are of. Click a project to open it: every submission with its
 title and its own numbers, those from before too; a click on a title finds it in Stats.
-Each brand's line adds the views and followers of the last 24 hours, against a usual day. *Next 48 hours* is
-what goes out next, and names a brand with nothing scheduled. Posts that went wrong
-stand on top. Extensions can add figures to a project's line, keep an older project listed
-while something about it still runs, and add boxes of their own.
+Above each brand's projects are the views and followers of its last 24 hours, against a usual day. *Scheduled* is
+what goes out in the next 48 hours, by project, and names a brand with nothing scheduled. Posts that went wrong
+stand on top. Extensions can add figures to a project's line, keep an older project or one
+scheduled for later listed while something about it still runs, and add boxes of their own.
 
 **Stats** is every video and its numbers. For the brand picked in the sidebar it
 shows what follows. *Month over month*, right of the filter, opens the brand's

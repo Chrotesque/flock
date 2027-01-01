@@ -17,8 +17,9 @@
 	import { brandSet } from '$lib/brandset';
 	import { extensionDashboardBoxes, extensionProjectNote, type ActedVideo, type ProjectNote } from '$lib/extensions';
 	import { PLATFORMS } from '$lib/platforms';
+	import type { PlatformId } from '$lib/types';
 	import { productLabel } from '$lib/product';
-	import { projectNodes, type ProjectNode } from '$lib/projectrows';
+	import { looseName, projectNodes, type ProjectNode } from '$lib/projectrows';
 	import { subscribeReels, subscribeStats, subscribeTargets } from '$lib/repo';
 	import { inSpan, peerGroups, readFilter, STAT_PLATFORMS, type Judgement, type Overall, type Post } from '$lib/releases';
 	import { changeWords, TREND } from '$lib/trend';
@@ -31,13 +32,16 @@
 		oneProject,
 		outSince,
 		projectRows,
+		projectsAhead,
 		readHours,
 		spanWords,
 		STANDING_WORDS,
-		tally,
 		USUAL_DAYS,
+		whenWords,
 		type GlanceHours,
+		type NextUp,
 		type PlatformViews,
+		type ProjectAhead,
 		type ProjectRow,
 		type Standing,
 		type SubmissionRow
@@ -49,7 +53,7 @@
 	 * views; what goes out next; and what went wrong. A project opens to its
 	 * submissions, and only there are titles and captions. Extensions put
 	 * figures on a project's line, can keep an older one listed while something
-	 * about it still runs (extensions.ts `projectNote`), and add boxes
+	 * about it still runs or is yet to go out (extensions.ts `projectNote`), and add boxes
 	 * (`dashboardBox`). Everything about a single video, and every older one, is on Stats
 	 * (Dashboard.svelte), which reads the same numbers (stores/dashdata). Each
 	 * brand stands by itself: nothing here is added up across brands, whose
@@ -148,6 +152,18 @@
 	// Read newest first: a brand's last uploads show while the days its usual is made of still come in.
 	$effect(() => void dashData.want('glance', ids, Date.now() - Math.max(usualDays * DAY_MS, DAYS_MS)));
 	const ready = $derived(accounts.list.length > 0 && ids.some((id) => dashData.reached([id], now - hours * 3_600_000)));
+	/** Every upload as the extensions are told of it, by its id. */
+	type Job = { product: string; titles: string[]; campaign: boolean };
+	const jobs = $derived.by(() => {
+		const found = new Map<string, Job>();
+		for (const t of dashData.targets) {
+			const job = found.get(t.job) ?? { product: (t.product ?? '').trim(), titles: t.jobTitle ? [t.jobTitle] : [], campaign: false };
+			if (t.title && t.status !== 'failed' && t.status !== 'cancelled') job.titles.push(t.title);
+			job.campaign ||= Boolean(t.jestr);
+			found.set(t.job, job);
+		}
+		return found;
+	});
 	// Apart from what follows the clock: pairing thousands of samples is not for every half minute.
 	const sets = $derived(
 		picked.map((brand) => {
@@ -171,19 +187,12 @@
 				gonePosts.posts,
 				brand.id
 			);
-			const jobs = new Map<string, { product: string; titles: string[]; campaign: boolean }>();
-			for (const t of targets) {
-				const job = jobs.get(t.job) ?? { product: (t.product ?? '').trim(), titles: t.jobTitle ? [t.jobTitle] : [], campaign: false };
-				if (t.title && t.status !== 'failed' && t.status !== 'cancelled') job.titles.push(t.title);
-				job.campaign ||= Boolean(t.jestr);
-				jobs.set(t.job, job);
-			}
-			return { brand, ...set, projects: nodes.map((node) => ({ node, acted: actedProject(brand.id, node, jobs) })) };
+			return { brand, ...set, projects: nodes.map((node) => ({ node, acted: actedProject(brand.id, node) })) };
 		})
 	);
 
 	/** A project as the extensions know a video: with every upload of it. */
-	function actedProject(brand: string, node: ProjectNode, jobs: Map<string, { product: string; titles: string[]; campaign: boolean }>): ActedVideo {
+	function actedProject(brand: string, node: ProjectNode): ActedVideo {
 		const releases = node.submissions.filter((sub) => sub.live).flatMap((sub) => sub.uploads);
 		const known = [...new Set(releases.map((u) => u.job))].filter((job) => jobs.has(job));
 		const byHand = releases.filter((u) => !jobs.has(u.job)).map((u) => u.title);
@@ -242,27 +251,61 @@
 	);
 	const MOST_OLDER = 8;
 	let allOlder = $state(false);
-	const total = $derived(tally(sections.flatMap((s) => s.projects)));
-	const totalled = $derived(sections.every((s) => s.counting));
-	const totalLook = $derived(dashData.lookBack(ids, now - usualDays * DAY_MS, now));
-	const count = $derived(sections.reduce((n, s) => n + s.projects.length, 0));
+
+	/* ---- what goes out next ---- */
+
+	const AHEAD_MS = 48 * 3_600_000;
+	const planned = $derived(dashData.reached(ids, now));
+	const coming = $derived(comingUp(dashData.targets, brands.multiple ? ids : [...ids, ''], now, Infinity));
+	const brandOf = (n: NextUp) => n.brand || (ids[0] ?? '');
+	/** A project by project, as above: an extension's word for it, else its name. */
+	const ahead = $derived.by(() => {
+		const notes = new Map<string, ProjectNote | null>();
+		for (const n of coming) {
+			if (notes.has(n.job)) continue;
+			const job = jobs.get(n.job);
+			const acted = { brand: brandOf(n), title: n.title, uploads: job ? [{ job: n.job, product: job.product, titles: job.titles }] : [], campaign: job?.campaign ?? false, posts: [] };
+			notes.set(n.job, extensionProjectNote(acted, now));
+		}
+		const keyOf = (n: NextUp) => `${brandOf(n)}:${notes.get(n.job)?.same ?? (looseName(n.product) || n.job)}`;
+		return (
+			projectsAhead(coming, keyOf)
+				.map((row) => ({ row, brand: brandOf(row.uploads[0]), note: notes.get(row.uploads[0].job) ?? null }))
+				// Further ahead only what an extension says still runs.
+				.filter(({ row, note }) => row.at <= now + AHEAD_MS || note?.keep)
+		);
+	});
+	const later = $derived(ahead.some(({ row }) => row.at > now + AHEAD_MS));
+	const MOST_AHEAD = 8;
+	let allAhead = $state(false);
+	const quiet = $derived(picked.filter((b) => !coming.some((n) => brandOf(n) === b.id && n.at <= now + AHEAD_MS)));
+	/** The pictures of uploads YouTube holds already. */
+	const shots = $derived(new Map(sets.flatMap((s) => s.uploads.filter((r) => r.job && r.thumb).map((r) => [r.job, r] as const))));
+
+	/* ---- the columns ---- */
+
 	/** A column per platform any of them is on, the same in every brand. */
 	const listed = $derived(sections.flatMap((s) => [...s.projects, ...s.kept]));
-	const slots = $derived(STAT_PLATFORMS.filter((p) => listed.some((row) => [...row.recent, ...row.earlier].some((sub) => sub.posts.some((x) => x.post.platform === p)))));
+	const slots = $derived(
+		STAT_PLATFORMS.filter(
+			(p) =>
+				listed.some((row) => [...row.recent, ...row.earlier].some((sub) => sub.posts.some((x) => x.post.platform === p))) ||
+				ahead.some(({ row }) => row.platforms.some((x) => x.platform === p))
+		)
+	);
+	/** A platform's mark is a pile of one per post, up to this many; every column leaves room for the highest. */
+	const MOST_STACKED = 3;
+	const stack = $derived(Math.min(MOST_STACKED, Math.max(1, ...listed.flatMap((row) => row.platforms.map((p) => p.posts)), ...ahead.flatMap(({ row }) => row.platforms.map((p) => p.posts)))));
 	/** A column per figure the extensions give; without any, one for the curve. */
-	const facts = $derived(Math.max(0, ...sections.flatMap((s) => [...s.notes.values()].map((note) => note.facts.length))));
+	const facts = $derived(
+		Math.max(0, ...sections.flatMap((s) => [...s.notes.values()].map((note) => note.facts.length)), ...ahead.map(({ note }) => note?.facts.length ?? 0))
+	);
 
 	/** The projects opened, by brand and key; folded at first. */
 	let opened = $state<Record<string, boolean>>({});
 	const openKey = (brand: string, row: ProjectRow) => `${brand}:${row.key}`;
 
-	/* ---- what goes out next ---- */
-
-	const AHEAD_MS = 48 * 3_600_000;
-	const MOST = 8;
-	const planned = $derived(dashData.reached(ids, now));
-	const next = $derived(comingUp(dashData.targets, brands.multiple ? picked.map((b) => b.id) : [...picked.map((b) => b.id), ''], now, now + AHEAD_MS));
-	const quiet = $derived(picked.filter((b) => !next.some((n) => n.brand === b.id || (!n.brand && !brands.multiple))));
+	const several = $derived(picked.length > 1);
 	const nameOf = (id: string) => brands.byId(id)?.name ?? '';
 
 	/* ---- what went wrong ---- */
@@ -312,7 +355,6 @@
 		return `${whole(o.views)} views, where ${whole(Math.round(o.usual))} are usual at the same age (${names(o.counted)}).${left}${early}`;
 	}
 	const statsHref = (v: SubmissionRow) => `${base}/stats?find=${encodeURIComponent(v.release.title)}`;
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 	/** The project's picture is its newest submission's. */
 	const newest = (row: ProjectRow) => row.recent[0] ?? row.earlier[0];
 	const projectName = (row: ProjectRow) => productLabel(row.node.name);
@@ -326,10 +368,30 @@
 	</span>
 {/snippet}
 
-{#snippet arrow(mark: 'ahead' | 'usual' | 'behind' | null)}
-	<svg class="mark {mark ?? 'none'}" viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true">
-		<path d={TREND[mark ?? 'none']} />
-	</svg>
+<!-- A platform's mark, piled up for as many posts as there are on it. -->
+{#snippet pile(platform: PlatformId, posts: number)}
+	{@const n = Math.min(MOST_STACKED, posts)}
+	<span class="pile" style:--own="{14 + (n - 1) * 5}px" role="img" aria-label="{PLATFORMS[platform].label}{posts > 1 ? `, ${posts} posts` : ''}">
+		{#each { length: n } as _, i (i)}
+			<span style:right="{(n - 1 - i) * 5}px"><PlatformIcon {platform} size={14} /></span>
+		{/each}
+	</span>
+{/snippet}
+
+{#snippet figures(note: ProjectNote)}
+	<span class="facts">
+		{#each { length: facts } as _, i (i)}
+			{@const fact = note.facts[i]}
+			<span class="fact {fact?.tone ?? ''}" title={fact?.title}>
+				{#if fact}
+					<b class="n">{fact.value}</b>
+					<i>{fact.words}</i>
+					{#if fact.share !== undefined}<span class="meter"><span style:width="{Math.max(fact.share ? 2 : 0, fact.share * 100)}%"></span></span>{/if}
+					{#if fact.doubt}<i class="doubt">{fact.doubt}</i>{/if}
+				{/if}
+			</span>
+		{/each}
+	</span>
 {/snippet}
 
 {#snippet verdict(v: { standing: Standing; overall: Overall }, counting: boolean)}
@@ -349,13 +411,14 @@
 {/snippet}
 
 <!-- A project: its line, and under it once opened a line per submission. -->
-{#snippet project(s: Section, row: ProjectRow, branded = false)}
+{#snippet project(s: Section, row: ProjectRow)}
 	{@const key = openKey(s.brand.id, row)}
 	{@const open = opened[key] ?? false}
 	{@const name = projectName(row)}
 	{@const top = newest(row)}
 	{@const note = s.notes.get(row.key)}
 	{@const counted = row.recent.length ? row.recent : row.earlier}
+	{@const of = row.recent.length + row.earlier.length}
 	{@const look = dashData.look(s.brand.id, counted[counted.length - 1].at, now)}
 	<button
 		class="row project"
@@ -372,23 +435,11 @@
 		<span class="what">
 			<span class="title" title={row.node.name || `${top.release.title}\nIt has no project name, so this is its title`}>{name || top.release.title}</span>
 			<span class="when" title={new Date(row.at).toLocaleString()}>
-				{#if branded && brands.multiple}{s.brand.name} ·&nbsp;{/if}{dayTime(row.at, now)} · {spanWords(now - row.at)} ago{#if counted.length > 1}&nbsp;· {plural(counted.length, 'submission')}{/if}
+				{whenWords(row.at, now)}{#if of > 1}&nbsp;· <span title={counted.length < of ? `The numbers are of the ${counted.length} that went out in the last ${hours} hours; open it for the others` : 'The numbers are of all of them'}>{counted.length}/{of} submissions</span>{/if}{#if several}&nbsp;· {s.brand.name}{/if}
 			</span>
 		</span>
 		{#if note}
-			<span class="facts">
-				{#each { length: facts } as _, i (i)}
-					{@const fact = note.facts[i]}
-					<span class="fact {fact?.tone ?? ''}" title={fact?.title}>
-						{#if fact}
-							<b class="n">{fact.value}</b>
-							<i>{fact.words}</i>
-							{#if fact.share !== undefined}<span class="meter"><span style:width="{Math.max(fact.share ? 2 : 0, fact.share * 100)}%"></span></span>{/if}
-							{#if fact.doubt}<i class="doubt">{fact.doubt}</i>{/if}
-						{/if}
-					</span>
-				{/each}
-			</span>
+			{@render figures(note)}
 		{:else}
 			<span class="spark">{#if counted.length === 1 && !open}<ViewsCurve curves={counted[0].curves} />{/if}</span>
 		{/if}
@@ -398,9 +449,8 @@
 				<span class="slot">
 					{#if mine}
 						<span class="count" title={platformSum(mine)}>
-							<PlatformIcon platform={p} size={14} />
-							<span class="n num">{mine.views === null ? '—' : whole(mine.views)}</span>
-							{@render arrow(markOf(mine.judgement))}
+							{@render pile(p, mine.posts)}
+							<span class="n num {markOf(mine.judgement) ?? ''}">{mine.views === null ? '—' : whole(mine.views)}</span>
 						</span>
 					{/if}
 				</span>
@@ -434,7 +484,7 @@
 						title="{sub.release.title}&#10;Open it on Stats">{sub.release.title}</a
 					>
 					<span class="when" title={new Date(sub.at).toLocaleString()}>
-						{#if row.node.submissions.length > 1}Submission {sub.n} ·&nbsp;{/if}{dayTime(sub.at, now)} · {spanWords(now - sub.at)} ago{#if before}&nbsp;· not counted above{/if}
+						{#if row.node.submissions.length > 1}Submission {sub.n} ·&nbsp;{/if}{whenWords(sub.at, now)}{#if before}&nbsp;· not counted above{/if}
 					</span>
 				</div>
 				<span class="spark"><ViewsCurve curves={sub.curves} /></span>
@@ -443,9 +493,8 @@
 						<span class="slot">
 							{#each sub.posts.filter((x) => x.post.platform === p) as x (x.post.id)}
 								<a class="count" href={x.post.url || undefined} target="_blank" rel="noopener noreferrer" title={platformTitle(x)}>
-									<PlatformIcon platform={p} size={14} />
-									<span class="n num">{x.post.views === null ? '—' : whole(x.post.views)}</span>
-									{@render arrow(markOf(x.judgement))}
+									{@render pile(p, 1)}
+									<span class="n num {markOf(x.judgement) ?? ''}">{x.post.views === null ? '—' : whole(x.post.views)}</span>
 								</a>
 							{/each}
 						</span>
@@ -456,6 +505,57 @@
 			</article>
 		{/each}
 	{/if}
+{/snippet}
+
+<!-- A project still to go out: when, where, and what the extensions say of it. -->
+{#snippet scheduled({ row, brand, note }: { row: ProjectAhead; brand: string; note: ProjectNote | null })}
+	{@const key = `ahead:${row.key}`}
+	{@const open = opened[key] ?? false}
+	{@const first = row.uploads[0]}
+	{@const name = productLabel(first.product)}
+	<button class="row project" class:open aria-expanded={open} onclick={() => (opened = { ...opened, [key]: !open })}>
+		<svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+		{@render waitingShot(first.job)}
+		<span class="what">
+			<span class="title" title={first.product || `${first.title}\nIt has no project name, so this is its title`}>{name || first.title}</span>
+			<span class="when" title={new Date(row.at).toLocaleString()}>
+				{whenWords(row.at, now)}{@render tooLate(row.at, note)}{#if row.uploads.length > 1}&nbsp;· {row.uploads.length} submissions{/if}{#if several}&nbsp;· {nameOf(brand)}{/if}
+			</span>
+		</span>
+		{#if note}{@render figures(note)}{:else}<span class="spark"></span>{/if}
+		{@render going(row.platforms)}
+	</button>
+	{#if open}
+		{#each row.uploads as n (n.key)}
+			<article class="row sub">
+				{@render waitingShot(n.job)}
+				<div class="what">
+					<a class="title" href="{base}/log/upload?job={n.job}" title="{n.title}&#10;Open the upload">{n.title}</a>
+					<span class="when" title={new Date(n.at).toLocaleString()}>{whenWords(n.at, now)}{@render tooLate(n.at, note)}</span>
+				</div>
+				<span class="spark"></span>
+				{@render going(n.platforms.map((platform) => ({ platform, posts: 1 })))}
+			</article>
+		{/each}
+	{/if}
+{/snippet}
+
+{#snippet waitingShot(job: string)}
+	{@const release = shots.get(job)}
+	{#if release}{@render shot(release)}{:else}<span class="shot upright" aria-hidden="true"></span>{/if}
+{/snippet}
+
+{#snippet tooLate(at: number, note: ProjectNote | null)}
+	{#if note?.until !== undefined && at >= note.until}<b class="late" title="By then it has probably stopped paying">, too late</b>{/if}
+{/snippet}
+
+{#snippet going(platforms: ProjectAhead['platforms'])}
+	<span class="platforms">
+		{#each slots as p (p)}
+			{@const mine = platforms.find((x) => x.platform === p)}
+			<span class="slot">{#if mine}<span class="count">{@render pile(p, mine.posts)}</span>{/if}</span>
+		{/each}
+	</span>
 {/snippet}
 
 <div class="page">
@@ -485,36 +585,24 @@
 		</section>
 	{/if}
 
-	<div class="columns">
-		<section class="card recent" aria-labelledby="recent-head">
-			<header class="head">
-				<h2 id="recent-head">Projects</h2>
-				{#if ready && totalled && count > 0}
-					<p class="sum" class:old={totalLook === 'old'} class:lit={totalLook === 'lit'}>
-						<span class="c over"><b>{total.over}</b> over</span>
-						<span class="c average"><b>{total.average}</b> average</span>
-						<span class="c under"><b>{total.under}</b> under</span>
-						{#if total.open}<span class="c open"><b>{total.open}</b> without a verdict yet</span>{/if}
-					</p>
-				{/if}
-				<div class="hours" role="group" aria-label="How far back">
-					{#each GLANCE_HOURS as h (h)}
-						<button aria-pressed={hours === h} onclick={() => pickHours(h)}>{h} hours</button>
-					{/each}
-				</div>
-			</header>
+	<div class="columns" class:boxed={boxes.length > 0}>
+		<section class="card recent" aria-label="Projects">
+			<div class="hours" role="group" aria-label="How far back">
+				{#each GLANCE_HOURS as h (h)}
+					<button aria-pressed={hours === h} onclick={() => pickHours(h)}>{h} hours</button>
+				{/each}
+			</div>
 
 			{#if !ready}
 				<p class="empty">{dashData.error ? `The numbers could not be read: ${dashData.error}` : 'Reading the numbers…'}</p>
 			{:else}
-				<div class="list" style:--slots={Math.max(1, slots.length)} style:--facts={Math.max(1, facts)}>
+				<div class="list" style:--slots={Math.max(1, slots.length)} style:--facts={Math.max(1, facts)} style:--pile="{14 + (stack - 1) * 5}px">
 					{#each sections as s (s.brand.id)}
 						<div class="brandhead">
-							{#if brands.multiple}<h3>{s.brand.name}</h3>{/if}
 							{#if s.day}
 							<p class="day" class:old={s.dayLook === 'old'} class:lit={s.dayLook === 'lit'}>
-								<span title="Views its public videos gained in the last 24 hours, by flock's own reads.{s.day.usual === null ? '' : ` A usual day: ${whole(Math.round(s.day.usual))}, the middle of the ${USUAL_DAYS} days before`}">
-									<b class="n">{signed(s.day.views)}</b> views in 24 h
+								<span title="Views {s.brand.name}'s public videos gained in the last 24 hours, by flock's own reads.{s.day.usual === null ? '' : ` A usual day: ${whole(Math.round(s.day.usual))}, the middle of the ${USUAL_DAYS} days before`}">
+									<b class="n">{signed(s.day.views)}</b> views in 24h
 									{#if s.day.ratio !== null}<em class="n">{changeWords(s.day.ratio)} vs a usual day</em>{/if}
 								</span>
 								{#if s.day.followers !== null}
@@ -531,14 +619,32 @@
 							{@render project(s, row)}
 						{:else}
 							<p class="none">
-								{#if !s.listed}Reading…{:else}Nothing went out in the last {hours} hours{#if s.last !== null}; the last one did {spanWords(now - s.last)} ago{/if}.{/if}
+								{#if !s.listed}Reading…{:else}Nothing{#if several}&nbsp;of {s.brand.name}{/if} went out in the last {hours} hours{#if s.last !== null}; the last one did {spanWords(now - s.last)} ago{/if}.{/if}
 							</p>
 						{/each}
 					{/each}
+					<h4>
+						Scheduled
+						<span>the next 48 hours{#if later}, and later ones while their campaign pays{/if}</span>
+						<a class="more" href="{base}/calendar">Calendar</a>
+					</h4>
+					{#if !planned}
+						<p class="none">Reading the schedule…</p>
+					{:else}
+						{#each allAhead ? ahead : ahead.slice(0, MOST_AHEAD) as a (a.row.key)}
+							{@render scheduled(a)}
+						{/each}
+						{#if ahead.length > MOST_AHEAD}
+							<button class="all" onclick={() => (allAhead = !allAhead)}>{allAhead ? 'Show fewer' : `Show ${ahead.length - MOST_AHEAD} more`}</button>
+						{/if}
+						{#if quiet.length}
+							<p class="none">Nothing in the next 48 hours{#if several}&nbsp;for {quiet.map((b) => b.name).join(', ')}{/if}.</p>
+						{/if}
+					{/if}
 					{#if older.length}
 						<h4>{older[0].note.keep} <span>nothing new in the last {hours} hours</span></h4>
 						{#each allOlder ? older : older.slice(0, MOST_OLDER) as { s, row } (openKey(s.brand.id, row))}
-							{@render project(s, row, true)}
+							{@render project(s, row)}
 						{/each}
 						{#if older.length > MOST_OLDER}
 							<button class="all" onclick={() => (allOlder = !allOlder)}>{allOlder ? 'Show fewer' : `Show ${older.length - MOST_OLDER} more`}</button>
@@ -554,6 +660,7 @@
 			{/if}
 		</section>
 
+		{#if boxes.length}
 		<div class="side">
 			{#each boxes as box (box.id)}
 				<section class="card" aria-labelledby="box-{box.id}">
@@ -564,45 +671,15 @@
 					<box.Box brands={picked.map((b) => b.id)} {now} />
 				</section>
 			{/each}
-
-			<section class="card" aria-labelledby="next-head">
-				<header class="head">
-					<h2 id="next-head">Next 48 hours</h2>
-					<a class="more" href="{base}/calendar">Calendar</a>
-				</header>
-				{#if !planned}
-					<p class="empty">Reading the schedule…</p>
-				{:else}
-					{#if next.length}
-						<ol class="next">
-							{#each next.slice(0, MOST) as n (n.key)}
-								<li>
-									<span class="at n" title="in {spanWords(n.at - now)}">{dayTime(n.at, now)}</span>
-									<span class="name" title={n.title}>
-										{#if n.product}<span class="product">{productLabel(n.product)}</span>{:else}{n.title}{/if}
-										{#if brands.multiple && picked.length > 1}<em>{nameOf(n.brand)}</em>{/if}
-									</span>
-									<span class="marks" aria-label={n.platforms.map((p) => PLATFORMS[p].label).join(', ')}>
-										{#each n.platforms as p (p)}<PlatformIcon platform={p} size={14} />{/each}
-									</span>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-					{#if next.length > MOST}<p class="none"><a href="{base}/calendar">{next.length - MOST} more on the Calendar</a></p>{/if}
-					{#if quiet.length}
-						<p class="none">
-							Nothing scheduled{#if brands.multiple && picked.length > 1}&nbsp;for {quiet.map((b) => b.name).join(', ')}{/if}.
-						</p>
-					{/if}
-				{/if}
-			</section>
 		</div>
+		{/if}
 	</div>
 </div>
 
 <style>
 	.page {
+		/* Under the usual; amber on this page is for what is running out. */
+		--under: #e27d7d;
 		container-type: inline-size;
 		display: grid;
 		gap: 18px;
@@ -630,8 +707,7 @@
 	.row.old .spark,
 	.row.uold .standing,
 	.day.old b,
-	.day.old em,
-	.sum.old b {
+	.day.old em {
 		opacity: 0.5;
 	}
 
@@ -639,8 +715,7 @@
 	.row.lit .num,
 	.row.ulit .standing,
 	.day.lit b,
-	.day.lit em,
-	.sum.lit b {
+	.day.lit em {
 		border-radius: 5px;
 		animation: var(--glow-font), var(--glow-back);
 	}
@@ -652,9 +727,13 @@
 
 	.columns {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 360px;
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 		gap: 18px;
+	}
+
+	.columns.boxed {
+		grid-template-columns: minmax(0, 1fr) 360px;
 	}
 
 	.side {
@@ -778,31 +857,11 @@
 
 	/* ---- the projects ---- */
 
-	.sum {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 14px;
-		margin: 0;
-		font-size: 13.5px;
-		color: var(--text-dim);
-	}
-
-	.sum b {
-		color: var(--text);
-	}
-
-	.c.over b {
-		color: var(--ok);
-	}
-
-	.c.under b {
-		color: var(--warn);
-	}
-
 	.hours {
+		position: absolute;
+		top: 12px;
+		right: 20px;
 		display: flex;
-		align-self: center;
-		margin-left: auto;
 		padding: 2px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
@@ -834,6 +893,7 @@
 	}
 
 	.recent {
+		position: relative;
 		container-type: inline-size;
 	}
 
@@ -853,11 +913,16 @@
 		padding: 16px 0 6px;
 	}
 
-	.brandhead:first-child {
-		padding-top: 0;
+	/* Beside the hours. */
+	.brandhead:first-child,
+	.recent > .empty {
+		min-height: 30px;
+		padding: 0 170px 6px 0;
 	}
 
 	h4 {
+		display: flex;
+		align-items: baseline;
 		margin: 0;
 		padding: 24px 0 8px;
 		font-size: 14px;
@@ -880,11 +945,6 @@
 		margin-left: 8px;
 		font-weight: 400;
 		color: var(--text-dim);
-	}
-
-	h3 {
-		font-size: 14px;
-		color: var(--pink-soft);
 	}
 
 	.day {
@@ -1070,10 +1130,6 @@
 		text-underline-offset: 3px;
 	}
 
-	.product {
-		color: #cdbbf5;
-	}
-
 	.when {
 		font-size: 12.5px;
 		color: var(--text-dim);
@@ -1090,7 +1146,7 @@
 
 	.count {
 		display: grid;
-		grid-template-columns: 14px minmax(0, 1fr) 11px;
+		grid-template-columns: var(--pile) minmax(0, 1fr);
 		align-items: center;
 		gap: 6px;
 		color: var(--text);
@@ -1098,8 +1154,41 @@
 		text-decoration: none;
 	}
 
+	/* Coloured by how it stands against the usual: green over, red under, grey about it or not known. */
 	.count .num {
 		text-align: right;
+		color: var(--text-dim);
+	}
+
+	.count .num.ahead {
+		color: var(--ok);
+	}
+
+	.count .num.behind {
+		color: var(--under);
+	}
+
+	.pile {
+		position: relative;
+		width: var(--pile);
+		height: 14px;
+	}
+
+	/* Each lies on the one before, parted by an edge in the page's colour. */
+	.pile span {
+		position: absolute;
+		top: 0;
+		display: block;
+		height: 14px;
+	}
+
+	.pile span + span {
+		filter: drop-shadow(-1.5px 0 0 var(--surface));
+	}
+
+	.late {
+		font-weight: 500;
+		color: var(--warn);
 	}
 
 	.count[href]:hover .num {
@@ -1112,18 +1201,6 @@
 		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-
-	.mark {
-		color: var(--text-faint);
-	}
-
-	.mark.ahead {
-		color: var(--ok);
-	}
-
-	.mark.behind {
-		color: var(--warn);
 	}
 
 	/* `.count svg path` would paint the platforms' filled marks too: they keep their own. */
@@ -1171,7 +1248,7 @@
 	}
 
 	.standing.under {
-		--tone: var(--warn);
+		--tone: var(--under);
 	}
 
 	.standing.few,
@@ -1200,59 +1277,10 @@
 		color: var(--text-dim);
 	}
 
-	/* ---- what goes out next ---- */
-
-	.next {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.next li {
-		display: grid;
-		grid-template-columns: 112px minmax(0, 1fr) auto;
-		align-items: baseline;
-		gap: 10px;
-		padding: 7px 0;
-		border-top: 1px solid var(--border);
-		font-size: 13.5px;
-	}
-
-	.next li:first-child {
-		border-top: 0;
-	}
-
-	.next + .none {
-		padding-top: 8px;
-		border-top: 1px solid var(--border);
-	}
-
-	.at {
-		color: var(--text-dim);
-	}
-
-	.name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.name em {
-		margin-left: 8px;
-		font-size: 12.5px;
-		color: var(--text-faint);
-	}
-
-	.marks {
-		display: flex;
-		align-self: center;
-		gap: 5px;
-	}
-
 	/* ---- narrower ---- */
 
 	@container (max-width: 1180px) {
-		.columns {
+		.columns.boxed {
 			grid-template-columns: minmax(0, 1fr);
 		}
 
@@ -1275,6 +1303,15 @@
 			grid-column: 3 / -1;
 			gap: 4px 20px;
 			margin-top: 5px;
+		}
+
+		/* No columns to keep here: a pile takes its own width. */
+		.count {
+			grid-template-columns: max-content auto;
+		}
+
+		.pile {
+			width: var(--own);
 		}
 
 		.slot:empty {
@@ -1350,9 +1387,14 @@
 
 		.platforms {
 			grid-row: 4;
-			gap: 4px 16px;
+			gap: 4px 10px;
 			margin-top: 0;
 		}
+
+		.count {
+			gap: 4px;
+		}
+
 	}
 
 	@container (max-width: 760px) {

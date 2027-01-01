@@ -52,7 +52,7 @@ Everything but `title` is optional:
 | `Overlay` | A component shown over every page, for popups |
 | `severalBrands` | Lets several brands be ticked in the brand selector in Stats: gives the accounts to add up per brand, and optionally something to draw on each brand's row there |
 | `dashboardBox` | A box of its own on the Dashboard, under a name: a component handed the ids of the brands in view and the time, and optionally a page to link to |
-| `projectNote` | Figures on a project's line on the Dashboard, each a column: a value, a few words, and optionally a bar, a warning and a tooltip. With `keep`, a heading, the project stays listed although nothing of it went out lately; with `same`, projects that are one game are shown as one. Handed the project as one video with all its uploads, and the time |
+| `projectNote` | Figures on a project's line on the Dashboard, each a column: a value, a few words, and optionally a bar, a warning and a tooltip. With `keep`, a heading, the project stays listed although nothing of it went out lately, or it is scheduled more than 48 hours ahead; with `same`, projects that are one game are shown as one. Handed the project as one video with all its uploads, and the time |
 | `DashboardSettings` | A component on Settings → Stats |
 | `pasteReader` | More keys to read from a pasted flock block |
 | `productWarnings` | Sentences to warn with before a project's name is changed in Stats |

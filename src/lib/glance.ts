@@ -197,13 +197,6 @@ export function projectRows(nodes: ProjectNode[], peers: Map<string, Post[]>, si
 		.sort((a, b) => b.at - a.at);
 }
 
-/** How many of them are over, average and under; `open` have no verdict. */
-export function tally(rows: { standing: Standing }[]): { over: number; average: number; under: number; open: number } {
-	const of = (s: Standing) => rows.filter((v) => v.standing === s).length;
-	const [over, average, under] = [of('over'), of('average'), of('under')];
-	return { over, average, under, open: rows.length - over - average - under };
-}
-
 /** When a brand's last public upload before `now` went out; null without one. */
 export function lastOut(uploads: Release[], now: number): number | null {
 	let last: number | null = null;
@@ -303,24 +296,56 @@ export function comingUp(targets: DashTarget[], brands: string[], now: number, u
 		.sort((a, b) => a.at - b.at);
 }
 
+/** A project with something still to go out. */
+export interface ProjectAhead {
+	key: string;
+	/** When its next upload goes out. */
+	at: number;
+	/** Soonest first. */
+	uploads: NextUp[];
+	/** Where they go, in the platforms' order, and how many posts that is. */
+	platforms: { platform: PlatformId; posts: number }[];
+}
+
+/** What is still to go out, a line per project (`keyOf` says which an upload belongs to), the next one first. */
+export function projectsAhead(list: NextUp[], keyOf: (n: NextUp) => string): ProjectAhead[] {
+	const found = new Map<string, NextUp[]>();
+	for (const n of list) found.set(keyOf(n), [...(found.get(keyOf(n)) ?? []), n]);
+	return [...found]
+		.map(([key, some]) => {
+			const uploads = [...some].sort((a, b) => a.at - b.at);
+			const platforms = STAT_PLATFORMS.flatMap((platform) => {
+				const posts = uploads.filter((n) => n.platforms.includes(platform)).length;
+				return posts ? [{ platform, posts }] : [];
+			});
+			return { key, at: uploads[0].at, uploads, platforms };
+		})
+		.sort((a, b) => a.at - b.at);
+}
+
 /* ---- words ---- */
 
-/** "40 min", "5 h", "2 days": a stretch, rounded down. */
+/** "40 min", "5h", "2 days": a stretch, rounded down. */
 export function spanWords(ms: number): string {
 	const min = Math.max(0, Math.floor(ms / 60_000));
 	if (min < 60) return `${min} min`;
 	const hours = Math.floor(min / 60);
-	if (hours < 48) return `${hours} h`;
+	if (hours < 48) return `${hours}h`;
 	return `${Math.floor(hours / 24)} days`;
 }
 
-/** "Today 18:00", "Tomorrow 09:30", "Yesterday 21:00", "Fri 18:00", and from a week away "18 Dec". */
+/** "today 18:00", "tomorrow 09:30", "yesterday 21:00", "Fri 18:00", and from a week away "18 Dec". */
 export function dayTime(at: number, now: number): string {
 	const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 	const days = Math.round((midnight(at) - midnight(now)) / DAY_MS);
 	if (Math.abs(days) > 6) return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 	const time = new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 	const day =
-		days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-GB', { weekday: 'short' });
+		days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : new Date(at).toLocaleDateString('en-GB', { weekday: 'short' });
 	return `${day} ${time}`;
+}
+
+/** "4h ago, today 16:00" and "in 20h, tomorrow 18:00". */
+export function whenWords(at: number, now: number): string {
+	return `${at > now ? `in ${spanWords(at - now)}` : `${spanWords(now - at)} ago`}, ${dayTime(at, now)}`;
 }

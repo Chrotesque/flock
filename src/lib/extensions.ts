@@ -211,7 +211,8 @@ export interface ProjectNote {
 	facts: ProjectFact[];
 	/**
 	 * The heading to list the project under although nothing of it went out
-	 * lately, because something about it still runs; those with the nearest
+	 * lately, because something about it still runs; an upload scheduled further
+	 * ahead than two days is listed for it too. Those with the nearest
 	 * `until` (ms) first. Without it an older project is not listed.
 	 */
 	keep?: string;

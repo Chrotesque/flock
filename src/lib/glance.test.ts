@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comingUp, dayGain, dayTime, lastOut, oneProject, outSince, projectRows, readHours, spanWords, standingOf, tally, viewsGained } from './glance';
+import { comingUp, dayGain, dayTime, lastOut, oneProject, outSince, projectRows, projectsAhead, readHours, spanWords, standingOf, viewsGained, whenWords } from './glance';
 import { overallOf, peerGroups, type Judgement, type Post, type Release, type StatPlatform } from './releases';
 import type { ProjectNode } from './projectrows';
 import type { DashTarget } from './dashboard';
@@ -106,7 +106,7 @@ describe('projectRows', () => {
 			release([post('youtube', NOW - 12 * H, 79)])
 		);
 		expect(list.map((v) => v.standing)).toEqual(['over', 'average', 'under']);
-		expect(tally(list)).toEqual({ over: 1, average: 1, under: 1, open: 0 });
+		expect(list.map((row) => row.standing).sort()).toEqual(['average', 'over', 'under']);
 	});
 
 	it('gives no verdict without a usual, for a trial reel, or where next to nothing is usual', () => {
@@ -197,16 +197,40 @@ describe('comingUp', () => {
 		const list = run(target({ job: 'late', scheduled_at: new Date(NOW + 9 * H).toISOString() }), target({ job: 'soon' }));
 		expect(list.map((n) => n.job)).toEqual(['soon', 'late']);
 	});
+
+	it('is a line per project, with how many posts go to each platform', () => {
+		const at = (h: number) => new Date(NOW + h * H).toISOString();
+		const list = run(
+			target({ job: 'b', product: 'Owl', scheduled_at: at(9), platform: 'instagram' }),
+			target({ job: 'b', product: 'Owl', scheduled_at: at(9) }),
+			target({ job: 'c', product: 'Moon', scheduled_at: at(7) }),
+			target({ job: 'a', product: 'Owl', scheduled_at: at(6) })
+		);
+		const ahead = projectsAhead(list, (n) => n.product);
+		expect(ahead.map((p) => [p.key, p.uploads.map((n) => n.job)])).toEqual([
+			['Owl', ['a', 'b']],
+			['Moon', ['c']]
+		]);
+		expect(ahead[0].platforms).toEqual([
+			{ platform: 'youtube', posts: 2 },
+			{ platform: 'instagram', posts: 1 }
+		]);
+	});
 });
 
 describe('words', () => {
 	it('names stretches and days', () => {
-		expect([5 * 60_000, 5 * H, 47.9 * H, 50 * H].map(spanWords)).toEqual(['5 min', '5 h', '47 h', '2 days']);
-		expect(dayTime(NOW + 6 * H, NOW)).toBe('Today 18:00');
-		expect(dayTime(NOW + 13 * H, NOW)).toBe('Tomorrow 01:00');
-		expect(dayTime(NOW - 13 * H, NOW)).toBe('Yesterday 23:00');
+		expect([5 * 60_000, 5 * H, 47.9 * H, 50 * H].map(spanWords)).toEqual(['5 min', '5h', '47h', '2 days']);
+		expect(dayTime(NOW + 6 * H, NOW)).toBe('today 18:00');
+		expect(dayTime(NOW + 13 * H, NOW)).toBe('tomorrow 01:00');
+		expect(dayTime(NOW - 13 * H, NOW)).toBe('yesterday 23:00');
 		expect(dayTime(NOW - 48 * H, NOW)).toBe('Wed 12:00');
 		expect(dayTime(NOW - 7 * 24 * H, NOW)).toBe('13 Nov');
+	});
+
+	it('says how long first, then when', () => {
+		expect(whenWords(NOW - 4 * H, NOW)).toBe('4h ago, today 08:00');
+		expect(whenWords(NOW + 20 * H, NOW)).toBe('in 20h, tomorrow 08:00');
 	});
 
 	it('reads the kept choice', () => {
