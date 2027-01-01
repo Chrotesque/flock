@@ -76,7 +76,7 @@
 			for (const u of uploads) {
 				if (u.product === next) continue;
 				await updateJobProduct(u.job, next);
-				dashData.targets = dashData.targets.map((t) => (t.job === u.job ? { ...t, product: next } : t));
+				dashData.renameProject(u.job, next);
 				logAction('upload', 'Changed the project name', `${title}: ${u.product ? `“${u.product}”` : 'none'} → ${next ? `“${next}”` : 'none'}`, {
 					job: u.job
 				});

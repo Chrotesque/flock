@@ -8,6 +8,7 @@ import type { GeneralSettings, NasDestination, WatchFolder } from '../types';
 import type { TimeZoneChoice } from '../timezones';
 import { DEFAULT_COLUMNS, columnWords, readColumns, type DashColumn } from '../dashcolumns';
 import { FLOCK_BOXES, layoutFor, readLayouts, withLayout } from '../statbox';
+import { DEFAULT_GLOW, glowWords, readCachedBrands, readGlow, type CachedBrand, type FreshGlow } from '../loading';
 import { readTodoBrands } from '../todobrands';
 import {
 	folderKind,
@@ -43,7 +44,9 @@ export const DEFAULT_GENERAL: GeneralSettings = {
 	dashboardColumns: DEFAULT_COLUMNS,
 	dashboardBoxes: {},
 	formatTests: true,
-	showFormatTests: true
+	showFormatTests: true,
+	freshGlow: DEFAULT_GLOW,
+	cacheBrands: []
 };
 
 /** Not read: asked for again after this long. */
@@ -103,7 +106,9 @@ class GeneralStore {
 			dashboardColumns: readColumns(stored.dashboardColumns),
 			dashboardBoxes: readLayouts(stored.dashboardBoxes),
 			formatTests: stored.formatTests !== false,
-			showFormatTests: stored.showFormatTests !== false
+			showFormatTests: stored.showFormatTests !== false,
+			freshGlow: readGlow(stored.freshGlow),
+			cacheBrands: readCachedBrands(stored.cacheBrands)
 		};
 	}
 
@@ -228,6 +233,16 @@ class GeneralStore {
 				'Changed which brands To finish follows',
 				`${brandWords(before.todoBrands)} → ${brandWords(after.todoBrands)}`
 			);
+		}
+
+		if (glowWords(before.freshGlow) !== glowWords(after.freshGlow)) {
+			logAction('settings', 'Changed how fresh numbers light up', `${glowWords(before.freshGlow)} → ${glowWords(after.freshGlow)}`);
+		}
+
+		const cacheWords = (list: CachedBrand[]) =>
+			list.map((b) => `${this.#brandNames[b.id] ?? b.id}${b.on ? '' : ' (off)'}`).join(', ') || 'every brand, in their usual order';
+		if (cacheWords(before.cacheBrands) !== cacheWords(after.cacheBrands)) {
+			logAction('settings', 'Changed which brands are kept ready', `${cacheWords(before.cacheBrands)} → ${cacheWords(after.cacheBrands)}`);
 		}
 
 		const columnsWere = columnWords(before.dashboardColumns);
@@ -422,6 +437,21 @@ class GeneralStore {
 	setTodoBrands(ids: string[] | null, names: Record<string, string>) {
 		this.#brandNames = { ...this.#brandNames, ...names };
 		this.value.todoBrands = ids && [...ids];
+		this.queueSave();
+		this.#queueLog();
+	}
+
+	/** How a number lights up when a fresh one takes an old one's place. */
+	setFreshGlow(next: FreshGlow) {
+		this.value.freshGlow = readGlow(next);
+		this.queueSave();
+		this.#queueLog();
+	}
+
+	/** The brands kept ready in the background, in order, and their names for the log. */
+	setCacheBrands(next: CachedBrand[], names: Record<string, string>) {
+		this.#brandNames = { ...this.#brandNames, ...names };
+		this.value.cacheBrands = readCachedBrands(next);
 		this.queueSave();
 		this.#queueLog();
 	}

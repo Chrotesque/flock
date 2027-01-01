@@ -44,7 +44,9 @@ export const PERSONAL_KEYS = [
 	'brandSelector',
 	'calendarProducts',
 	'formatTests',
-	'showFormatTests'
+	'showFormatTests',
+	'freshGlow',
+	'cacheBrands'
 ] as const;
 
 export type PersonalKey = (typeof PERSONAL_KEYS)[number];
@@ -65,6 +67,7 @@ export const PERSONAL_WORDS = [
 	'Extra time zones',
 	"Where the sidebar's brand selector sits",
 	'Format tests, and whether Stats tints their videos',
+	'How fresh numbers light up, and which brands are kept ready in the background',
 	'Videos hidden in Stats',
 	'Which extensions show'
 ];

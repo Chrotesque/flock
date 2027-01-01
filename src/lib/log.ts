@@ -1,4 +1,5 @@
 import { pb } from './pb';
+import { streamRows } from './rowstream';
 import type { LogCategory, LogEntry, WorkerLine } from './types';
 import { userKey, type User } from './users';
 
@@ -132,14 +133,32 @@ function trim(text: string, max: number): string {
  * The log is append-only. There is deliberately no clear/delete helper: an
  * audit trail you can erase from the app it audits is not one.
  */
-export async function listLog(limit = 400): Promise<LogEntry[]> {
-	// Of an upload's record only how each post was sent (`data.timing`); the
-	// rest is read on the upload's own page.
-	const res = await pb.collection('activity_log').getList(1, limit, {
-		sort: '-created',
-		fields: 'id,category,action,detail,device,job,created,data.timing'
-	});
-	return res.items as unknown as LogEntry[];
+const LOG_FIELDS = 'id,category,action,detail,device,job,created,data.timing';
+
+/**
+ * The newest rows of one of the two logs as they arrive, until one the page
+ * already `has`: nothing is ever changed in a log, so what comes after it is
+ * held as well. Resolves with whether it got that far.
+ */
+async function readNew(collection: string, limit: number, has: Set<string>, onRows: (rows: { id: string }[]) => void, fields?: string): Promise<boolean> {
+	const query = { perPage: String(limit), sort: '-created', ...(fields ? { fields } : {}) };
+	for await (const rows of streamRows(collection, query)) {
+		const at = rows.findIndex((row) => has.has(String(row.id)));
+		const fresh = (at < 0 ? rows : rows.slice(0, at)) as unknown as { id: string }[];
+		if (fresh.length) onRows(fresh);
+		if (at >= 0) return true;
+	}
+	return false;
+}
+
+/** What was done through flock, newest first; of an upload's record only how each post was sent (the rest is on its own page). */
+export function readLog(has: Set<string>, onRows: (rows: LogEntry[]) => void, limit = 400): Promise<boolean> {
+	return readNew('activity_log', limit, has, (rows) => onRows(rows as LogEntry[]), LOG_FIELDS);
+}
+
+/** The worker's console, newest first: written by it alone, and pruned by it after 14 days (worker/remotelog.mjs). */
+export function readWorkerLog(has: Set<string>, onRows: (rows: WorkerLine[]) => void, limit = 1500): Promise<boolean> {
+	return readNew('worker_log', limit, has, (rows) => onRows(rows as WorkerLine[]));
 }
 
 /** One row, record included; null when there is no such row. */
@@ -167,17 +186,6 @@ export async function listJobWorkerLines(job: string): Promise<WorkerLine[]> {
 		sort: 'created'
 	});
 	return rows as unknown as WorkerLine[];
-}
-
-/**
- * The worker's console, newest first. Written by the worker alone and pruned
- * by it after 14 days — see worker/remotelog.mjs.
- */
-export async function listWorkerLog(limit = 1500): Promise<WorkerLine[]> {
-	const res = await pb
-		.collection('worker_log')
-		.getList(1, limit, { sort: '-created', skipTotal: true });
-	return res.items as unknown as WorkerLine[];
 }
 
 /** New worker lines as they are written. Returns the unsubscribe. */

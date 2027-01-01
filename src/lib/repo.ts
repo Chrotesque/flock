@@ -6,6 +6,7 @@ import { MoveRefused, landReason, lockReason } from './reschedule';
 import { actionPlan, groupRefusal, type PostAction } from './postactions';
 import { DEFAULT_SCHEDULING } from './types';
 import { logAction, assertDeviceNamed, deviceName } from './log';
+import { together } from './together';
 import {
 	PERSONAL_WORDS,
 	USER_AREAS,
@@ -157,26 +158,22 @@ export async function ensureBrands(): Promise<Brand[]> {
  * is what tells it apart from one that never had a brand.
  */
 async function adoptBrandless(first: Brand) {
-	const rows = await pb
-		.collection('platform_settings')
-		.getFullList({ fields: 'id,brand,platform' });
+	// Side by side: every page's first numbers wait for it, and there is hardly ever anything to adopt.
+	const [rows, jobs] = await Promise.all([
+		pb.collection('platform_settings').getFullList({ fields: 'id,brand,platform' }),
+		pb.collection('upload_jobs').getFullList({ filter: 'brand = "" && brand_name = ""', fields: 'id' }),
+		...BRAND_SETTINGS.map(async (base) => {
+			const old = await findSetting(base);
+			// Renamed rather than copied: one write, and nothing left behind to be
+			// adopted a second time by some later first brand.
+			if (old && !(await findSetting(brandSettingKey(base, first.id)))) {
+				await pb.collection('app_settings').update(old.id, { key: brandSettingKey(base, first.id) });
+			}
+		})
+	]);
 	for (const row of rowsToAdopt(rows as unknown as SettingsRowRef[], first.id, PLATFORM_IDS)) {
 		await pb.collection('platform_settings').update(row.id, { brand: first.id });
 	}
-
-	for (const base of BRAND_SETTINGS) {
-		const old = await findSetting(base);
-		if (!old) continue;
-		// Renamed rather than copied: one write, and nothing left behind to be
-		// adopted a second time by some later first brand.
-		if (!(await findSetting(brandSettingKey(base, first.id)))) {
-			await pb.collection('app_settings').update(old.id, { key: brandSettingKey(base, first.id) });
-		}
-	}
-
-	const jobs = await pb
-		.collection('upload_jobs')
-		.getFullList({ filter: 'brand = "" && brand_name = ""', fields: 'id' });
 	for (const job of jobs) {
 		await pb.collection('upload_jobs').update(job.id, { brand: first.id, brand_name: first.name });
 	}
@@ -365,10 +362,15 @@ export async function savePlatformSettings(settings: PlatformSettings): Promise<
 /* app settings (key/value)                                             */
 /* ------------------------------------------------------------------ */
 
+const settingValue = together<unknown>(async (keys) => {
+	const filter = keys.map((key) => pb.filter('key = {:key}', { key })).join(' || ');
+	const rows = await pb.collection('app_settings').getFullList<{ key: string; value: unknown }>({ filter, fields: 'key,value' });
+	return new Map(rows.map((row) => [row.key, row.value]));
+});
+
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 	try {
-		const row = await pb.collection('app_settings').getFirstListItem(`key="${key}"`);
-		return (row.value ?? fallback) as T;
+		return ((await settingValue(key)) ?? fallback) as T;
 	} catch {
 		return fallback;
 	}
@@ -381,8 +383,7 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
  * while it loads has its reads cut off, and that is not an empty setting.
  */
 export async function readSetting(key: string): Promise<unknown> {
-	const rows = await pb.collection('app_settings').getList(1, 1, { filter: pb.filter('key = {:key}', { key }) });
-	return rows.items[0]?.value ?? null;
+	return (await settingValue(key)) ?? null;
 }
 
 export async function setSetting(key: string, value: unknown): Promise<void> {
@@ -1403,74 +1404,79 @@ export async function loadDashVideos(): Promise<DashVideo[]> {
 	}));
 }
 
-/** Every post, with the brand and what the dashboard reads of its job (dashboard.ts). */
-export async function loadDashTargets(since?: Date): Promise<(DashTarget & { brand: string })[]> {
-	type Row = {
-		id: string;
-		job: string;
-		platform: PlatformId;
-		status: string;
-		scheduled_at: string;
-		published_at?: string;
-		error?: string;
-		remote_url?: string;
-		title: string;
-		account?: string;
-		updated?: string;
-		options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean; shareToFeed?: boolean };
-		handle?: { prep?: { state?: string; since?: string; tries?: number; lastError?: string; nextTryAt?: string } } | null;
-		expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string; format_test?: string } };
+type DashTargetRecord = {
+	id: string;
+	job: string;
+	platform: PlatformId;
+	status: string;
+	scheduled_at: string;
+	published_at?: string;
+	error?: string;
+	remote_url?: string;
+	title: string;
+	account?: string;
+	updated?: string;
+	options?: { visibility?: string; privacy?: string; jestrCampaign?: boolean; shareToFeed?: boolean };
+	handle?: { prep?: { state?: string; since?: string; tries?: number; lastError?: string; nextTryAt?: string } } | null;
+	expand?: { job?: { brand?: string; title?: string; created?: string; source_local?: boolean; error?: string; product?: string; submission?: string; format_test?: string } };
+};
+
+/** What is read of a post and its upload for the numbers' pages. */
+export const DASH_TARGET_FIELDS =
+	'id,job,platform,status,scheduled_at,published_at,error,remote_url,title,account,updated,' +
+	'options.visibility,options.privacy,options.jestrCampaign,options.shareToFeed,handle.prep,' +
+	'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission,expand.job.format_test';
+
+/** A post with the brand and what the dashboard reads of its job (dashboard.ts). */
+export function toDashTarget(row: DashTargetRecord): DashTarget & { brand: string } {
+	const job = row.expand?.job;
+	return {
+		id: row.id,
+		job: row.job,
+		platform: row.platform,
+		status: row.status,
+		scheduled_at: row.scheduled_at,
+		published_at: row.published_at ?? '',
+		error: row.error ?? '',
+		remote_url: row.remote_url ?? '',
+		title: row.title,
+		visibility: String(row.options?.visibility ?? row.options?.privacy ?? ''),
+		jestr: row.options?.jestrCampaign === true,
+		offFeed: row.options?.shareToFeed === false,
+		jobTitle: job?.title ?? '',
+		submission: job?.submission ?? '',
+		formatTest: job?.format_test ?? '',
+		jobCreated: job?.created ?? '',
+		importing: Boolean(job?.source_local),
+		jobError: job?.error ?? '',
+		brand: job?.brand ?? '',
+		product: job?.product ?? '',
+		account: row.account ?? '',
+		updated: row.updated ?? '',
+		...(row.handle?.prep?.since
+			? {
+					prep: {
+						state: String(row.handle.prep.state ?? ''),
+						since: String(row.handle.prep.since),
+						tries: Number(row.handle.prep.tries) || 0,
+						lastError: String(row.handle.prep.lastError ?? ''),
+						nextTryAt: String(row.handle.prep.nextTryAt ?? '')
+					}
+				}
+			: {})
 	};
-	const rows = await pb.collection('upload_targets').getFullList<Row>({
+}
+
+/** Every post, or with `since` only what could still need attention: anything not out yet, and the rest with a slot from then on. */
+export async function loadDashTargets(since?: Date): Promise<(DashTarget & { brand: string })[]> {
+	const rows = await pb.collection('upload_targets').getFullList<DashTargetRecord>({
 		expand: 'job',
-		// With `since`, only what could still need attention: anything not
-		// out yet, and the rest with a slot from then on.
 		...(since
 			? { filter: pb.filter("status = 'pending' || status = 'publishing' || scheduled_at >= {:since}", { since }) }
 			: {}),
-		fields:
-			'id,job,platform,status,scheduled_at,published_at,error,remote_url,title,account,updated,' +
-			'options.visibility,options.privacy,options.jestrCampaign,options.shareToFeed,handle.prep,' +
-			'expand.job.brand,expand.job.title,expand.job.created,expand.job.source_local,expand.job.error,expand.job.product,expand.job.submission,expand.job.format_test'
+		fields: DASH_TARGET_FIELDS
 	});
-	return rows.map((row) => {
-		const job = row.expand?.job;
-		return {
-			id: row.id,
-			job: row.job,
-			platform: row.platform,
-			status: row.status,
-			scheduled_at: row.scheduled_at,
-			published_at: row.published_at ?? '',
-			error: row.error ?? '',
-			remote_url: row.remote_url ?? '',
-			title: row.title,
-			visibility: String(row.options?.visibility ?? row.options?.privacy ?? ''),
-			jestr: row.options?.jestrCampaign === true,
-			offFeed: row.options?.shareToFeed === false,
-			jobTitle: job?.title ?? '',
-			submission: job?.submission ?? '',
-			formatTest: job?.format_test ?? '',
-			jobCreated: job?.created ?? '',
-			importing: Boolean(job?.source_local),
-			jobError: job?.error ?? '',
-			brand: job?.brand ?? '',
-			product: job?.product ?? '',
-			account: row.account ?? '',
-			updated: row.updated ?? '',
-			...(row.handle?.prep?.since
-				? {
-						prep: {
-							state: String(row.handle.prep.state ?? ''),
-							since: String(row.handle.prep.since),
-							tries: Number(row.handle.prep.tries) || 0,
-							lastError: String(row.handle.prep.lastError ?? ''),
-							nextTryAt: String(row.handle.prep.nextTryAt ?? '')
-						}
-					}
-				: {})
-		};
-	});
+	return rows.map(toDashTarget);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1547,15 +1553,17 @@ export function toDashboardReel(row: Record<string, unknown>): DashboardReel {
 	};
 }
 
-/** Every watched video, slim — the counters, samples and what the list shows, not the whole item. */
-export async function loadDashboardVideos({ history = true } = {}): Promise<DashboardVideo[]> {
+/** What is read of a video for the numbers' pages. */
+export const VIDEO_FIELDS =
+	'id,updated,video_id,title,published_at,privacy,views,likes,comments,duration,history,' +
+	'data.snippet.channelId,data.snippet.thumbnails.medium.url,data.snippet.thumbnails.default.url,' +
+	'data.liveStreamingDetails';
+
+/** The videos out since then, with their counters but not their samples (celebrate.ts). */
+export async function loadDashboardVideos(since: Date): Promise<DashboardVideo[]> {
 	const rows = await pb.collection('video_stats').getFullList<VideoRecord>({
-		sort: '-published_at',
-		// Without the samples for what needs only the counters (celebrate.ts): a fraction of the bytes.
-		fields:
-			`id,video_id,title,published_at,privacy,views,likes,comments,duration,${history ? 'history,' : ''}` +
-			'data.snippet.channelId,data.snippet.thumbnails.medium.url,data.snippet.thumbnails.default.url,' +
-			'data.liveStreamingDetails'
+		filter: pb.filter('published_at >= {:since}', { since }),
+		fields: VIDEO_FIELDS.replace('history,', '')
 	});
 	return rows.map(toDashboardVideo);
 }
@@ -1851,14 +1859,17 @@ export function subscribeTikTokHandles(onRow: (row: TikTokHandle, action: string
 	return () => void sub.then((unsubscribe) => unsubscribe()).catch(() => {});
 }
 
-/** The reels and TikTok videos as the worker stores them (worker/igstats.mjs, fbstats.mjs, ttstats.mjs); none when it never has. */
-export async function loadDashboardReels({ history = true } = {}): Promise<DashboardReel[]> {
+/** What is read of a reel for the numbers' pages. */
+export const DASH_REEL_FIELDS =
+	'id,updated,platform,post_id,account,handle,published_at,views,likes,comments,reach,permalink,caption,history,' +
+	'data.length,data.insights,data.duration,data.share_count,data.cover_image_url,data.title,data.is_shared_to_feed';
+
+/** The reels and TikTok videos out since then as the worker stores them (worker/igstats.mjs, fbstats.mjs, ttstats.mjs), without their samples; none when it never has. */
+export async function loadDashboardReels(since: Date): Promise<DashboardReel[]> {
 	try {
 		const rows = await pb.collection('post_stats').getFullList<Record<string, unknown>>({
-			filter: REELS,
-			fields:
-				`id,platform,post_id,account,handle,published_at,views,likes,comments,reach,permalink,caption,${history ? 'history,' : ''}` +
-				'data.length,data.insights,data.duration,data.share_count,data.cover_image_url,data.title,data.is_shared_to_feed'
+			filter: `(${REELS}) && ${pb.filter('published_at >= {:since}', { since })}`,
+			fields: DASH_REEL_FIELDS.replace('history,', '')
 		});
 		return rows.map(toDashboardReel);
 	} catch {
@@ -1867,9 +1878,9 @@ export async function loadDashboardReels({ history = true } = {}): Promise<Dashb
 }
 
 /** Each reel as the worker writes it (or deletes it). Returns the unsubscribe. */
-export function subscribeReels(onReel: (reel: DashboardReel, action: string) => void): () => void {
+export function subscribeReels(onReel: (reel: DashboardReel, action: string, record: Record<string, unknown>) => void): () => void {
 	const sub = pb.collection('post_stats').subscribe('*', (e) => {
-		if (isReel(e.record)) onReel(toDashboardReel(e.record), e.action);
+		if (isReel(e.record)) onReel(toDashboardReel(e.record), e.action, e.record);
 	});
 	sub.catch(() => {});
 	return () => void sub.then((unsubscribe) => unsubscribe()).catch(() => {});
@@ -1892,11 +1903,7 @@ export async function loadFollowerStates(): Promise<FollowerState[]> {
 }
 
 export async function getStatsStatus(): Promise<StatsStatus | null> {
-	const res = await pb
-		.collection('app_settings')
-		.getList(1, 1, { filter: 'key="stats_status"' });
-	const row = res.items[0];
-	return row ? (row.value as StatsStatus) : null;
+	return (await readSetting('stats_status')) as StatsStatus | null;
 }
 
 /**
@@ -1964,7 +1971,11 @@ export function subscribeWorkerBeats(onBeat: (role: WorkerRole, beat: WorkerBeat
  * not run since it arrived) reads as none.
  */
 export async function loadProjects(): Promise<ProjectRow[]> {
-	return pb.collection('projects').getFullList<ProjectRow>({ sort: 'created' });
+	// Only those still waiting: every one ever sent, with its text and draft, is megabytes.
+	return pb.collection('projects').getFullList<ProjectRow>({
+		sort: 'created',
+		filter: "status != 'uploaded' && status != 'dismissed' && missing != true"
+	});
 }
 
 export async function getProject(id: string): Promise<ProjectRow> {

@@ -1,5 +1,5 @@
 import { pb } from '../pb';
-import { setSetting } from '../repo';
+import { readSetting, setSetting } from '../repo';
 import { currentUserId, logAction } from '../log';
 import { userSettingKey } from '../users';
 import { EXTENSIONS_KEY, readOff, withSwitch } from '../extensionswitch';
@@ -51,8 +51,7 @@ class Switches {
 	}
 
 	async #read(key: string): Promise<string[]> {
-		const rows = await pb.collection('app_settings').getList(1, 1, { filter: `key="${key}"` });
-		return readOff(rows.items[0]?.value);
+		return readOff(await readSetting(key));
 	}
 
 	#timer: ReturnType<typeof setTimeout> | null = null;

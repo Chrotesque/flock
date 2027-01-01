@@ -85,6 +85,19 @@ The types, with every detail, are in [`src/lib/extensions.ts`](src/lib/extension
 For stored settings, `getSetting` and `setSetting` in `src/lib/repo.ts` keep a
 JSON value under a key of your choosing in the `app_settings` collection.
 
+A page of numbers or posts reads them newest first and never waits for all of them:
+
+- `dashData` (`src/lib/stores/dashdata.svelte.ts`) has every video's numbers, `posts`
+  (`posts.svelte.ts`) every scheduled post. Tell it which brands the page shows with
+  `want('extension:mine', brandIds)`, and `want('extension:mine', [])` when it is left.
+- `reached(ids, since)` says whether everything from a day on is in. Show a sum or a
+  comparison only then. `current(ids)` says all of it was read since the page opened:
+  wait for it before changing anything.
+- `look(...)` is `old` for numbers of the last visit and `lit` for ones just read again;
+  `var(--glow-font)` and `var(--glow-back)` are the animations of your Loading settings.
+- For a collection of your own, `streamRows` (`src/lib/rowstream.ts`) hands out the rows
+  as they arrive, and `NewestFirst` (`newest.svelte.ts`) does all of the above.
+
 ## In the worker
 
 A `.mjs` file in `src/extensions/worker/` runs inside flock's worker. Give it the

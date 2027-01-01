@@ -15,10 +15,9 @@
 	import { videoChanges } from '$lib/stores/videochanges.svelte';
 	import { brandSet } from '$lib/brandset';
 	import { extensionDashboardBoxes } from '$lib/extensions';
-	import { isOld } from '$lib/pagecache';
 	import { PLATFORMS } from '$lib/platforms';
 	import { productLabel } from '$lib/product';
-	import { subscribeReels, subscribeStats, subscribeTargets, toDashboardVideo } from '$lib/repo';
+	import { subscribeReels, subscribeStats, subscribeTargets } from '$lib/repo';
 	import { inSpan, peerGroups, readFilter, STAT_PLATFORMS, type Judgement, type Post } from '$lib/releases';
 	import { changeWords, TREND } from '$lib/trend';
 	import {
@@ -89,7 +88,6 @@
 	}
 
 	onMount(() => {
-		void load();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
 		const timer = setInterval(() => void load(), 120_000);
 		const onFocus = () => void load();
@@ -101,11 +99,11 @@
 		void videoChanges.load();
 		const stops = [
 			subscribeStats({
-				onVideo: (row, action) => dashData.putVideo(toDashboardVideo(row), action),
+				onVideo: (row, action) => dashData.putVideo(row, action),
 				onStatus: (next) => (dashData.status = next),
 				onFollowers: (state) => dashData.putFollowers(state)
 			}),
-			subscribeReels((reel, action) => dashData.putReel(reel, action)),
+			subscribeReels((_, action, record) => dashData.putReel(record, action)),
 			// Posts change in bursts: read them once it settles.
 			subscribeTargets(() => {
 				clearTimeout(targetTimer);
@@ -122,16 +120,22 @@
 			window.removeEventListener('focus', onFocus);
 			document.removeEventListener('visibilitychange', onHide);
 			dashData.keep();
+			void dashData.want('glance', []);
 			for (const stop of stops) stop();
 		};
 	});
 
-	const outdated = $derived(isOld(dashData.readAt, now));
-	const ready = $derived(dashData.loaded && accounts.list.length > 0);
-
 	/* ---- brand by brand ---- */
 
 	const picked = $derived(brands.ordered.filter((b) => brands.picked.includes(b.id)));
+	const ids = $derived(picked.map((b) => b.id));
+	const outdated = $derived(dashData.outdated(ids, now));
+	const DAY_MS = 24 * 3_600_000;
+	/** How far back the usual day's views go, with the day it is held against and one to spare. */
+	const DAYS_MS = (USUAL_DAYS + 2) * DAY_MS;
+	// Read newest first: a brand's last uploads show while the days its usual is made of still come in.
+	$effect(() => void dashData.want('glance', ids, Date.now() - Math.max(usualDays * DAY_MS, DAYS_MS)));
+	const ready = $derived(accounts.list.length > 0 && ids.some((id) => dashData.reached([id], now - hours * 3_600_000)));
 	// Apart from what follows the clock: pairing thousands of samples is not for every half minute.
 	const sets = $derived(
 		picked.map((brand) => ({
@@ -150,11 +154,25 @@
 	);
 	const sections = $derived(
 		sets.map(({ brand, uploads, followers }) => {
-			const videos = recentVideos(uploads, peerGroups(uploads.filter((r) => inSpan(r, usualDays, now))), now - hours * 3_600_000, now);
-			return { brand, videos, counts: tally(videos), day: dayGain(uploads, followers, now), last: lastOut(uploads, now) };
+			const edge = dashData.edge([brand.id]);
+			const counting = dashData.reached([brand.id], now - usualDays * DAY_MS);
+			const peers = counting ? peerGroups(uploads.filter((r) => inSpan(r, usualDays, now))) : new Map<string, Post[]>();
+			return {
+				brand,
+				videos: recentVideos(uploads.filter((r) => r.at >= edge), peers, now - hours * 3_600_000, now),
+				/** The days asked about are in; the ones its usual is the middle of; the ones a usual day is. */
+				listed: dashData.reached([brand.id], now - hours * 3_600_000),
+				counting,
+				usualLook: dashData.lookBack([brand.id], now - usualDays * DAY_MS, now),
+				day: dashData.reached([brand.id], now - DAYS_MS) ? dayGain(uploads, followers, now) : null,
+				dayLook: dashData.lookBack([brand.id], now - DAYS_MS, now),
+				last: lastOut(uploads, now)
+			};
 		})
 	);
 	const total = $derived(tally(sections.flatMap((s) => s.videos)));
+	const totalled = $derived(sections.every((s) => s.counting));
+	const totalLook = $derived(dashData.lookBack(ids, now - usualDays * DAY_MS, now));
 	const count = $derived(sections.reduce((n, s) => n + s.videos.length, 0));
 	/** A column per platform any of them is on, the same in every brand. */
 	const slots = $derived(STAT_PLATFORMS.filter((p) => sections.some((s) => s.videos.some((v) => v.posts.some((x) => x.post.platform === p)))));
@@ -163,6 +181,7 @@
 
 	const AHEAD_MS = 48 * 3_600_000;
 	const MOST = 8;
+	const planned = $derived(dashData.reached(ids, now));
 	const next = $derived(comingUp(dashData.targets, brands.multiple ? picked.map((b) => b.id) : [...picked.map((b) => b.id), ''], now, now + AHEAD_MS));
 	const quiet = $derived(picked.filter((b) => !next.some((n) => n.brand === b.id || (!n.brand && !brands.multiple))));
 	const nameOf = (id: string) => brands.byId(id)?.name ?? '';
@@ -210,9 +229,9 @@
 	const product = (v: RecentVideo) => productLabel(dashData.targets.find((t) => t.job === v.release.job)?.product ?? '');
 </script>
 
-<div class="page" class:old={outdated}>
+<div class="page">
 	<h1 class="hidden">Dashboard</h1>
-	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt} {now} updating={dashData.loading} />
+	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt(ids)} {now} updating={dashData.loading} />
 
 	{#if problems.length}
 		<section class="problems" class:bad={attention.failed > 0} aria-label="Needs attention">
@@ -241,8 +260,8 @@
 		<section class="card recent" aria-labelledby="recent-head">
 			<header class="head">
 				<h2 id="recent-head">Last uploads</h2>
-				{#if ready && count > 0}
-					<p class="sum">
+				{#if ready && totalled && count > 0}
+					<p class="sum" class:old={totalLook === 'old'} class:lit={totalLook === 'lit'}>
 						<span class="c over"><b>{total.over}</b> over</span>
 						<span class="c average"><b>{total.average}</b> average</span>
 						<span class="c under"><b>{total.under}</b> under</span>
@@ -263,7 +282,8 @@
 					{#each sections as s (s.brand.id)}
 						<div class="brandhead">
 							{#if brands.multiple}<h3>{s.brand.name}</h3>{/if}
-							<p class="day">
+							{#if s.day}
+							<p class="day" class:old={s.dayLook === 'old'} class:lit={s.dayLook === 'lit'}>
 								<span title="Views its public videos gained in the last 24 hours, by flock's own reads.{s.day.usual === null ? '' : ` A usual day: ${whole(Math.round(s.day.usual))}, the middle of the ${USUAL_DAYS} days before`}">
 									<b class="n">{signed(s.day.views)}</b> views in 24 h
 									{#if s.day.ratio !== null}<em class="n">{changeWords(s.day.ratio)} vs a usual day</em>{/if}
@@ -274,11 +294,15 @@
 									</span>
 								{/if}
 							</p>
+							{:else}
+								<p class="day">…</p>
+							{/if}
 						</div>
 						{#each s.videos as v (v.release.key)}
 							{@const r = v.release}
 							{@const name = product(v)}
-							<article class="row">
+							{@const look = dashData.look(s.brand.id, v.at, now)}
+							<article class="row" class:old={look === 'old'} class:lit={look === 'lit'} class:uold={s.usualLook === 'old'} class:ulit={s.usualLook === 'lit'}>
 								<a
 									class="shot"
 									class:upright={r.kind === 'short'}
@@ -317,6 +341,9 @@
 									{/each}
 								</div>
 								<span class="views"><b class="n num">{v.views === null ? '—' : whole(v.views)}</b> <i>views</i></span>
+								{#if !s.counting}
+									<span class="standing">…</span>
+								{:else}
 								<span class="standing {v.standing}" title={standingTitle(v)}>
 									{#if v.standing === 'over' || v.standing === 'average' || v.standing === 'under'}
 										<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
@@ -326,10 +353,11 @@
 									{STANDING_WORDS[v.standing]}
 									{#if v.overall.ratio !== null && v.standing !== 'few'}<em class="n">{changeWords(v.overall.ratio)}</em>{/if}
 								</span>
+								{/if}
 							</article>
 						{:else}
 							<p class="none">
-								Nothing went out in the last {hours} hours{#if s.last !== null}; the last one did {spanWords(now - s.last)} ago{/if}.
+								{#if !s.listed}Reading…{:else}Nothing went out in the last {hours} hours{#if s.last !== null}; the last one did {spanWords(now - s.last)} ago{/if}.{/if}
 							</p>
 						{/each}
 					{/each}
@@ -359,7 +387,7 @@
 					<h2 id="next-head">Next 48 hours</h2>
 					<a class="more" href="{base}/calendar">Calendar</a>
 				</header>
-				{#if !dashData.loaded}
+				{#if !planned}
 					<p class="empty">Reading the schedule…</p>
 				{:else}
 					{#if next.length}
@@ -415,10 +443,28 @@
 	}
 
 	/* Read on the last visit: the numbers and the curves dim until fresh ones are in (never a platform's mark). */
-	.old .num,
-	.old .day b,
-	.old .spark {
+	.row.old .num,
+	.row.old .spark,
+	.row.uold .standing,
+	.day.old b,
+	.day.old em,
+	.sum.old b {
 		opacity: 0.5;
+	}
+
+	/* Just read again: they light up and cool down, as Settings → Other → Loading says (app.css). */
+	.row.lit .num,
+	.row.ulit .standing,
+	.day.lit b,
+	.day.lit em,
+	.sum.lit b {
+		border-radius: 5px;
+		animation: var(--glow-font), var(--glow-back);
+	}
+
+	.row.lit .spark {
+		border-radius: 6px;
+		animation: var(--glow-back);
 	}
 
 	.columns {

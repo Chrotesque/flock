@@ -76,7 +76,10 @@ class ProjectsStore {
 
 	async refresh() {
 		try {
-			this.rows = await loadProjects();
+			const waiting = await loadProjects();
+			// The one being composed stays, sent or gone from its folder as it may be.
+			const open = this.rows.filter((r) => r.id === draft.project && !waiting.some((w) => w.id === r.id));
+			this.rows = [...waiting, ...open];
 			keepSmall(LISTED_KEY, $state.snapshot(this.listed));
 		} catch {
 			// Not reached, or a PocketBase without the collection: the list stays as it was.

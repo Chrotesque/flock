@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { jestrOn as jestrEnabled } from '$lib/extensions';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import PlatformIcon from './PlatformIcon.svelte';
@@ -24,7 +24,6 @@
 	import { brands } from '$lib/stores/brands.svelte';
 	import { accounts } from '$lib/stores/accounts.svelte';
 	import { dashData } from '$lib/stores/dashdata.svelte';
-	import { isOld } from '$lib/pagecache';
 	import OutdatedTab from './OutdatedTab.svelte';
 	import type { Brand } from '$lib/types';
 	import { extensionCovers, extensionSeveralBrands, extensionVideoActions, extensionVideoNotes, type ActedVideo, type VideoAction } from '$lib/extensions';
@@ -303,12 +302,12 @@
 	const igStatus = $derived(dashData.igStatus);
 	const fbStatus = $derived(dashData.fbStatus);
 	const ttStatus = $derived(dashData.ttStatus);
-	const loaded = $derived(dashData.loaded);
 	const loading = $derived(dashData.loading);
 	const error = $derived(dashData.error);
 	/* Opened on the last visit's numbers, or its reads failing: they are
-	 * dimmed, and a tab at the top says from when they are, until fresh ones are in. */
-	const outdated = $derived(isOld(dashData.readAt, now));
+	 * dimmed, and a tab at the top says from when they are. Fresh ones come in
+	 * newest first (stores/newest.svelte.ts), and each day's light up as they do. */
+	const outdated = $derived.by(() => dashData.outdated(shownBrands, now));
 
 	/* The counters as they stood when the dashboard was opened (or Refresh was
 	 * pressed), so a row that moves since shows by how much. Taken once this
@@ -325,11 +324,14 @@
 		followers: row.followers ?? null
 	});
 
-	function rebase() {
-		baseline = Object.fromEntries([
-			...videos.map((v) => [`youtube:${v.id}`, countersOf(v)]),
-			...reels.map((r) => [`${r.platform}:${r.id}`, countersOf(r)])
-		]);
+	/** From the brands in view, whose rows were just read: another's may still be the last visit's. */
+	function rebase(reset: boolean) {
+		const read: Record<string, Counters> = {};
+		for (const set of sets) {
+			for (const v of set.videos) read[`youtube:${v.id}`] = countersOf(v);
+			for (const r of [...set.reels, ...set.fbReels, ...set.ttVideos]) read[`${r.platform}:${r.id}`] = countersOf(r);
+		}
+		baseline = reset ? read : { ...read, ...baseline };
 		based = true;
 	}
 
@@ -341,9 +343,16 @@
 	async function load(reset = false) {
 		now = Date.now();
 		await dashData.refresh();
-		if (reset || !based) rebase();
+		if (dashData.current(shownBrands)) rebase(reset);
 		now = Date.now();
 	}
+
+	// The brands in view are read first, back to the filter's first day before anything older.
+	$effect(() => {
+		const ids = shownBrands;
+		const since = Date.now() - filter.days * 24 * 3_600_000;
+		void dashData.want('stats', ids, since).then(() => untrack(() => dashData.current(ids) && rebase(false)));
+	});
 
 	/* Refresh. Once the day's units stop YouTube's automatic reads (the stats
 	 * budget), it also asks the worker to read every channel now. The button
@@ -386,7 +395,6 @@
 	let targetTimer: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
-		void load();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
 		const timer = setInterval(() => void load(), 120_000);
 		const onFocus = () => void load();
@@ -398,7 +406,7 @@
 		const stopStats = subscribeStats({
 			onVideo: (row, action) => {
 				const video = toDashboardVideo(row);
-				dashData.putVideo(video, action);
+				dashData.putVideo(row, action);
 				if (action !== 'delete') baseIfNew(`youtube:${video.id}`, video);
 			},
 			onStatus: (next) => (dashData.status = next),
@@ -422,8 +430,8 @@
 		const stopRenames = titleRequests.subscribe();
 		void videoChanges.load();
 		const stopChanges = videoChanges.subscribe();
-		const stopReels = subscribeReels((reel, action) => {
-			dashData.putReel(reel, action);
+		const stopReels = subscribeReels((reel, action, record) => {
+			dashData.putReel(record, action);
 			if (action !== 'delete') baseIfNew(`${reel.platform}:${reel.id}`, reel);
 		});
 		// Posts change in bursts (a confirm writes several): read them once it settles.
@@ -438,6 +446,7 @@
 			window.removeEventListener('focus', onFocus);
 			document.removeEventListener('visibilitychange', onHide);
 			dashData.keep();
+			void dashData.want('stats', []);
 			stopStats();
 			stopMarks();
 			stopHidden();
@@ -505,6 +514,7 @@
 	const scope = $derived(
 		several && brands.several ? { label: several.label, groups: () => several.groups(brands.picked) } : undefined
 	);
+	const shownBrands = $derived((scope ? brands.picked : [brands.currentId]).filter(Boolean));
 	const sets = $derived(
 		scope
 			? scope.groups().map((g) => {
@@ -597,8 +607,20 @@
 	// The timeframe (the filter's days) is cut first, so the list follows it:
 	// its rows and totals, the counts in the filter, and the peers "usual" is
 	// the middle of. The stat boxes count the brand's every video by their own.
-	const spanned = $derived(releases.filter((r) => inTimeframe(r, filter, now)));
-	const groups = $derived(peerGroups(spanned));
+	// While the numbers arrive, a day is drawn once all of it is in (`edge`), and
+	// what is counted over the whole timeframe waits for its first day (`counting`).
+	const edge = $derived(dashData.edge(shownBrands));
+	const spanStart = $derived(now - filter.days * 24 * 3_600_000);
+	const counting = $derived(dashData.reached(shownBrands, spanStart));
+	const spanned = $derived(releases.filter((r) => r.at >= edge && inTimeframe(r, filter, now)));
+	const groups = $derived(counting ? peerGroups(spanned) : new Map<string, Post[]>());
+	const spanLook = $derived(dashData.lookBack(shownBrands, spanStart, now));
+	const boxLook = $derived(dashData.lookBack(shownBrands, -Infinity, now));
+	/** A line is as old as the oldest post on it. */
+	function lookOf(row: Row) {
+		const at = Math.min(row.release.at, ...row.singles.map((post) => post.at));
+		return dashData.look(brandOf(row.release), at, now);
+	}
 	const counts = $derived(filterCounts(spanned, view));
 	// While editing, the videos hidden with the eye show too (faded), so one
 	// can be shown again without the filter's Hidden; the totals and the Jestr
@@ -675,7 +697,7 @@
 	// Ratio View's usual: each platform's middle rate over the public videos in the
 	// list with enough views — never a hidden one, as for the views' usual.
 	const usuals = $derived.by(() => {
-		const counted = inViewList.filter((r) => !r.hidden && (r.privacy === 'public' || r.pulled));
+		const counted = counting ? inViewList.filter((r) => !r.hidden && (r.privacy === 'public' || r.pulled)) : [];
 		return Object.fromEntries(
 			STAT_PLATFORMS.map((p) => [p, usualOf(counted.flatMap((r) => postsOn(r, p)).filter((post) => !post.trial))])
 		) as Record<StatPlatform, Usual>;
@@ -782,7 +804,7 @@
 	const nodesInView = $derived(
 		projects.flatMap(({ nodes }) =>
 			nodes.flatMap((node) => {
-				if (!node.submissions.some((s) => s.live && inTimeframe(s.release, filter, now))) return [];
+				if (!node.submissions.some((s) => s.live && s.release.at >= edge && inTimeframe(s.release, filter, now))) return [];
 				const kept = filterNode(node, (r) => inView(r, shownIn));
 				return kept ? [kept] : [];
 			})
@@ -791,7 +813,7 @@
 	const asideInView = $derived(
 		projects
 			.flatMap(({ aside }) => aside)
-			.filter((r) => inTimeframe(r, filter, now) && inView(r, shownIn))
+			.filter((r) => r.at >= edge && inTimeframe(r, filter, now) && inView(r, shownIn))
 	);
 
 	const linesOf = (sub: SubmissionNode) => sub.lines.filter((l) => view.platforms.includes(l.platform));
@@ -2680,7 +2702,7 @@
 	{:else if col === 'usual'}
 		<!-- Every platform together on top, each one under it behind its square, as the counters have. -->
 		{@const overall = row.overall}
-		<span class="num cell stack verdicts {cellOf(col)}">
+		<span class="num cell stack verdicts {cellOf(col)}" class:waiting={!counting}>
 			<span class="judged overall {overall.verdict ?? 'none'}" title={overallTitle(row)}>
 				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 					<path d={TREND[overall.verdict ?? 'none']} />
@@ -2797,8 +2819,8 @@
 	{#if several?.Tool}<several.Tool brand={brand.id} />{/if}
 {/snippet}
 
-<div class="page" class:old={outdated}>
-	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt} {now} updating={loading} />
+<div class="page">
+	<OutdatedTab old={outdated} what="Numbers" readAt={dashData.readAt(shownBrands)} {now} updating={loading} />
 	<!-- One row: what is looked at, for which brand, as which accounts — and when each was read. -->
 	<h1 class="hidden">Stats</h1>
 	<div class="toolbar">
@@ -3097,6 +3119,8 @@
 		<section
 			class="card periods"
 			class:editingboxes={editing}
+			class:old={boxLook === 'old'}
+			class:lit={boxLook === 'lit'}
 			aria-label="Stat boxes"
 			bind:clientWidth={stripWidth}
 		>
@@ -3106,6 +3130,7 @@
 					{releases}
 					followers={followersInView}
 					now={nowDate}
+					waiting={!dashData.whole(shownBrands)}
 					leftward={i >= placed.length - 2 && i > 0}
 				>
 					{#snippet head()}
@@ -3215,6 +3240,8 @@
 		class="card list"
 		class:ratio={ratioView}
 		class:editing
+		class:uold={spanLook === 'old'}
+		class:ulit={spanLook === 'lit'}
 		class:stuck
 		class:sideways
 		class:nothumb={!columns.includes('thumb')}
@@ -3233,7 +3260,7 @@
 			{#each columns as col (col)}{@render (ratioView ? ratioHead : headCell)(col)}{/each}
 		</div>
 		<!-- On a phone, Total, its search and the count take the first line, the sums the second. -->
-		<div class="row total" data-key={TOTAL}>
+		<div class="row total" class:old={spanLook === 'old'} class:lit={spanLook === 'lit'} class:waiting={!counting} data-key={TOTAL}>
 			<span class="mdate" aria-hidden="true"></span>
 			{#each columns as col (col)}{@render (ratioView ? ratioUsual : totalCell)(col)}{/each}
 		</div>
@@ -3243,8 +3270,11 @@
 			{@const level = row.place?.level ?? 0}
 			{@const product = nameOf(row)}
 			{@const visibility = visibilityOf(r, view.platforms)}
+			{@const look = lookOf(row)}
 			<div
 				class="item"
+				class:old={look === 'old'}
+				class:lit={look === 'lit'}
 				class:open={openKey === r.key}
 				class:tinted={Boolean(r.tint)}
 				class:hiddenvideo={r.hidden}
@@ -3346,7 +3376,9 @@
 			</div>
 		{/each}
 
-		{#if loaded && rows.length === 0}
+		{#if !counting}
+			<p class="empty">{rows.length === 0 ? 'Reading…' : 'Reading older days…'}</p>
+		{:else if rows.length === 0}
 			<p class="empty">
 				{releases.length === 0
 					? 'No videos read yet. They appear once the worker has read the channel.'
@@ -3356,8 +3388,6 @@
 							? `No title in view holds “${titleQuery.trim()}”.`
 							: 'Nothing to show with these choices.'}
 			</p>
-		{:else if !loaded}
-			<p class="empty">Reading…</p>
 		{/if}
 	</section>
 
@@ -3628,10 +3658,48 @@
 		transition: opacity 0.35s;
 	}
 
-	.old .row:not(.cols) .num.cell:not(.jcell),
-	.old .row:not(.cols) .c-curve,
-	.old .periods :global(.bignum) {
+	.item.old .num.cell:not(.jcell, .verdicts),
+	.item.old .c-curve,
+	.row.total.old .num.cell:not(.jcell),
+	.uold .item .verdicts,
+	.periods.old :global(.bignum) {
 		opacity: 0.45;
+	}
+
+	/* A day read again lights up and cools down, as Settings → Other → Loading
+	   says (app.css); what hangs on the whole timeframe does once that is in. */
+	.item.lit .num.cell:not(.jcell, .verdicts),
+	.row.total.lit .num.cell:not(.jcell),
+	.ulit .item .verdicts {
+		border-radius: 6px;
+		animation: var(--glow-font), var(--glow-back);
+	}
+
+	.item.lit .c-curve,
+	.periods.lit :global(.holdnum) {
+		border-radius: 6px;
+		animation: var(--glow-back);
+	}
+
+	.periods.lit :global(.bignum) {
+		animation: var(--glow-font);
+	}
+
+	/* Not worked out from half a timeframe: three dots until all of it is in. */
+	.total.waiting .num.cell,
+	.total.waiting .vmeta,
+	.verdicts.waiting {
+		position: relative;
+		visibility: hidden;
+	}
+
+	.total.waiting .num.cell::after,
+	.verdicts.waiting::after {
+		content: '…';
+		position: absolute;
+		inset: 0;
+		visibility: visible;
+		color: var(--text-faint);
 	}
 
 	/* As tall as the filter beside it. */

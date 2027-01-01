@@ -118,9 +118,12 @@
 					: `${from} — not read yet: the worker reads them ${platform === 'youtube' ? 'every 6 hours (with the Analytics grant)' : 'once a day'}`;
 				return [{ source: { platform, months: months ?? {}, part: storedPart(state?.monthPart) }, who, note }];
 			}
-			const rows = dashData.reels.filter((r) =>
-				r.platform === platform && (platform === 'tiktok' ? onTikTokAccount(r, account) : r.account === account.account_id)
-			);
+			// Counted from every read there is: none until all of them are in.
+			const rows = dashData.whole(ids)
+				? dashData.reels.filter((r) =>
+						r.platform === platform && (platform === 'tiktok' ? onTikTokAccount(r, account) : r.account === account.account_id)
+					)
+				: [];
 			const months = monthsFromReads(rows, now, Infinity);
 			const part = partFromReads(rows, lastRead(platform, account, rows));
 			const { first, firstWhole } = readSince(rows);

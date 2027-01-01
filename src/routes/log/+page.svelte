@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { brands } from '$lib/stores/brands.svelte';
 	import { base } from '$app/paths';
-	import { listLog, deviceName, listWorkerLog, subscribeWorkerLog } from '$lib/log';
+	import { deviceName, readLog, readWorkerLog, subscribeWorkerLog } from '$lib/log';
 	import { loadUploadTimes } from '$lib/repo';
 	import { isUploadRow, uploadRowTimings, type PostTiming } from '$lib/uploadrecord';
 	import TimingChip from '$lib/components/TimingChip.svelte';
 	import { toneOf, depthOf } from '$lib/workerlog';
 	import { actionWords, wordKey } from '$lib/logwords';
 	import { CHANGES } from '$lib/changelog';
+	import { joinNewest } from '$lib/newest';
 	import { isOld, keepLarge, keptLarge } from '$lib/pagecache';
 	import OutdatedTab from '$lib/components/OutdatedTab.svelte';
 	import type { LogCategory, LogEntry, WorkerLine } from '$lib/types';
@@ -32,11 +33,11 @@
 	/** Lines kept in memory while the page is open and realtime keeps adding. */
 	const WORKER_MAX = 3000;
 
-	let entries = $state<LogEntry[]>([]);
+	let entries = $state.raw<LogEntry[]>([]);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
-	let workerLines = $state<WorkerLine[]>([]);
+	let workerLines = $state.raw<WorkerLine[]>([]);
 	let workerError = $state<string | null>(null);
 
 	let category = $state<Tab>('all');
@@ -60,30 +61,63 @@
 		readAt = kept.at;
 	}
 
+	/** The newest lines kept in the page; older ones are dropped as new ones come. */
+	const ENTRIES_MAX = 400;
+	/** The worker prunes its own after so long, and so a kept one goes too. */
+	const WORKER_DAYS = 14;
+	/** Lines that were not there on the last visit: they light up as they come in (app.css). */
+	let arrived = $state.raw(new Set<string>());
+
+	// Newest first, and only down to the first line already held.
 	async function load() {
 		const at = Date.now();
 		loading = true;
 		error = null;
 		workerError = null;
+		await restoring;
+		const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+		const mark = (rows: { id: string }[], held: unknown[]) => {
+			if (held.length) arrived = new Set([...arrived, ...rows.map((row) => row.id)]);
+		};
+		const heldEntries = entries;
+		const since = new Date(at - WORKER_DAYS * 24 * 3_600_000).toISOString().replace('T', ' ');
+		const heldLines = workerLines.filter((line) => line.created >= since);
 		// Separate, so a PocketBase without worker_log yet still shows the log.
-		const [actions, worker] = await Promise.allSettled([listLog(), listWorkerLog()]);
+		const [actions, worker] = await Promise.allSettled([
+			(async () => {
+				let read: LogEntry[] = [];
+				const met = await readLog(new Set(heldEntries.map((e) => e.id)), (rows) => {
+					read = [...read, ...rows];
+					mark(rows, heldEntries);
+					entries = joinNewest(read, heldEntries, ENTRIES_MAX);
+				});
+				// Nothing held was met: there is a gap before it, so it goes.
+				if (!met) entries = read;
+			})(),
+			(async () => {
+				let read: WorkerLine[] = [];
+				const met = await readWorkerLog(new Set(heldLines.map((l) => l.id)), (rows) => {
+					read = [...read, ...rows];
+					mark(rows, heldLines);
+					workerLines = joinNewest(read, workerLines, WORKER_MAX);
+				});
+				if (!met) workerLines = joinNewest(read, workerLines.filter((l) => !heldLines.includes(l)), WORKER_MAX);
+			})()
+		]);
+		if (actions.status === 'rejected') error = message(actions.reason);
+		if (worker.status === 'rejected') workerError = message(worker.reason);
 		if (actions.status === 'fulfilled') {
-			entries = actions.value;
-			void loadTimings(actions.value);
-		} else error = actions.reason instanceof Error ? actions.reason.message : String(actions.reason);
-		if (worker.status === 'fulfilled') workerLines = worker.value;
-		else
-			workerError = worker.reason instanceof Error ? worker.reason.message : String(worker.reason);
-		if (actions.status === 'fulfilled') {
+			void loadTimings(entries);
 			fresh = true;
 			readAt = at;
-			void keepLarge(CACHE_KEY, { entries: actions.value, workerLines: worker.status === 'fulfilled' ? worker.value : [] }, at);
+			void keepLarge(CACHE_KEY, { entries, workerLines }, at);
 		}
 		loading = false;
 	}
 
+	let restoring: Promise<void> = Promise.resolve();
 	$effect(() => {
-		void restore();
+		restoring = restore();
 		void load();
 	});
 
@@ -316,7 +350,7 @@
 						<h2>{day.label}</h2>
 						<ol class="console">
 							{#each day.rows as line (line.id)}
-								<li class={toneOf(line.message)} style:--depth={depthOf(line.message)}>
+								<li class={toneOf(line.message)} class:lit={arrived.has(line.id)} style:--depth={depthOf(line.message)}>
 									<span class="time">{timeOf(line)}</span>
 									<span class="msg">{line.message.trimStart()}</span>
 								</li>
@@ -378,7 +412,7 @@
 					<h2>{day.label}</h2>
 					<ul>
 						{#each day.rows as entry (entry.id)}
-							<li>
+							<li class:lit={arrived.has(entry.id)}>
 								<span class="stamp">
 									<span class="date">{dateOf(entry)}</span>
 									<span class="time">{timeOf(entry)}</span>
@@ -429,6 +463,11 @@
 </div>
 
 <style>
+	/* New since the last visit (app.css). */
+	.lit {
+		animation: var(--glow-font), var(--glow-back);
+	}
+
 	.page {
 		max-width: 1180px;
 		margin: 0 auto;

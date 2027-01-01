@@ -5,6 +5,7 @@
 	import PlatformIcon from '$lib/components/PlatformIcon.svelte';
 	import Checkbox from '$lib/components/Checkbox.svelte';
 	import OptionEditor from '$lib/components/OptionEditor.svelte';
+	import LoadingSettings from '$lib/components/LoadingSettings.svelte';
 	import TimeZoneList from '$lib/components/TimeZoneList.svelte';
 	import FilterEditor from '$lib/components/FilterEditor.svelte';
 	import GeneralSettings from '$lib/components/GeneralSettings.svelte';
@@ -527,6 +528,8 @@
 							</p>
 
 							<TimeZoneList />
+
+							<LoadingSettings />
 						</div>
 					{:else if active === 'dashboard'}
 						<header class="panelhead">

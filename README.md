@@ -789,8 +789,11 @@ on the one before and red where it fell, the stronger the bigger the change;
   The ring around it fills with the day's YouTube units; it turns yellow once
   only a press reads YouTube, and red, without a press, once nothing does until
   the quota resets.
+- **The newest days come first.** Each day shows as soon as it is read; totals,
+  the boxes on top and *vs usual* follow once everything they count is in.
 - **It opens on the numbers of your last visit** in this browser while it reads
-  fresh ones. Numbers older than five minutes are dimmed, and a tab at the top
+  fresh ones. Numbers older than five minutes are dimmed until their day is
+  read again, then light up for a moment. A tab at the top
   edge says how old they are; it turns green for
   a moment once they are updated, and red when they could not be.
 - **The status icon** (ⓘ, top right): green when all is well, yellow when a
@@ -915,7 +918,8 @@ with its project beside the date. Behind a platform's name a green $ says the
 post is marked as paid for and, for a brand with trial reels, a blue hourglass that
 the reel is a trial; a grey one says it is not. The last line names the format it tests,
 *Standard* for none. Like Stats it opens on what
-your last visit showed while it reads the schedule afresh; *Edit* waits for that.
+your last visit showed while it reads the schedule afresh, the days on screen first;
+*Edit* waits until all of it is read.
 It opens read-only: press *Edit* twice within two seconds, then drag an icon
 to move that platform's post, or a box's grip (its left edge; none on an upload that is
 already out) to move the whole upload, to another day or hour at least 5 minutes ahead (15 for Facebook) — until 2 minutes before it
@@ -1045,8 +1049,10 @@ open the list over the page.
   order in the preview, or move them one place at a time below it, and untick
   any you do not want. The thumbnail and the title always lead.
 - *Other:* YouTube's official branding, whether the *To finish* Indicator
-  shows (each of its states is drawn there with what it means), and extra time
-  zones for the calendar.
+  shows (each of its states is drawn there with what it means), extra time
+  zones for the calendar, and *Loading*: whether fresh numbers light up, how
+  strongly and what of them (font, background or both), and which brands are
+  kept ready in the background, dragged into the order they are read in.
 - *Profiles:* *Switch* puts this browser on another profile. *Copy to me*
   replaces your profile's settings with another's; *Delete* removes a profile,
   whose browsers are then asked for one again. Copy and Delete take three

@@ -5,6 +5,7 @@
 	import { general } from '$lib/stores/general.svelte';
 	import { calendarZone } from '$lib/stores/calendarzone.svelte';
 	import { clock, zoneTime } from '$lib/timezones';
+	import type { Look } from '$lib/newest';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import {
 		isoDate,
@@ -48,6 +49,7 @@
 		lead = 0,
 		groupOf,
 		past,
+		lookOf,
 		groupTip,
 		groupLabel,
 		spanOf,
@@ -85,6 +87,8 @@
 		 * on the box, since the platforms' marks may not be greyed.
 		 */
 		past?: (item: T) => boolean;
+		/** With `groupOf`, whether a box stands back as the last visit's, or has just been read again (newest.ts). */
+		lookOf?: (item: T) => Look;
 		/** With `groupOf`, what hovering a box opens: given the box's items. */
 		groupTip?: Snippet<[T[]]>;
 		/**
@@ -1110,6 +1114,7 @@
 {#snippet bundleBox(bundle: { key: string; items: T[]; done: boolean }, iso: string)}
 								{@const label = groupOf && groupLabel ? groupLabel(bundle.items).trim() : ''}
 								{@const spanKey = spanKeyOf(bundle.items, iso)}
+								{@const look = lookOf?.(bundle.items[0]) ?? ''}
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
 								<div
 									class="bundle"
@@ -1118,6 +1123,8 @@
 									data-span={spanKey || undefined}
 									class:labelled={Boolean(label)}
 									class:done={bundle.done}
+									class:old={look === 'old'}
+									class:lit={look === 'lit'}
 									onmouseenter={groupTip ? (e) => openTip(e, bundle.items) : undefined}
 									onmouseleave={groupTip ? closeTip : undefined}
 									oncontextmenu={oncontext && groupOf ? (e) => context(e, bundle.items) : undefined}
@@ -1817,6 +1824,25 @@
 		line-height: 9px;
 		font-weight: 560;
 		color: var(--text-dim);
+	}
+
+	/* From the last visit: the name and the box stand back, never the platforms'
+	   marks. Read again, they light up and cool down (app.css). */
+	.bundle.boxed.old {
+		border-color: color-mix(in srgb, var(--border-strong) 40%, transparent);
+		background: transparent;
+	}
+
+	.bundle.old .bundlelabel {
+		opacity: 0.45;
+	}
+
+	.bundle.boxed.lit {
+		animation: var(--glow-back);
+	}
+
+	.bundle.lit .bundlelabel {
+		animation: var(--glow-font);
 	}
 
 	.bundle.done .bundlelabel {

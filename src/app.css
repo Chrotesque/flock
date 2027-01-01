@@ -43,6 +43,12 @@
 	--font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 	--mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, monospace;
 
+	/* How a number lights up when a fresh one took an old one's place, as set
+	   under Settings → Other → Loading (loading.ts; the layout fills these in). */
+	--glow-strength: 0.6;
+	--glow-font: none;
+	--glow-back: none;
+
 	--nav-w: 232px;
 	/* How high the bar along the bottom of a phone is (PhoneBar.svelte); what is
 	   pinned to the bottom of the screen stays that much clear of it. */
@@ -52,6 +58,30 @@
 @media (max-width: 640px) {
 	:root {
 		--phone-bar: calc(55px + env(safe-area-inset-bottom));
+	}
+}
+
+/* From bright to whatever the number looks like by itself: no last step, so it
+   ends in its own colours. Never on a platform's mark. */
+@keyframes glow-font {
+	0%,
+	12% {
+		color: #fff;
+		text-shadow: 0 0 calc(var(--glow-strength) * 16px) rgba(255, 143, 194, var(--glow-strength));
+	}
+}
+
+@keyframes glow-back {
+	0%,
+	12% {
+		background-color: rgba(255, 77, 158, calc(var(--glow-strength) * 0.45));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--glow-font: none !important;
+		--glow-back: none !important;
 	}
 }
 

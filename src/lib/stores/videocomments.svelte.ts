@@ -1,5 +1,5 @@
 import { pb } from '../pb';
-import { setSetting } from '../repo';
+import { readSetting, setSetting } from '../repo';
 import { keepSmall, keptSmall } from '../pagecache';
 import { deviceName, logAction } from '../log';
 import { commentOf, commentsByPost, readComments, withComment, type VideoComment } from '../videocomments';
@@ -8,8 +8,7 @@ const KEY = 'video_comments';
 
 /** The stored comments. Throws when they cannot be read, so a write never replaces them with less. */
 async function readStored(): Promise<VideoComment[]> {
-	const page = await pb.collection('app_settings').getList(1, 1, { filter: `key="${KEY}"` });
-	return readComments(page.items[0]?.value);
+	return readComments(await readSetting(KEY));
 }
 
 /** The Dashboard's comments (videocomments.ts), shared by every profile and live. */

@@ -64,6 +64,9 @@ export function keptSmall<T>(key: string): T | null {
 const DB = 'flock-cache';
 const STORE = 'pages';
 
+/** A browser that has not handed out its database by then is not waited for: the page reads everything afresh. */
+const OPEN_WITHIN_MS = 1500;
+
 let opening: Promise<IDBDatabase> | null = null;
 
 function database(): Promise<IDBDatabase> {
@@ -72,6 +75,7 @@ function database(): Promise<IDBDatabase> {
 		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error);
+		setTimeout(() => reject(new Error('The browser did not open its database.')), OPEN_WITHIN_MS);
 	});
 	return opening;
 }
@@ -95,6 +99,16 @@ export async function keptLarge<T>(key: string): Promise<Kept<T> | null> {
 		});
 	} catch {
 		return null;
+	}
+}
+
+/** Takes a kept page away. */
+export async function dropLarge(key: string): Promise<void> {
+	try {
+		const db = await database();
+		db.transaction(STORE, 'readwrite').objectStore(STORE).delete(key);
+	} catch {
+		// Nothing was kept then.
 	}
 }
 

@@ -45,6 +45,7 @@
 		now,
 		leftward = false,
 		sample = false,
+		waiting = false,
 		head
 	}: {
 		box: StatBox;
@@ -53,6 +54,8 @@
 		now: Date;
 		leftward?: boolean;
 		sample?: boolean;
+		/** Not every video is in yet: three dots rather than a count of some. */
+		waiting?: boolean;
 		head?: Snippet;
 	} = $props();
 
@@ -66,7 +69,7 @@
 	const filter = $derived(boxFilter(box, now));
 	const key = $derived(boxPeriod(box));
 	const ranged = $derived(box.timeframe.kind !== 'period');
-	const counted = $derived(sample ? [] : boxReleases(releases, filter));
+	const counted = $derived(sample || waiting ? [] : boxReleases(releases, filter));
 	const total = $derived(box.how === 'total' ? statsOfPeriod(counted, filter, key, now, followers) : null);
 	const average = $derived(
 		box.how === 'video'
@@ -375,7 +378,7 @@
 
 	const cells = $derived(
 		box.metrics.map((m): Cell => {
-			if (sample) return { metric: m, big: '—', faint: true, accent: false, unit: METRIC_LABELS[m], heads: [], note: '', lines: [] };
+			if (sample || waiting) return { metric: m, big: waiting ? '…' : '—', faint: true, accent: false, unit: METRIC_LABELS[m], heads: [], note: '', lines: [] };
 			if (RATE_METRICS.includes(m)) return rateCell(m);
 			if (total) return totalCell(m, total);
 			return averageCell(m, average!);
@@ -391,9 +394,9 @@
 	</div>
 	<div class="trio">
 		{#each cells as cell (cell.metric)}
-			{#if sample || (cell.heads.length === 0 && !cell.note)}
+			{#if sample || waiting || (cell.heads.length === 0 && !cell.note)}
 				<div>
-					<span class="bignum" class:accent={cell.accent && !sample} class:faint={cell.faint}>{cell.big}</span>
+					<span class="bignum" class:accent={cell.accent} class:faint={cell.faint}>{cell.big}</span>
 					<span class="unit">{cell.unit}</span>
 				</div>
 			{:else}

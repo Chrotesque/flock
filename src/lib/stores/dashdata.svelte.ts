@@ -1,18 +1,26 @@
 import {
+	DASH_TARGET_FIELDS,
 	getSetting,
 	getStatsStatus,
-	loadDashboardReels,
-	loadDashboardVideos,
-	loadDashTargets,
 	loadFollowerStates,
+	DASH_REEL_FIELDS,
+	toDashboardReel,
+	toDashboardVideo,
+	toDashTarget,
+	VIDEO_FIELDS,
 	type DashboardReel,
 	type DashboardVideo
 } from '../repo';
 import { keepLarge, keptLarge } from '../pagecache';
+import { ownReel, ownVideo, reelFilter, uploadFilter, videoFilter, type BrandAccounts } from '../brandfilters';
 import type { DashTarget } from '../dashboard';
+import type { Look } from '../newest';
 import type { StatsStatus } from '../types';
 import type { FollowerState } from '../followers';
 import type { ReadRun } from '../hourviews';
+import { accounts } from './accounts.svelte';
+import { brands } from './brands.svelte';
+import { NewestFirst } from './newest.svelte';
 import { storageUsage } from './storageusage.svelte';
 
 /** The Instagram stats pass's heartbeat (worker/igstats.mjs). */
@@ -49,24 +57,10 @@ export interface TtStatsStatus {
 	>;
 }
 
-/**
- * What the dashboard reads, kept between openings and, in this browser,
- * between visits (pagecache.ts): it opens on the last numbers at once and
- * reads fresh ones straight away (Dashboard.svelte, which also keeps them
- * current through realtime while open, and says how old they are until
- * then). Nothing is read while it is closed.
- *
- * Every field is replaced whole, never changed in place, so none is a deep
- * proxy: the samples run to megabytes, and the cache takes them as they are.
- */
-const CACHE_KEY = 'dashboard';
-/** An open page puts its numbers away this often, and whenever it is left. */
-const KEEP_EVERY_MS = 10 * 60_000;
+type Target = DashTarget & { brand: string };
 
-interface DashSnapshot {
-	videos: DashboardVideo[];
-	reels: DashboardReel[];
-	targets: (DashTarget & { brand: string })[];
+/** What is not any one brand's: the passes' heartbeats and the accounts' follower records. */
+interface Rest {
 	status: StatsStatus | null;
 	igStatus: IgStatsStatus | null;
 	fbStatus: FbStatsStatus | null;
@@ -74,109 +68,140 @@ interface DashSnapshot {
 	followers: FollowerState[];
 }
 
+const REST_KEY = 'numbers-rest';
+/** Realtime keeps these current; they are read again only after so long. */
+const REST_EVERY_MS = 60_000;
+/** An upload's slot can be this long before its video came out: a slow transfer, a retry. */
+const UPLOAD_LEAD_MS = 24 * 3_600_000;
+
+function accountsOf(brand: string): BrandAccounts {
+	return {
+		youtube: accounts.forBrand('youtube', brand),
+		instagram: accounts.forBrand('instagram', brand),
+		facebook: accounts.forBrand('facebook', brand),
+		tiktok: accounts.forBrand('tiktok', brand)
+	};
+}
+
+/**
+ * The numbers: every brand's videos, reels and uploads, for Stats, the
+ * Dashboard and whatever else counts them. Read newest first and kept
+ * between visits by stores/newest.svelte.ts; a page says which brands it
+ * shows with `want` and keeps them current through realtime while it is open.
+ */
 class DashData {
-	videos = $state.raw<DashboardVideo[]>([]);
-	reels = $state.raw<DashboardReel[]>([]);
-	targets = $state.raw<(DashTarget & { brand: string })[]>([]);
+	#source = new NewestFirst('numbers', () => this.#readRest(), ['dashboard', 'calendar', 'jestr-partner', 'jestr-flock']);
+	#videos = this.#source.stream<DashboardVideo>({
+		name: 'videos',
+		collection: 'video_stats',
+		fields: VIDEO_FIELDS,
+		sort: 'published_at',
+		filter: (brand) => videoFilter(accountsOf(brand), brands.multiple),
+		belongs: (row, brand) => ownVideo(row, accountsOf(brand), brands.multiple),
+		map: (raw) => toDashboardVideo(raw as Parameters<typeof toDashboardVideo>[0])
+	});
+	#reels = this.#source.stream<DashboardReel>({
+		name: 'reels',
+		collection: 'post_stats',
+		fields: DASH_REEL_FIELDS,
+		sort: 'published_at',
+		filter: (brand) => reelFilter(accountsOf(brand), brands.multiple),
+		belongs: (row, brand) => ownReel(row, accountsOf(brand), brands.multiple),
+		map: toDashboardReel
+	});
+	#targets = this.#source.stream<Target>({
+		name: 'targets',
+		collection: 'upload_targets',
+		fields: DASH_TARGET_FIELDS,
+		expand: 'job',
+		sort: 'scheduled_at',
+		lead: UPLOAD_LEAD_MS,
+		filter: (brand) => uploadFilter(brand, brands.multiple),
+		belongs: (row, brand) => !brands.multiple || row.brand === brand,
+		// A project renamed or an upload moved changes the job alone.
+		changed: (since) => `updated >= '${since}' || job.updated >= '${since}'`,
+		changes: ['upload_targets', 'upload_jobs'],
+		map: (raw) => toDashTarget(raw as Parameters<typeof toDashTarget>[0])
+	});
+
 	status = $state.raw<StatsStatus | null>(null);
 	igStatus = $state.raw<IgStatsStatus | null>(null);
 	fbStatus = $state.raw<FbStatsStatus | null>(null);
 	ttStatus = $state.raw<TtStatsStatus | null>(null);
 	/** Every account's follower record (followers.ts). */
 	followers = $state.raw<FollowerState[]>([]);
-	/** There are numbers to show, fresh or from the last visit. */
-	loaded = $state(false);
-	/** When what is shown was read, in ms; 0 with nothing yet. */
-	readAt = $state(0);
-	loading = $state(false);
-	error = $state('');
+	#restAt = 0;
 
-	#running: Promise<void> | null = null;
-	#restoring: Promise<void> | null = null;
-	#keptAt = 0;
+	get videos(): DashboardVideo[] {
+		return this.#videos.list;
+	}
+	get reels(): DashboardReel[] {
+		return this.#reels.list;
+	}
+	get targets(): Target[] {
+		return this.#targets.list;
+	}
+	get loading(): boolean {
+		return this.#source.loading;
+	}
+	get error(): string {
+		return this.#source.error;
+	}
 
-	/** One read at a time; asking again meanwhile waits for the one running. */
+	/** The brands a page shows, `[]` when it leaves; `since`: how far back it needs them before the older rows. */
+	want(page: string, ids: string[], since?: number): Promise<void> {
+		return this.#source.want(page, ids, { since });
+	}
 	refresh(): Promise<void> {
-		this.#restoring ??= this.#restore();
-		this.#running ??= this.#read().finally(() => (this.#running = null));
-		return this.#running;
+		return this.#source.refresh();
+	}
+	/** From here on every one of the brands' days is in; before it a day may have gaps. */
+	edge = (ids: string[]): number => this.#source.edge(ids);
+	/** Whether everything from `at` on is in. */
+	reached = (ids: string[], at: number): boolean => this.#source.reached(ids, at);
+	whole = (ids: string[]): boolean => this.#source.whole(ids);
+	current = (ids: string[]): boolean => this.#source.current(ids);
+	look = (brand: string, at: number, now: number): Look => this.#source.look(brand, at, now);
+	lookBack = (ids: string[], at: number, now: number): Look => this.#source.lookBack(ids, at, now);
+	outdated = (ids: string[], now: number): boolean => this.#source.outdated(ids, now);
+	readAt = (ids: string[]): number => this.#source.readAt(ids);
+
+	/** Puts the numbers away for the next visit. */
+	keep() {
+		this.#source.keep();
+		if (this.#restAt === 0) return;
+		const { status, igStatus, fbStatus, ttStatus, followers } = this;
+		void keepLarge(REST_KEY, { status, igStatus, fbStatus, ttStatus, followers } satisfies Rest, this.#restAt);
 	}
 
-	/** The last visit's numbers, unless the read was quicker. */
-	async #restore() {
-		const kept = await keptLarge<DashSnapshot>(CACHE_KEY);
-		if (!kept || this.readAt > 0) return;
-		this.#show(kept.value, kept.at);
-		this.#keptAt = kept.at;
-	}
-
-	#show(s: DashSnapshot, at: number) {
-		this.videos = s.videos;
-		this.reels = s.reels;
-		this.targets = s.targets;
-		this.status = s.status;
-		this.igStatus = s.igStatus;
-		this.fbStatus = s.fbStatus;
-		this.ttStatus = s.ttStatus;
-		this.followers = s.followers;
-		this.readAt = at;
-		this.loaded = true;
-	}
-
-	/** Puts the numbers away for the next visit, when they are newer than those kept by `every`. */
-	keep(every = 0) {
-		if (!this.readAt || this.readAt - this.#keptAt <= every) return;
-		this.#keptAt = this.readAt;
-		const { videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers } = this;
-		void keepLarge(CACHE_KEY, { videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers } satisfies DashSnapshot, this.readAt);
-	}
-
-	async #read() {
-		const at = Date.now();
-		this.loading = true;
-		try {
-			const [videos, reels, targets, status, igStatus, fbStatus, ttStatus, followers] = await Promise.all([
-				loadDashboardVideos(),
-				loadDashboardReels(),
-				loadDashTargets(),
-				getStatsStatus().catch(() => null),
-				getSetting<IgStatsStatus | null>('instagram_stats_status', null).catch(() => null),
-				getSetting<FbStatsStatus | null>('facebook_stats_status', null).catch(() => null),
-				getSetting<TtStatsStatus | null>('tiktok_stats_status', null).catch(() => null),
-				loadFollowerStates(),
-				storageUsage.load()
-			]);
-			// All but the videos and the uploads answer a failed read with nothing: what is held stays then.
-			this.#show(
-				{
-					videos,
-					reels: reels.length ? reels : this.reels,
-					targets,
-					status: status ?? this.status,
-					igStatus: igStatus ?? this.igStatus,
-					fbStatus: fbStatus ?? this.fbStatus,
-					ttStatus: ttStatus ?? this.ttStatus,
-					followers: followers.length ? followers : this.followers
-				},
-				at
-			);
-			this.keep(KEEP_EVERY_MS);
-			this.error = '';
-		} catch (err) {
-			this.error = err instanceof Error ? err.message : String(err);
-		} finally {
-			this.loaded = true;
-			this.loading = false;
+	async #readRest() {
+		if (this.#restAt === 0) {
+			const kept = await keptLarge<Rest>(REST_KEY);
+			if (kept && this.#restAt === 0) Object.assign(this, kept.value);
 		}
+		if (Date.now() - this.#restAt < REST_EVERY_MS) return;
+		const at = Date.now();
+		// Each answers a failed read with nothing: what is held stays then.
+		const followers = loadFollowerStates().then((rows) => void (this.followers = rows.length ? rows : this.followers));
+		void Promise.all([
+			getStatsStatus().then((s) => void (this.status = s ?? this.status), () => {}),
+			getSetting<IgStatsStatus | null>('instagram_stats_status', null).then((s) => void (this.igStatus = s ?? this.igStatus)),
+			getSetting<FbStatsStatus | null>('facebook_stats_status', null).then((s) => void (this.fbStatus = s ?? this.fbStatus)),
+			getSetting<TtStatsStatus | null>('tiktok_stats_status', null).then((s) => void (this.ttStatus = s ?? this.ttStatus)),
+			storageUsage.load(),
+			followers
+		]).then(() => (this.#restAt = at));
+		// Every row shows its followers; how the last reads went can come after.
+		await followers;
 	}
 
-	/** A row realtime sent: replaced in place, added when new, dropped when deleted. */
-	putVideo(video: DashboardVideo, action: string) {
-		this.videos = upsert(this.videos, video, action);
+	/** A record realtime sent: replaced in place, added when new, dropped when deleted. */
+	putVideo(record: unknown, action: string) {
+		this.#source.put('videos', record as Record<string, unknown>, action);
 	}
 
-	putReel(reel: DashboardReel, action: string) {
-		this.reels = upsert(this.reels, reel, action);
+	putReel(record: unknown, action: string) {
+		this.#source.put('reels', record as Record<string, unknown>, action);
 	}
 
 	/** An account's follower record as realtime sent it, in place of the one held. */
@@ -187,14 +212,15 @@ class DashData {
 			: [...this.followers, state];
 	}
 
-	async refreshTargets() {
-		this.targets = await loadDashTargets().catch(() => this.targets);
+	/** An upload's project as just renamed here, until it is read again. */
+	renameProject(job: string, product: string) {
+		this.#source.patch(this.#targets, (t) => (t.job === job ? { ...t, product } : t));
 	}
-}
 
-function upsert<T extends { id: string }>(list: T[], row: T, action: string): T[] {
-	if (action === 'delete') return list.filter((x) => x.id !== row.id);
-	return list.some((x) => x.id === row.id) ? list.map((x) => (x.id === row.id ? row : x)) : [...list, row];
+	/** Uploads were made, changed or deleted. */
+	refreshTargets(): Promise<void> {
+		return this.#source.changed('targets');
+	}
 }
 
 export const dashData = new DashData();

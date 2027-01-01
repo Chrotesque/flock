@@ -7,6 +7,7 @@ import { attention } from './attention.svelte';
 import { brands } from './brands.svelte';
 import { general } from './general.svelte';
 import { hiddenVideos } from './hiddenvideos.svelte';
+import { quiet } from './newest.svelte';
 
 /** Every five minutes: a submission crosses its bar over hours, not seconds. */
 const POLL_MS = 5 * 60_000;
@@ -58,7 +59,8 @@ class Celebrations {
 			.load()
 			.catch(() => {})
 			.finally(() => (this.#hiddenRead = true));
-		void this.refresh();
+		// Not before the page that was opened has what it shows.
+		void quiet().then(() => this.refresh());
 		const timer = setInterval(() => void this.refresh(), POLL_MS);
 		const onFocus = () => void this.refresh();
 		window.addEventListener('focus', onFocus);
@@ -72,11 +74,8 @@ class Celebrations {
 		if (!CELEBRATING || this.#busy) return;
 		this.#busy = true;
 		try {
-			const [videos, reels, targets] = await Promise.all([
-				loadDashboardVideos({ history: false }),
-				loadDashboardReels({ history: false }),
-				loadDashTargets(new Date(Date.now() - WINDOW_MS))
-			]);
+			const since = new Date(Date.now() - WINDOW_MS);
+			const [videos, reels, targets] = await Promise.all([loadDashboardVideos(since), loadDashboardReels(since), loadDashTargets(since)]);
 			this.#rows = { videos, reels, targets };
 			this.#now = Date.now();
 		} catch {

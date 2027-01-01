@@ -11,7 +11,7 @@
 	import { gonePosts } from '$lib/stores/goneposts.svelte';
 	import { goneByLink } from '$lib/goneposts';
 	import PostActionsMenu from '$lib/components/PostActionsMenu.svelte';
-	import { actOnPosts, listTargets, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
+	import { actOnPosts, rescheduleTargets, subscribeTargets, toInstant } from '$lib/repo';
 	import { readRequest, type PostAction } from '$lib/postactions';
 	import { uploadEdit } from '$lib/stores/uploadedit.svelte';
 	import { goto } from '$app/navigation';
@@ -23,7 +23,8 @@
 	import { addDays, dayStart, isoDate, makeTime, minuteOf } from '$lib/format';
 	import DeviceGate from '$lib/components/DeviceGate.svelte';
 	import OutdatedTab from '$lib/components/OutdatedTab.svelte';
-	import { isOld, keepLarge, keptLarge } from '$lib/pagecache';
+	import { posts, type PostRow } from '$lib/stores/posts.svelte';
+	import { untrack } from 'svelte';
 	import { brands } from '$lib/stores/brands.svelte';
 	import { DaysShown } from '$lib/stores/daysshown.svelte';
 	import type { PlatformId, UploadTarget } from '$lib/types';
@@ -109,21 +110,31 @@
 	const days = new DaysShown('flock.calendar.days');
 	let weekStart = $state(addDays(dayStart(new Date()), -LEAD));
 	let entries = $state<Entry[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
 
-	/* ---- the last visit's schedule (pagecache.ts) ----
+	/* ---- the schedule as it is read (stores/posts.svelte.ts) ----
 	 *
-	 * Shown at once while the fresh one is read. Only to look at: a post may
-	 * have moved or gone out since, so nothing can be edited until then.
+	 * The days on screen first, for the brands in view, then every other week.
+	 * What is held from the last visit shows at once, but only to look at: a
+	 * post may have moved or gone out since, and an upload may have others
+	 * outside these days, so nothing can be edited until all of it was read.
 	 */
-	const CACHE_KEY = 'calendar';
-	/** When what is shown was read, in ms; 0 with nothing yet. */
-	let readAt = $state(0);
-	/** The schedule was read since the page opened; from then on it is followed live. */
-	let fresh = $state(false);
+	const shownBrands = $derived(brands.all ? posts.everyBrand : brands.picked);
+	const opening: [number, number] = untrack(() => [weekStart.getTime(), addDays(weekStart, days.shown).getTime()]);
+	$effect(() => void posts.want('calendar', shownBrands, opening));
+	$effect(() => () => {
+		posts.keep();
+		void posts.want('calendar', []);
+	});
 	let now = $state(Date.now());
-	const outdated = $derived(!fresh && isOld(readAt, now));
+	const loading = $derived(posts.loading);
+	const error = $derived(posts.error || null);
+	/** The days it opens on are there. */
+	const visible = $derived(posts.covered(shownBrands, ...opening));
+	/** All of it was read since the page opened; from then on it is followed live. */
+	const fresh = $derived(posts.current(shownBrands));
+	const readAt = $derived(posts.readAt(shownBrands));
+	const outdated = $derived(posts.outdated(shownBrands, now));
+	const load = () => posts.changed();
 
 	$effect(() => {
 		const clock = setInterval(() => (now = Date.now()), 15_000);
@@ -304,34 +315,7 @@
 		return moveError ? `Not saved: ${moveError}` : (refused ?? '');
 	}
 
-	/** What toEntry reads, and so what is kept for the next visit. */
-	type Kept = Pick<
-		UploadTarget,
-		| 'id' | 'job' | 'platform' | 'title' | 'description' | 'status' | 'scheduled_at' | 'handle' | 'request'
-		| 'remote_url' | 'brand' | 'brand_name' | 'product' | 'submission' | 'options' | 'error' | 'format_test'
-	>;
-
-	const toKept = (t: UploadTarget): Kept => ({
-		id: t.id,
-		job: t.job,
-		platform: t.platform,
-		title: t.title,
-		description: t.description,
-		status: t.status,
-		scheduled_at: t.scheduled_at,
-		handle: t.handle,
-		request: t.request,
-		remote_url: t.remote_url,
-		brand: t.brand,
-		brand_name: t.brand_name,
-		product: t.product,
-		submission: t.submission,
-		options: markOptions(t.options) as UploadTarget['options'],
-		error: t.error,
-		format_test: t.format_test
-	});
-
-	function toEntry(target: Kept, now: number): Entry | null {
+	function toEntry(target: PostRow, now: number): Entry | null {
 		if (!isPlatformId(target.platform)) return null;
 		const at = new Date(target.scheduled_at);
 		if (Number.isNaN(at.getTime())) return null;
@@ -365,42 +349,12 @@
 		};
 	}
 
-	function show(targets: Kept[], at: number) {
-		// In the registry's order, so an upload's icons always line up the same way.
-		entries = targets
+	// In the registry's order, so an upload's icons always line up the same way.
+	$effect(() => {
+		entries = posts.list
 			.map((target) => toEntry(target, Date.now()))
 			.filter((entry): entry is Entry => entry !== null)
 			.sort((a, b) => PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform));
-		readAt = at;
-	}
-
-	/** The last visit's schedule, unless the read was quicker. */
-	async function restore() {
-		const kept = await keptLarge<Kept[]>(CACHE_KEY);
-		if (!kept || fresh) return;
-		show(kept.value, kept.at);
-	}
-
-	async function load() {
-		const at = Date.now();
-		loading = true;
-		error = null;
-		try {
-			const [listed] = await Promise.all([listTargets(), projectPlaces.load().catch(() => {})]);
-			const targets = listed.map(toKept);
-			fresh = true;
-			show(targets, at);
-			void keepLarge(CACHE_KEY, targets, at);
-		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
-		} finally {
-			loading = false;
-		}
-	}
-
-	$effect(() => {
-		void restore();
-		void load();
 	});
 
 	// Posts gone from their platforms (goneposts.ts): "deleted" in the hover card.
@@ -542,7 +496,7 @@
 				<button class="btn sm" onclick={load} disabled={loading}>Try again</button>
 			</p>
 		{/if}
-		{#if !readAt}
+		{#if !visible}
 			{#if !error}<p class="banner">Loading…</p>{/if}
 		{:else if phone.current}
 			<PhoneCalendar
@@ -576,6 +530,7 @@
 				groupOf={(entry) => entry.submission || entry.job}
 				spanOf={(entry) => entry.submission}
 				past={(entry) => entry.past}
+				lookOf={(entry) => posts.look(brands.multiple ? entry.brand : brands.currentId, Date.parse(entry.scheduled_at), now)}
 				groupTip={uploadTip}
 				groupLabel={showsNames ? (items) => productLabel(items[0]?.product ?? '') : undefined}
 				card={cardFor}
@@ -589,7 +544,7 @@
 				oncontext={editing ? openMenu : undefined}
 			/>
 
-			{#if entries.length === 0}
+			{#if fresh && entries.length === 0}
 				<p class="banner empty">
 					Nothing scheduled yet. Confirm an upload and its releases appear here.
 				</p>

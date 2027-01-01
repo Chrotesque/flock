@@ -57,11 +57,14 @@
 		void statBoxes.load();
 		void users.load();
 		// The preview's numbers: the Dashboard's data, read once if it is not in yet.
-		if (!dashData.loaded) void dashData.refresh();
 		void accounts.load();
 		void hiddenVideos.load().catch(() => {});
 		void videoChanges.load();
-		return statBoxes.subscribe();
+		const stop = statBoxes.subscribe();
+		return () => {
+			stop();
+			void dashData.want('boxes', []);
+		};
 	});
 
 	/* The preview counts one brand's videos: the brand in view until another is
@@ -70,7 +73,8 @@
 	const previewBrand = $derived(
 		brands.list.some((b) => b.id === previewBrandId) ? previewBrandId : (brands.currentId || brands.list[0]?.id || '')
 	);
-	const previewReady = $derived(dashData.loaded && accounts.loaded);
+	$effect(() => void dashData.want('boxes', previewBrand ? [previewBrand] : []));
+	const previewReady = $derived(dashData.whole([previewBrand]) && accounts.loaded);
 	const preview = $derived(
 		previewReady
 			? brandSet(

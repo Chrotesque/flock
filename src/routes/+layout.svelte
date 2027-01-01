@@ -33,6 +33,7 @@
 	import { updateReload } from '$lib/stores/updatereload.svelte';
 	import PhoneBar from '$lib/components/PhoneBar.svelte';
 	import { changeLines } from '$lib/appupdate';
+	import { glowStyle } from '$lib/loading';
 	import { VERSION } from '$lib/version';
 
 	/** flock's public website (source in site/), where the brand at the foot of the rail leads. */
@@ -283,6 +284,15 @@
 		if (NEEDS_SERVER || isActive('/dashboard')) return;
 		const phoneStart = phone.current && navigation.type === 'enter' && !isActive('/connect') && !PHONE_PAGES.some(isActive) && !onPhonePage;
 		if (page.url.searchParams.has('dashboard') || phoneStart) void goto(`${base}/dashboard`, { replaceState: true });
+	});
+
+	// How a number lights up when a fresh one takes an old one's place (app.css).
+	$effect(() => {
+		const glow = glowStyle(general.value.freshGlow);
+		const root = document.documentElement.style;
+		root.setProperty('--glow-strength', glow.strength);
+		root.setProperty('--glow-font', glow.font);
+		root.setProperty('--glow-back', glow.back);
 	});
 
 	// Extensions run while switched on (Settings → Extensions).

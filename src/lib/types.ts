@@ -1,5 +1,6 @@
 import type { TimeZoneChoice } from './timezones';
 import type { DashColumn } from './dashcolumns';
+import type { CachedBrand, FreshGlow } from './loading';
 
 export type PlatformId = 'youtube' | 'instagram' | 'tiktok' | 'facebook';
 
@@ -317,6 +318,10 @@ export interface GeneralSettings {
 	formatTests: boolean;
 	/** Whether the Dashboard tints the videos of running format tests (the button's popup). */
 	showFormatTests: boolean;
+	/** How a number lights up when a fresh one takes an old one's place (loading.ts). */
+	freshGlow: FreshGlow;
+	/** The brands this browser keeps ready in the background, in order; one not listed comes last and is kept (loading.ts `cacheOrder`). */
+	cacheBrands: CachedBrand[];
 }
 
 export interface WatchFolder {
