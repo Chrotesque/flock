@@ -137,6 +137,10 @@ function submissionRow(sub: Pick<SubmissionNode, 'n' | 'release'>, peersOf: Peer
 	};
 }
 
+/** Whether a submission has a post up that is out. */
+export const isOut = (sub: SubmissionNode, now: number): boolean =>
+	sub.live && !sub.release.hidden && STAT_PLATFORMS.some((p) => postsOn(sub.release, p).some((post) => post.at <= now));
+
 /** Whether any of a project's posts went out since then. */
 export function outSince(node: ProjectNode, since: number, now: number): boolean {
 	return node.submissions.some(

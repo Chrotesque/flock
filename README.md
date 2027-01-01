@@ -728,7 +728,8 @@ when under and grey otherwise, and its mark is stacked for several posts. `2/3 s
 many of the project's submissions the numbers are of. Click a project to open it: every submission with its
 title and its own numbers, those from before too; a click on a title finds it in Stats.
 Above each brand's projects are the views and followers of its last 24 hours, against a usual day. *Scheduled* is
-what goes out in the next 48 hours, by project, and names a brand with nothing scheduled. Posts that went wrong
+what goes out in the next 48 hours, by project, and names a brand with nothing scheduled; there `1/3 submissions` is how many of the
+project's are still to go out. Posts that went wrong
 stand on top. Extensions can add figures to a project's line, keep an older project or one
 scheduled for later listed while something about it still runs, and add boxes of their own.
 

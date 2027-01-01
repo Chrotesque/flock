@@ -223,6 +223,8 @@ export interface ProjectNote {
 	 * had names stand apart.
 	 */
 	same?: string;
+	/** How many more submissions the project can have, a few words on the line of one kept listed or scheduled; `none` once it is full. */
+	room?: { text: string; title: string; none?: boolean };
 }
 
 /** A box of its own on the Dashboard, beside the projects. */
@@ -325,7 +327,7 @@ export const installedExtensions: InstalledExtension[] = Object.keys(found)
 
 /** The ones this profile shows, in the same order; reactive where it is read, like everything below. */
 export function activeExtensions(): InstalledExtension[] {
-	return installedExtensions.filter((ext) => extensionSwitches.shown.isOn(ext.id));
+	return installedExtensions.filter((ext) => extensionSwitches.shown.isOn(ext.id) && !extensionSwitches.aside.includes(ext.id));
 }
 
 /** The pages there are right now (`shown`), by `order` and then in extension order; a repeated id keeps the first. */
@@ -451,6 +453,7 @@ export function extensionProjectNote(project: ActedVideo, now: number): ProjectN
 		facts: notes.flatMap((note) => note.facts),
 		...(kept.length ? { keep: kept[0].keep } : {}),
 		...(until.length ? { until: Math.min(...until) } : {}),
+		...(notes.find((note) => note.room) ? { room: notes.find((note) => note.room)!.room } : {}),
 		...(notes.find((note) => note.same) ? { same: notes.find((note) => note.same)!.same } : {})
 	};
 }

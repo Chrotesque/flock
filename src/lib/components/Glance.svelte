@@ -27,6 +27,7 @@
 		comingUp,
 		dayGain,
 		dayTime,
+		isOut,
 		GLANCE_HOURS,
 		lastOut,
 		oneProject,
@@ -153,11 +154,11 @@
 	$effect(() => void dashData.want('glance', ids, Date.now() - Math.max(usualDays * DAY_MS, DAYS_MS)));
 	const ready = $derived(accounts.list.length > 0 && ids.some((id) => dashData.reached([id], now - hours * 3_600_000)));
 	/** Every upload as the extensions are told of it, by its id. */
-	type Job = { product: string; titles: string[]; campaign: boolean };
+	type Job = { product: string; titles: string[]; campaign: boolean; submission: string };
 	const jobs = $derived.by(() => {
 		const found = new Map<string, Job>();
 		for (const t of dashData.targets) {
-			const job = found.get(t.job) ?? { product: (t.product ?? '').trim(), titles: t.jobTitle ? [t.jobTitle] : [], campaign: false };
+			const job = found.get(t.job) ?? { product: (t.product ?? '').trim(), titles: t.jobTitle ? [t.jobTitle] : [], campaign: false, submission: t.submission || t.job };
 			if (t.title && t.status !== 'failed' && t.status !== 'cancelled') job.titles.push(t.title);
 			job.campaign ||= Boolean(t.jestr);
 			found.set(t.job, job);
@@ -231,6 +232,7 @@
 				brand,
 				projects: projectRows(recent, peers, since, now),
 				kept: projectRows(kept, peers, since, now),
+				nodes,
 				notes,
 				/** The days asked about are in; the ones its usual is the middle of; the ones a usual day is. */
 				listed: dashData.reached([brand.id], since),
@@ -258,6 +260,16 @@
 	const planned = $derived(dashData.reached(ids, now));
 	const coming = $derived(comingUp(dashData.targets, brands.multiple ? ids : [...ids, ''], now, Infinity));
 	const brandOf = (n: NextUp) => n.brand || (ids[0] ?? '');
+	/** How many of a scheduled project's submissions are out, those with a post still to come left aside. */
+	function outAlready(row: ProjectAhead, brand: string): number {
+		const s = sections.find((x) => x.brand.id === brand);
+		const waiting = new Set(row.uploads.map((n) => n.job));
+		const keyOf = (node: ProjectNode) => s?.notes.get(node.key)?.same ?? (node.named ? looseName(node.name) : node.key);
+		return (s?.nodes ?? [])
+			.filter((node) => `${brand}:${keyOf(node)}` === row.key)
+			.flatMap((node) => node.submissions)
+			.filter((sub) => isOut(sub, now) && !sub.uploads.some((u) => waiting.has(u.job))).length;
+	}
 	/** A project by project, as above: an extension's word for it, else its name. */
 	const ahead = $derived.by(() => {
 		const notes = new Map<string, ProjectNote | null>();
@@ -270,7 +282,11 @@
 		const keyOf = (n: NextUp) => `${brandOf(n)}:${notes.get(n.job)?.same ?? (looseName(n.product) || n.job)}`;
 		return (
 			projectsAhead(coming, keyOf)
-				.map((row) => ({ row, brand: brandOf(row.uploads[0]), note: notes.get(row.uploads[0].job) ?? null }))
+				.map((row) => {
+					const brand = brandOf(row.uploads[0]);
+					const coming = new Set(row.uploads.map((n) => jobs.get(n.job)?.submission ?? n.job)).size;
+					return { row, brand, note: notes.get(row.uploads[0].job) ?? null, coming, all: dashData.whole([brand]) ? coming + outAlready(row, brand) : null };
+				})
 				// Further ahead only what an extension says still runs.
 				.filter(({ row, note }) => row.at <= now + AHEAD_MS || note?.keep)
 		);
@@ -295,6 +311,8 @@
 	);
 	/** A platform's mark is a pile of one per post, up to this many; every column leaves room for the highest. */
 	const MOST_STACKED = 3;
+	const PILE_STEP = 4;
+	const pileSize = (n: number) => 14 + (n - 1) * PILE_STEP;
 	const stack = $derived(Math.min(MOST_STACKED, Math.max(1, ...listed.flatMap((row) => row.platforms.map((p) => p.posts)), ...ahead.flatMap(({ row }) => row.platforms.map((p) => p.posts)))));
 	/** A column per figure the extensions give; without any, one for the curve. */
 	const facts = $derived(
@@ -368,12 +386,12 @@
 	</span>
 {/snippet}
 
-<!-- A platform's mark, piled up for as many posts as there are on it. -->
+<!-- A platform's mark, piled up towards the lower right for as many posts as there are on it. -->
 {#snippet pile(platform: PlatformId, posts: number)}
 	{@const n = Math.min(MOST_STACKED, posts)}
-	<span class="pile" style:--own="{14 + (n - 1) * 5}px" role="img" aria-label="{PLATFORMS[platform].label}{posts > 1 ? `, ${posts} posts` : ''}">
+	<span class="pile" style:--own="{pileSize(n)}px" role="img" aria-label="{PLATFORMS[platform].label}{posts > 1 ? `, ${posts} posts` : ''}">
 		{#each { length: n } as _, i (i)}
-			<span style:right="{(n - 1 - i) * 5}px"><PlatformIcon {platform} size={14} /></span>
+			<span style:right="{(n - 1 - i) * PILE_STEP}px" style:top="{i * PILE_STEP}px"><PlatformIcon {platform} size={14} /></span>
 		{/each}
 	</span>
 {/snippet}
@@ -418,6 +436,7 @@
 	{@const top = newest(row)}
 	{@const note = s.notes.get(row.key)}
 	{@const counted = row.recent.length ? row.recent : row.earlier}
+	{@const room = !row.recent.length && dashData.whole([s.brand.id]) ? note?.room : undefined}
 	{@const of = row.recent.length + row.earlier.length}
 	{@const look = dashData.look(s.brand.id, counted[counted.length - 1].at, now)}
 	<button
@@ -435,7 +454,7 @@
 		<span class="what">
 			<span class="title" title={row.node.name || `${top.release.title}\nIt has no project name, so this is its title`}>{name || top.release.title}</span>
 			<span class="when" title={new Date(row.at).toLocaleString()}>
-				{whenWords(row.at, now)}{#if of > 1}&nbsp;· <span title={counted.length < of ? `The numbers are of the ${counted.length} that went out in the last ${hours} hours; open it for the others` : 'The numbers are of all of them'}>{counted.length}/{of} submissions</span>{/if}{#if several}&nbsp;· {s.brand.name}{/if}
+				{whenWords(row.at, now)}{#if room}{@render left(room)}{:else if of > 1}&nbsp;· <span title={counted.length < of ? `The numbers are of the ${counted.length} that went out in the last ${hours} hours; open it for the others` : 'The numbers are of all of them'}>{counted.length}/{of} submissions</span>{/if}{#if several}&nbsp;· {s.brand.name}{/if}
 			</span>
 		</span>
 		{#if note}
@@ -508,7 +527,7 @@
 {/snippet}
 
 <!-- A project still to go out: when, where, and what the extensions say of it. -->
-{#snippet scheduled({ row, brand, note }: { row: ProjectAhead; brand: string; note: ProjectNote | null })}
+{#snippet scheduled({ row, brand, note, coming, all }: (typeof ahead)[number])}
 	{@const key = `ahead:${row.key}`}
 	{@const open = opened[key] ?? false}
 	{@const first = row.uploads[0]}
@@ -519,7 +538,7 @@
 		<span class="what">
 			<span class="title" title={first.product || `${first.title}\nIt has no project name, so this is its title`}>{name || first.title}</span>
 			<span class="when" title={new Date(row.at).toLocaleString()}>
-				{whenWords(row.at, now)}{@render tooLate(row.at, note)}{#if row.uploads.length > 1}&nbsp;· {row.uploads.length} submissions{/if}{#if several}&nbsp;· {nameOf(brand)}{/if}
+				{whenWords(row.at, now)}{@render tooLate(row.at, note)}{#if (all ?? coming) > 1}&nbsp;· <span title={all === null ? undefined : `${coming} still to go out, ${all - coming} out already`}>{coming}{#if all !== null}/{all}{/if} submissions</span>{/if}{#if all !== null && note?.room}{@render left(note.room)}{/if}{#if several}&nbsp;· {nameOf(brand)}{/if}
 			</span>
 		</span>
 		{#if note}{@render figures(note)}{:else}<span class="spark"></span>{/if}
@@ -538,6 +557,10 @@
 			</article>
 		{/each}
 	{/if}
+{/snippet}
+
+{#snippet left(room: NonNullable<ProjectNote['room']>)}
+	&nbsp;· <span class:full={room.none} title={room.title}>{room.text}</span>
 {/snippet}
 
 {#snippet waitingShot(job: string)}
@@ -596,7 +619,7 @@
 			{#if !ready}
 				<p class="empty">{dashData.error ? `The numbers could not be read: ${dashData.error}` : 'Reading the numbers…'}</p>
 			{:else}
-				<div class="list" style:--slots={Math.max(1, slots.length)} style:--facts={Math.max(1, facts)} style:--pile="{14 + (stack - 1) * 5}px">
+				<div class="list" style:--slots={Math.max(1, slots.length)} style:--facts={Math.max(1, facts)} style:--pile="{pileSize(stack)}px">
 					{#each sections as s (s.brand.id)}
 						<div class="brandhead">
 							{#if s.day}
@@ -1171,19 +1194,22 @@
 	.pile {
 		position: relative;
 		width: var(--pile);
-		height: 14px;
+		height: var(--own);
 	}
 
 	/* Each lies on the one before, parted by an edge in the page's colour. */
 	.pile span {
 		position: absolute;
-		top: 0;
 		display: block;
 		height: 14px;
 	}
 
 	.pile span + span {
-		filter: drop-shadow(-1.5px 0 0 var(--surface));
+		filter: drop-shadow(-1.2px -1.2px 0 var(--surface));
+	}
+
+	.full {
+		color: var(--text-faint);
 	}
 
 	.late {

@@ -23,7 +23,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { extensionSwitches } from '$lib/stores/extensions.svelte';
-	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, shownExtensionPages, syncExtensions, type ExtensionPage } from '$lib/extensions';
+	import { activeExtensions, EXTENSION_ICON, extensionOverlays, extensionPasteKeys, installedExtensions, shownExtensionPages, syncExtensions, type ExtensionPage } from '$lib/extensions';
 	import { keepSmall, keptSmall } from '$lib/pagecache';
 	import { todoWords, type TodoCardState } from '$lib/todoicon';
 	import TodoCard from '$lib/components/TodoCard.svelte';
@@ -233,6 +233,10 @@
 		}
 	];
 
+	// TEMPORARY: looks at flock with and without the Jestr extensions; this tab only, nothing saved.
+	const jestrIds = $derived(installedExtensions.map((ext) => ext.id).filter((id) => id.startsWith('jestr') && extensionSwitches.shown.isOn(id)));
+	const jestrAside = $derived(extensionSwitches.aside.length > 0);
+
 	// The extensions' pages there are right now (extensions.ts `shown`).
 	const localPages = $derived(shownExtensionPages());
 
@@ -397,6 +401,20 @@
 						{/if}
 					{/each}
 				</nav>
+			{/if}
+
+			{#if jestrIds.length > 0}
+				<button
+					class="jestrtest"
+					role="switch"
+					aria-checked={!jestrAside}
+					title="To compare flock with and without the Jestr extensions. Only this tab; nothing is saved."
+					onclick={() => (extensionSwitches.aside = jestrAside ? [] : jestrIds)}
+				>
+					<span class="knob" aria-hidden="true"></span>
+					Jestr {jestrAside ? 'off' : 'on'}
+					<em>test, this tab</em>
+				</button>
 			{/if}
 
 			<!-- Project folders that hold a flock JSON file and have not been sent
@@ -913,6 +931,37 @@
 
 	.local .navlink.active svg {
 		color: var(--purple);
+	}
+
+	/* TEMPORARY, with the switch above. */
+	.jestrtest {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin-top: 8px;
+		padding: 8px 12px;
+		border: 1px dashed rgba(168, 85, 247, 0.5);
+		border-radius: var(--radius-sm);
+		font-size: 13px;
+		color: var(--text);
+	}
+
+	.jestrtest em {
+		margin-left: auto;
+		font-style: normal;
+		font-size: 11px;
+		color: var(--text-faint);
+	}
+
+	.jestrtest .knob {
+		width: 26px;
+		height: 14px;
+		border-radius: 999px;
+		background: radial-gradient(circle at 7px 50%, var(--text-dim) 4.5px, transparent 5px) var(--surface-3);
+	}
+
+	.jestrtest[aria-checked='true'] .knob {
+		background: radial-gradient(circle at 19px 50%, #fff 4.5px, transparent 5px) var(--purple);
 	}
 
 	/* A page's smaller links, level with its name. */

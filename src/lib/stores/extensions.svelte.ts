@@ -112,6 +112,9 @@ class Switches {
  * whether its background work (the worker's half) runs, for everyone.
  */
 class ExtensionSwitches {
+	/** TEMPORARY, for the sidebar's Jestr switch: not shown in this tab until it is loaded again. Nothing is saved. */
+	aside = $state<string[]>([]);
+
 	shown = new Switches(
 		() => (currentUserId() ? userSettingKey('extensions', currentUserId()) : ''),
 		'flock.extensions.shown',
