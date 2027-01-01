@@ -105,6 +105,10 @@ Settings → Storage and defaults names another server.
    origin.
 3. Restart PocketBase.
 
+**Sending the numbers compressed** (about a fifth of the size, which helps over a slow
+connection): copy `pb_hooks/gzip.pb.js` into the same folder. PocketBase restarts by
+itself when a file there changes, so do it while no post is due.
+
 ## The worker
 
 Confirming an upload only queues it. The worker is a separate process that
