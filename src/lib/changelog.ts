@@ -21,6 +21,7 @@ export interface Change {
 }
 
 export const CHANGES: Change[] = [
+	{ at: '2027-01-01T16:31:33+01:00', version: '0.33.2', line: 'Changed: Auto-YT > Timetable' },
 	{ at: '2027-01-01T13:08:15+01:00', version: '0.33.1', line: 'Changed: Comments > Others' },
 	{ at: '2027-01-01T11:14:21+01:00', version: '0.33.0', line: 'Added: Newest Days First' },
 	{ at: '2026-12-31T18:25:47+01:00', version: '0.32.0', line: 'Added: Dashboard' },
