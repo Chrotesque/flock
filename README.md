@@ -853,8 +853,8 @@ on the one before and red where it fell, the stronger the bigger the change;
   name and the rest of the caption stays. Instagram and TikTok are listed but
   cannot be ticked: neither lets an app change a post once it is out.
 - **Private or public, and another cover** (YouTube): in the same menu, *Make
-  Private* asks for how long — 15 or 30 minutes, 1, 1.5 or 2 hours, or *No
-  timer* — and *Make Public* asks for a second press; the worker does it within
+  Private* asks for how long — 15 or 30 minutes, 1, 1.5 or 2 hours, or ∞ for
+  no timer — and *Make Public* asks for a second press; the worker does it within
   seconds (51 units). With a time it makes the video public again by itself
   (another 51 units), with flock closed too, and keeps trying if YouTube cannot
   be reached; the row says *private until 14:32*, and *Make Public* ends it
@@ -914,7 +914,9 @@ none, and a pink dot on *Settings* says that a newer flock is out.
   platforms it is on, followers, views, likes and comments, which turn pink once
   there are any. Tap a total for each platform's part. Each column has an icon
   for its name (an eye for views, a thumb for likes), which stays at the top as
-  you scroll. *Month over month*, Ratio View, editing, the periods, Jestr, the
+  you scroll. Hold a row for half a second for its menu: renaming, covers, private
+  or public, comments and the rest of what Edit mode has on a wider screen.
+  *Month over month*, Ratio View, the periods, Jestr, the
   curve, *vs usual*, *Skipped* and *Engaged* are left out there.
 - *Calendar*: a list of days, opening on today, under a strip of the week with
   how many uploads go out on each day. Swipe the strip for other weeks, tap the

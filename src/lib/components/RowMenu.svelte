@@ -7,7 +7,7 @@
 		/** Asks first: the line says each of these in turn, two seconds at most, and the press on the last does it. */
 		confirm?: string[];
 		/** Opens these under the line instead; pressing one does it. */
-		choices?: { label: string; title?: string; act: () => void }[];
+		choices?: { label: string; /** Read out in place of the label. */ words?: string; title?: string; act: () => void }[];
 		act: () => void;
 	}
 </script>
@@ -15,13 +15,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { portal } from '$lib/portal';
+	import BottomSheet from './BottomSheet.svelte';
 
 	/**
 	 * A Dashboard row's right-click menu: only what can be used on this video
 	 * right now, under a header per group. Outside Edit mode that is what
 	 * extensions add; the Dashboard pulses its Edit button meanwhile, and
 	 * turning it on brings the rest into the open menu. Closes on a press
-	 * elsewhere (the Edit button aside), Esc or a scroll.
+	 * elsewhere (the Edit button aside), Esc or a scroll. On a phone, where
+	 * holding a row opens it, it is a `sheet` from the bottom edge instead.
 	 */
 
 	let {
@@ -29,8 +31,9 @@
 		items,
 		x,
 		y,
+		sheet = false,
 		close
-	}: { title: string; items: MenuItem[]; x: number; y: number; close: () => void } = $props();
+	}: { title: string; items: MenuItem[]; x: number; y: number; sheet?: boolean; close: () => void } = $props();
 
 	const groups = $derived(
 		[...new Set(items.map((item) => item.group))].map((name) => ({ name, items: items.filter((item) => item.group === name) }))
@@ -67,6 +70,8 @@
 	const top = $derived(Math.max(8, Math.min(y, window.innerHeight - height - 8)));
 
 	onMount(() => {
+		// The sheet closes itself.
+		if (sheet) return () => clearTimeout(timer);
 		const back = document.activeElement as HTMLElement | null;
 		node?.focus({ preventScroll: true });
 		const pressed = (event: PointerEvent) => {
@@ -102,19 +107,7 @@
 	});
 </script>
 
-<div
-	class="menu"
-	role="menu"
-	tabindex="-1"
-	aria-label="“{title}”"
-	use:portal
-	bind:this={node}
-	bind:offsetWidth={width}
-	bind:offsetHeight={height}
-	style:left="{left}px"
-	style:top="{top}px"
->
-	<p class="what">{title}</p>
+{#snippet groupList()}
 	{#each groups as group (group.name)}
 		<div class="group" role="group" aria-label={group.name}>
 			<p class="head" aria-hidden="true">{group.name}</p>
@@ -128,11 +121,12 @@
 					onclick={() => press(item)}>{timesOf(item) > 0 ? item.confirm![timesOf(item) - 1] : item.label}</button
 				>
 				{#if item.choices && opened === keyOf(item)}
-					<div class="choices" role="group" aria-label={item.label}>
+					<div class="choices" role="group" aria-label={item.label} style:--n={item.choices.length}>
 						{#each item.choices as choice (choice.label)}
 							<button
 								role="menuitem"
 								title={choice.title}
+								aria-label={choice.words}
 								onclick={() => {
 									close();
 									choice.act();
@@ -144,7 +138,32 @@
 			{/each}
 		</div>
 	{/each}
-</div>
+{/snippet}
+
+{#if sheet}
+	<BottomSheet label="“{title}”" onclose={close}>
+		<div class="insheet" role="menu" tabindex="-1" aria-label="“{title}”">
+			<p class="what">{title}</p>
+			{@render groupList()}
+		</div>
+	</BottomSheet>
+{:else}
+	<div
+		class="menu"
+		role="menu"
+		tabindex="-1"
+		aria-label="“{title}”"
+		use:portal
+		bind:this={node}
+		bind:offsetWidth={width}
+		bind:offsetHeight={height}
+		style:left="{left}px"
+		style:top="{top}px"
+	>
+		<p class="what">{title}</p>
+		{@render groupList()}
+	</div>
+{/if}
 
 <style>
 	.menu {
@@ -215,7 +234,7 @@
 
 	.choices {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(var(--n), 1fr);
 		gap: 4px;
 		padding: 4px 9px 6px 18px;
 	}
@@ -230,6 +249,42 @@
 	.choices button:hover,
 	.choices button:focus-visible {
 		border-color: var(--pink);
+	}
+
+	/* ---- on a phone ---- */
+
+	.insheet {
+		display: grid;
+		gap: 4px;
+		outline: none;
+	}
+
+	.insheet .what {
+		padding: 0 4px 10px;
+		font-size: 14px;
+		white-space: normal;
+	}
+
+	.insheet .head {
+		padding-inline: 4px;
+		font-size: 12px;
+	}
+
+	.insheet button {
+		min-height: 46px;
+		padding: 10px 12px;
+		font-size: 16px;
+		touch-action: manipulation;
+	}
+
+	.insheet .choices {
+		gap: 6px;
+		padding: 4px 0 8px;
+	}
+
+	.insheet .choices button {
+		padding: 0;
+		font-size: 14px;
 	}
 
 	button.sure,

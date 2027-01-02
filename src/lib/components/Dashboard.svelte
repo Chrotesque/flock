@@ -2,6 +2,7 @@
 	import { jestrOn as jestrEnabled } from '$lib/extensions';
 	import { onMount, tick, untrack } from 'svelte';
 	import { base } from '$app/paths';
+	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import PlatformIcon from './PlatformIcon.svelte';
 	import TikTokSignin from './TikTokSignin.svelte';
@@ -47,7 +48,7 @@
 	import { colourHex, membership, type TestLink } from '$lib/formattest';
 	import { newestByPost, renameChoices, renameNotes, type RenameChoice } from '$lib/retitle';
 	import { videoChanges } from '$lib/stores/videochanges.svelte';
-	import { changeWord, changeNotes, PRIVATE_TIMES, privacyOffers, timeWords, type VideoChange } from '$lib/videochanges';
+	import { changeWord, changeNotes, PRIVATE_TIMES, privacyOffers, timeShort, timeWords, type VideoChange } from '$lib/videochanges';
 	import type { ChangeAsk } from '$lib/repo';
 	import { accountLabel, postAllowance } from '$lib/accounts';
 	import { sizeWords } from '$lib/trialreel';
@@ -1103,6 +1104,12 @@
 		// Before the row's own click, which would open the row. A tap that only
 		// closed the popup does nothing else.
 		const onTap = (event: MouseEvent) => {
+			// Letting go after holding a row is no tap.
+			if (Date.now() - heldAt < 600) {
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
 			const target = (event.target as HTMLElement).closest<HTMLElement>('[data-col]');
 			const key = target?.closest<HTMLElement>('[data-key]')?.dataset.key;
 			const col = target?.dataset.col as CellCol | undefined;
@@ -1117,6 +1124,60 @@
 		return () => {
 			scroller.removeEventListener('scroll', onScroll);
 			list.removeEventListener('click', onTap, true);
+		};
+	});
+
+	/* ---- on a phone: holding a row opens its menu ---- */
+
+	const HOLD_MS = 500;
+	/** A finger that moved this far is scrolling. */
+	const HOLD_SLOP = 10;
+	/** When the finger that opened a menu was last seen down. */
+	let heldAt = 0;
+
+	$effect(() => {
+		const list = listEl;
+		if (!list || !phone.current) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let from = { x: 0, y: 0 };
+		let held = false;
+		const stop = () => clearTimeout(timer);
+		const onDown = (event: PointerEvent) => {
+			stop();
+			held = false;
+			const key = (event.target as HTMLElement).closest('button.row')?.closest<HTMLElement>('[data-key]')?.dataset.key;
+			if (!key || !event.isPrimary || event.button !== 0) return;
+			from = { x: event.clientX, y: event.clientY };
+			timer = setTimeout(() => {
+				held = openSheet(key);
+				if (!held) return;
+				heldAt = Date.now();
+				navigator.vibrate?.(12);
+			}, HOLD_MS);
+		};
+		const onMove = (event: PointerEvent) => {
+			if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
+		};
+		// Without this the phone would press whatever of the menu is under the finger by now.
+		const onLift = (event: TouchEvent) => {
+			stop();
+			if (!held) return;
+			held = false;
+			heldAt = Date.now();
+			if (event.cancelable) event.preventDefault();
+		};
+		list.addEventListener('pointerdown', onDown);
+		list.addEventListener('pointermove', onMove);
+		list.addEventListener('pointerup', stop);
+		list.addEventListener('pointercancel', stop);
+		list.addEventListener('touchend', onLift, { passive: false });
+		return () => {
+			stop();
+			list.removeEventListener('pointerdown', onDown);
+			list.removeEventListener('pointermove', onMove);
+			list.removeEventListener('pointerup', stop);
+			list.removeEventListener('pointercancel', stop);
+			list.removeEventListener('touchend', onLift);
 		};
 	});
 
@@ -1405,7 +1466,8 @@
 					...(to === 'private' && video.privacy === 'public'
 						? {
 								choices: PRIVATE_TIMES.map((minutes) => ({
-									label: timeWords(minutes),
+									label: timeShort(minutes),
+									words: timeWords(minutes),
 									title: minutes ? `Private for ${timeWords(minutes)}, then the worker makes it public again` : 'Private until you make it public',
 									act: () => void askChange(() => videoChanges.setPrivacy(ask, 'private', minutes))
 								}))
@@ -1511,13 +1573,13 @@
 	const brandOf = (r: Release) => sets.find((s) => s.label === (r.group ?? ''))?.brand ?? brands.currentId;
 
 	/** A row's right-click menu (RowMenu), by the row's key so it follows Edit mode and live changes. */
-	let rowMenu = $state<{ key: string; x: number; y: number } | null>(null);
+	let rowMenu = $state<{ key: string; x: number; y: number; sheet?: boolean } | null>(null);
 	const menuRow = $derived(rowMenu ? drawn.find((row) => row.release.key === rowMenu!.key) : undefined);
 
 	function openMenu(event: MouseEvent, r: Release) {
-		// A phone has no Edit mode.
-		if (phone.current) return;
 		event.preventDefault();
+		// A phone's own long press: holding a row is timed above, the same on every phone.
+		if (phone.current) return;
 		const row = drawn.find((x) => x.release.key === r.key);
 		if (row && menuItems(row).length > 0) {
 			rowMenu = { key: r.key, x: event.clientX, y: event.clientY };
@@ -1529,11 +1591,43 @@
 		calling = true;
 		callTimer = setTimeout(() => (calling = false), 3000);
 	}
+
+	/** The same menu from the bottom edge; false when the row has nothing to offer. */
+	function openSheet(key: string): boolean {
+		const row = drawn.find((x) => x.release.key === key);
+		if (!row || menuItems(row).length === 0 || page.state.rowMenu) return false;
+		cell = null;
+		rowMenu = { key, x: 0, y: 0, sheet: true };
+		pushState('', { rowMenu: true });
+		return true;
+	}
+
+	/** One step back per sheet: a second press while it goes must not leave the page. */
+	let menuClosing = false;
+
+	function closeMenu() {
+		rowMenu = null;
+		if (menuClosing || !page.state.rowMenu) return;
+		menuClosing = true;
+		history.back();
+	}
+
+	$effect(() => {
+		const open = page.state.rowMenu;
+		const shown = Boolean(rowMenu && menuRow);
+		untrack(() => {
+			if (!open) {
+				menuClosing = false;
+				if (rowMenu?.sheet) rowMenu = null;
+			} else if (!shown) closeMenu();
+		});
+	});
+
 	/** The Edit button pulses with no menu open. */
 	let calling = $state(false);
 	let callTimer: ReturnType<typeof setTimeout> | undefined;
 
-	/** What can be done with a row right now, and nothing else; outside Edit mode only what extensions add. */
+	/** What can be done with a row right now, and nothing else; outside Edit mode only what extensions add. A phone has no Edit mode: all of it. */
 	function menuItems(row: Row): MenuItem[] {
 		const extension = extensionVideoActions().map((action) => ({
 			group: action.group ?? '',
@@ -1542,7 +1636,7 @@
 			act: () => void runAction(action, row)
 		}));
 		const line = Boolean(row.place?.line);
-		if (!editing) return line ? [] : extension;
+		if (!editing && !phone.current) return line ? [] : extension;
 		const r = row.release;
 		const several = isProject(row);
 		const items: MenuItem[] = [];
@@ -1580,7 +1674,7 @@
 		if (!several && !r.gone) {
 			items.push({ group: 'Project', label: r.hidden ? 'Show Again' : 'Hide', title: eyeTitle(row), act: () => void toggleHidden(row) });
 		}
-		if (!line && !several && jestrOn && !marksJestr && markable(r)) {
+		if (!line && !several && jestrOn && (phone.current || !marksJestr) && markable(r)) {
 			items.push({
 				group: 'Jestr',
 				label: campaigns.has(r.key) ? 'Unmark as Campaign' : 'Mark as Campaign',
@@ -3597,7 +3691,8 @@
 			items={menuItems(menuRow)}
 			x={rowMenu.x}
 			y={rowMenu.y}
-			close={() => (rowMenu = null)}
+			sheet={rowMenu.sheet}
+			close={closeMenu}
 		/>
 	{/key}
 {/if}
@@ -6099,6 +6194,10 @@
 			margin-inline: -10px;
 			padding: 7px 10px;
 			row-gap: 4px;
+			/* Held, it opens its menu: nothing for the phone to select or offer. */
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
 			/* Holds the lines between columns (below): under the row's
 			   words, and no taller than the row. */
 			isolation: isolate;

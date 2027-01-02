@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lateTimers, timeWords, changeNotes, changeWord, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
+import { lateTimers, PRIVATE_TIMES, timeShort, timeWords, changeNotes, changeWord, coverProblem, groupNotes, isAutomatic, madeNotes, privacyOffers, pulledVideos, readVideoChange, type VideoChange } from './videochanges';
 import { readTitleRequest } from './retitle';
 
 const change = (over: Partial<Record<keyof VideoChange, string>>): VideoChange =>
@@ -104,5 +104,6 @@ describe('private for a while', () => {
 	});
 	it('names the times', () => {
 		expect([15, 60, 90, 0].map(timeWords)).toEqual(['15 min', '1 h', '1.5 h', 'No timer']);
+		expect(PRIVATE_TIMES.map(timeShort)).toEqual(['15m', '30m', '1h', '1.5h', '2h', '∞']);
 	});
 });

@@ -130,6 +130,12 @@ export function timeWords(minutes: number): string {
 	return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
 }
 
+/** The same as short as the menu's buttons: "15m", "1.5h", ∞ for no timer. */
+export function timeShort(minutes: number): string {
+	if (minutes === 0) return '∞';
+	return minutes < 60 ? `${minutes}m` : `${minutes / 60}h`;
+}
+
 /** A timer this far past its time is late. */
 export const LATE_MS = 3 * 60_000;
 
